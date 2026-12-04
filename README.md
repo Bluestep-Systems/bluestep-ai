@@ -176,6 +176,10 @@ plugin on update when it is unchanged**. Merged changes stay dormant until a ver
    (Claude Code `autoUpdate` / `/plugin marketplace update`, Cursor marketplace auto-refresh, Codex
    update), and `.github/workflows/release-tag.yml` pushes a `<name>-vX.Y.Z` tag for each plugin
    whose version has none yet **and** creates its GitHub Release — no terminal step.
+5. BlueStep maintainers only: once the tag exists, write the plugin's public release notes with
+   `/platform-tools:release-notes bluestep-ai <name>-vX.Y.Z` (a skill in BlueStep's internal
+   `platform-tools` plugin) into the `releases-ai-dev-kit` knowledge base, component folder `<name>`.
+   A release with nothing user-facing gets no article. Not part of the PR and not a CI step.
 
 **Tags.** Each plugin has its own namespace, `<name>-vX.Y.Z` (`bluestep-tools-v0.42.0`,
 `core-tools-v0.5.0`, `phi-guard-v0.1.0`). Only bluestep-tools releases are marked "Latest". The

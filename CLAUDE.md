@@ -121,6 +121,8 @@ ships nothing for that plugin; a change under `tools/gen-cross-tool/**` needs a 
 `crossTool: true` plugin; a plugin's own `CHANGELOG.md` needs no bump. Full procedure:
 **Releasing** under "For maintainers" in `README.md`.
 
+User-facing release notes live only in the `releases-ai-dev-kit` knowledge base, one component folder per plugin (`bluestep-tools`, `bluestep-one`, `core-tools`, `phi-guard`): never in GitHub Release bodies (those stay the plugin's CHANGELOG entry), ClickUp or chat. BlueStep maintainers write them with `/platform-tools:release-notes bluestep-ai <plugin>-vX.Y.Z` (a skill in BlueStep's internal `platform-tools` plugin, available to BlueStep staff only) right after `release-tag.yml` tags a plugin release. A release with user-facing changes is not finished until its article is pushed; one with none gets no article. The knowledge base is public: no PR numbers, ClickUp ids or customer names.
+
 ## ClickUp
 
 Feedback lives on AI.List (`901414350506`), plugin items tagged `ai-plugin`. Use the REST API, not
