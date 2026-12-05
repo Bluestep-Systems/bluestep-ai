@@ -1,8 +1,9 @@
 # ADR: A machine bootstrap script the user runs, with pinned and hashed tools
 
 **Status:** Accepted (2026-11-05). The Windows script (`bootstrap/bootstrap.ps1`) is bootstrap
-1.3.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
-2026-11-17: b6p 1.0 and `b6p-legacy`; 1.3.0: decision 12). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
+1.4.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
+2026-11-17: b6p 1.0 and `b6p-legacy`; 1.3.0: decision 12; 1.4.0, 2026-12-05: decision 4 amended, the
+token is stored in `b6p` only and the `B6PT_TOKEN` variable is no longer written). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
 macOS and Linux parts below are the plan for it.
 
 **Date:** 2026-11-05
@@ -75,6 +76,13 @@ GUI that has no command (Cursor), and quit and reopen the app.
    A refused token is never saved; when the gateway cannot be reached, the token is kept, unchecked,
    and the item says so. No `setx`, no `Start-Transcript`, and the log never holds it. Where it is
    stored, per OS:
+   - **Amended 2026-12-05 (bootstrap 1.4.0):** on every OS the token is stored **only in `b6p`**
+     (`b6p auth set`, the token on its stdin). The plugin's gateway MCP gets it from `b6p` through a
+     header helper (bluestep-tools 0.52.0, b6p 1.7.0; see `platform-mcp-integration.md`, 2026-12-05
+     addendum), so the environment variable below is no longer written, and the per-OS variable
+     plans below are dropped. An existing `B6PT_TOKEN` User variable is left alone (Cursor still reads
+     it); the run says once that it can be removed. The text below is the 1.0–1.3 design, kept as
+     written.
    - **Windows:** the user environment variable `B6PT_TOKEN`, set in-process with
      `[Environment]::SetEnvironmentVariable('B6PT_TOKEN', <value>, 'User')`. It is plaintext in the
      user's registry, not a file. A program started afterwards sees it without a sign-out (measured).

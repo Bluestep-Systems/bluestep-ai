@@ -32,7 +32,9 @@
 //       still unproven live)
 //   dist/cursor/<name>/mcp.json    (plugins/<name>/.mcp.json with
 //       ${B6PT_TOKEN} → ${env:B6PT_TOKEN} — Cursor's interpolation syntax,
-//       proven live in prove-out C6)
+//       proven live in prove-out C6 — and Claude Code's headersHelper
+//       dropped: Cursor documents no command-based headers, so Cursor stays
+//       on the environment variable)
 //   .cursor-plugin/marketplace.json        (root marketplace; one entry per
 //       emitted plugin, sorted, carrying only name/source/description —
 //       Cursor's marketplace schema sets additionalProperties:false on an
@@ -185,6 +187,12 @@ function readHookWiring(plugin) {
       // Claude in Chrome). Cursor has neither, so it is not wired here; its script still ships
       // in shared/ like every hooks/*.sh.
       if (CLAUDE_BROWSER_MATCHER.test(String(group.matcher ?? ''))) continue;
+      // hooks/token-guard.sh (Bash and PowerShell groups) is not wired on Cursor. A Shell hook
+      // here would answer `allow` to every command it does not block, which may skip Cursor's
+      // own approval of that command, and on Windows it opens a git-bash window per command
+      // (see hooksReadme). Cursor's gateway also stays on B6PT_TOKEN, so Cursor never runs the
+      // b6p header helper. Its script still ships in shared/ like every hooks/*.sh.
+      if ((group.hooks ?? []).length && (group.hooks ?? []).every((h) => /\/hooks\/token-guard\.sh$/.test(String(h.command ?? '')))) continue;
       const tools = cursorToolFilterFor(group.matcher, hooksRel);
       for (const h of group.hooks ?? []) {
         const m = String(h.command ?? '').match(/\/hooks\/([A-Za-z0-9_.-]+\.sh)$/);
@@ -305,7 +313,11 @@ const GUARDRAIL_NOTES = {
     '`shared/change-log.sh` ships but nothing runs it on Cursor: the skill has the agent append the entry itself',
   'tab-guard.sh':
     "Guards Claude Code's own browser tools, which Cursor does not have; `shared/tab-guard.sh` ships but " +
-    'nothing runs it on Cursor',
+    'nothing runs it on Cursor',  'token-guard.sh':
+    'Claude Code and Codex only: blocks a shell command that would print b6p\'s token into the conversation. ' +
+    '`shared/token-guard.sh` ships but nothing runs it on Cursor: a Shell hook would answer `allow` to every ' +
+    'other command (which may skip Cursor\'s own approval, see below), and Cursor\'s gateway stays on ' +
+    '`B6PT_TOKEN`, so it never runs the b6p header helper',
 };
 
 // The "Tools checked" column text for each wrapper tool filter.
@@ -472,12 +484,24 @@ function emitPlugin(plugin) {
 
   // MCP (task 9): same server config, Cursor's env-interpolation syntax
   // (${env:B6PT_TOKEN} — proven live, prove-out C6). Only when the plugin
-  // carries .mcp.json.
+  // carries .mcp.json. Claude Code's `headersHelper` (b6p hands over its own
+  // token) has no Cursor equivalent: Cursor documents no command-based
+  // headers, so it is dropped and a server that uses it gets the
+  // environment-variable header instead, whether or not the source still
+  // carries that header as Claude Code's fallback. Cursor users keep
+  // B6PT_TOKEN until the gateway offers OAuth.
   if (surfaces.mcp) {
     const mcpSrc = tree.files.find((f) => f.rel === '.mcp.json');
-    const mcpText = mcpSrc.text.replaceAll('${B6PT_TOKEN}', '${env:B6PT_TOKEN}');
+    const parsed = JSON.parse(mcpSrc.text);
+    for (const config of Object.values(parsed.mcpServers ?? {})) {
+      if (config && typeof config === 'object' && 'headersHelper' in config) {
+        delete config.headersHelper;
+        config.headers = { ...(config.headers ?? {}), Authorization: 'Bearer ${B6PT_TOKEN}' };
+      }
+    }
+    const mcpText = `${JSON.stringify(parsed, null, 2)}\n`.replaceAll('${B6PT_TOKEN}', '${env:B6PT_TOKEN}');
     if (!mcpText.includes('${env:B6PT_TOKEN}')) {
-      throw new Error(`emit-cursor: ${plugin.dir}/.mcp.json carries no \${B6PT_TOKEN} reference — the token rewrite found nothing, refusing to emit`);
+      throw new Error(`emit-cursor: ${plugin.dir}/.mcp.json carries no \${B6PT_TOKEN} reference and no headersHelper — the token rewrite found nothing, refusing to emit`);
     }
     files[`${out}/mcp.json`] = mcpText;
   }
@@ -677,6 +701,9 @@ function checkPlugin(plugin, files, ctx, diskRels, executableOnDisk, canCheckMod
     }
     if (/\$\{B6PT_TOKEN\}/.test(mcpText)) {
       problems.push(`cursor: ${mcpRel}: bare \${B6PT_TOKEN} present — Cursor only interpolates the \${env:…} form`);
+    }
+    if (mcpText.includes('headersHelper')) {
+      problems.push(`cursor: ${mcpRel}: Claude Code's headersHelper survived — Cursor has no command-based headers`);
     }
   }
 

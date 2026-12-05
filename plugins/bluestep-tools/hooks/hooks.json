@@ -18,6 +18,24 @@
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/tab-guard.sh"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/token-guard.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/token-guard.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [

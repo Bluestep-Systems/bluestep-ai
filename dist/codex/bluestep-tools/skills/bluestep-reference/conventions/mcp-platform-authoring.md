@@ -9,10 +9,10 @@ It covers **authoring / wiring only** — adding an import (query / form / field
 a form / field / option-list / view / record-type / MEFR / script object (`create_script`), and changing a script's settings. Units, records and form rows are in [../reference/units-records-form-rows.md](../reference/units-records-form-rows.md). It **never**
 writes script source and **never** pushes or publishes: component **sync (pull / push / audit) stays on
 the `b6p` CLI**, permanently. See
-[../../../../docs/decisions/platform-mcp-integration.md](../../../../docs/decisions/platform-mcp-integration.md).
+[docs/decisions/platform-mcp-integration.md](https://github.com/Bluestep-Systems/bluestep-ai/blob/main/docs/decisions/platform-mcp-integration.md).
 
 Connection is the **bundled gateway MCP** — a single global HTTP server (`bluestep-gateway`, shipped in the
-plugin's `.mcp.json`, authed by `$B6PT_TOKEN`) that **relays** to every org the token is authorized for. It
+plugin's `.mcp.json`, authed by the platform token it gets from `b6p` when it connects) that **relays** to every org the token is authorized for. It
 is a **relay facade** exposing four meta-tools, not a flat aggregation of each org's native tools:
 
 - `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` — a curated directory of AI-enabled orgs
@@ -62,9 +62,14 @@ Ask: **are the gateway tools live in this session?** Key off *actual* tool avail
 specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` and
 `mcp__plugin_bluestep-tools_bluestep-gateway__invoke_org_tool`.
 
-- **Not connected** → the fix is: **enable the `bluestep-tools` plugin and set `$B6PT_TOKEN`, then
-  restart.** A missing/unexpanded `$B6PT_TOKEN` at startup is the most likely cause (the bundled server
-  can't authenticate). **Fresh-session caveat:** a just-enabled plugin's MCP tools register only after a
+- **Not connected** → run `b6p --json auth status --check` (it asks the gateway whether it takes `b6p`'s
+  token, never prints it). The fix is: **enable the `bluestep-tools` plugin, store the token in `b6p`
+  (`b6p auth set`, b6p 1.7.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code; a new session
+  in Codex). The gateway gets its token from `b6p` when it connects, so a `b6p` that is missing, too old or
+  signed out is the most likely cause (the bundled server can't authenticate); the check's `reason` and
+  `/b6p-setup`'s `references/platform-token.md` say which. On Cursor the gateway still reads the
+  `B6PT_TOKEN` environment variable. Never run `b6p auth mcp-headers` yourself: it prints the token.
+  **Fresh-session caveat:** a just-enabled plugin's MCP tools register only after a
   **restart** (`/reload-plugins` in Claude Code; in Cursor/Codex, start a fresh session after enabling) — enabling now will **not** load the tools into *this* session, so the
   op cannot continue until the user restarts and re-asks. If the user wants to proceed immediately, fall
   back to the **human hand-back** (they add it in the BlueStep UI, then `/b6p-pull`). **Never** fail
@@ -91,11 +96,13 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
   Expires and Scopes. **If you can no longer reach that screen, that is itself the confirmation** —
   the access the token depends on is gone. The fix is restoring the account's access or issuing a
   token under an authorized account — not MCP enablement.
-- **One token, two places.** The b6p CLI signs in with the same kind of `b6pt_` platform access
-  token: `b6p auth set` stores it encrypted in `~/.b6p/`, while the gateway reads it from
-  `$B6PT_TOKEN`, and one token can serve both. A `b6p` call that fails with a `401` means the same as
-  here — the stored token expired or its account lost access — so check the token screen above;
-  after creating a new token, run `b6p auth set` again and update `B6PT_TOKEN`.
+- **One token, one place.** The gateway and the b6p CLI use the same `b6pt_` platform access token:
+  `b6p auth set` stores it encrypted in `~/.b6p/`, and the gateway gets it from `b6p` each time it
+  connects. A `b6p` call that fails with a `401` means the same as here — the stored token expired or its
+  account lost access — so check the token screen above, or `b6p auth status --check`. To replace it:
+  `b6p auth token rotate` (a refreshable token) or a new token with `b6p auth set`; the gateway picks it
+  up at its next connect or after its next refused call, with no restart (Cursor: update the
+  `B6PT_TOKEN` variable too).
 
 ### 3 — Resolve the target org (to a U-number)
 
@@ -797,8 +804,9 @@ requires for declarations, including the categories `get_view` cannot show.
 ## See also
 
 - **Connection** — the `bluestep-gateway` server is **bundled** in the plugin's `.mcp.json` and
-  auto-registers once the `bluestep-tools` plugin is enabled and `$B6PT_TOKEN` is set (the global `b6pt_`
-  token). There is no per-org connect step. Token creation / `$B6PT_TOKEN` setup is covered by
+  auto-registers once the `bluestep-tools` plugin is enabled and `b6p` holds the global `b6pt_` token,
+  which the gateway gets from `b6p` when it connects. There is no per-org connect step. Token creation and
+  `b6p auth set` are covered by
   [/b6p-setup](../../b6p-setup/SKILL.md) step 1 and its `references/platform-token.md`; the fresh-session caveat is in step 2 above.
-- [../../../../docs/decisions/platform-mcp-integration.md](../../../../docs/decisions/platform-mcp-integration.md) —
+- [docs/decisions/platform-mcp-integration.md](https://github.com/Bluestep-Systems/bluestep-ai/blob/main/docs/decisions/platform-mcp-integration.md) —
   the governing ADR: coexistence (CLI owns sync, MCP owns authoring) and the Manual→MCP mapping.

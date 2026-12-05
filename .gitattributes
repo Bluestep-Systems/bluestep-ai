@@ -7,3 +7,6 @@
 # Kept explicit: shell scripts and the hook manifest are the files that fail loudest.
 *.sh text eol=lf
 *.json text eol=lf
+
+# Windows batch files need CRLF: cmd.exe misreads labels and blocks in an LF-only file.
+*.cmd text eol=crlf

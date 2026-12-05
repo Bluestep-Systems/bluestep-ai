@@ -22,9 +22,12 @@ Each check is read-only. Report each as ok / missing, with the fix for each miss
    plugin declares it as a dependency, so it is normally installed with it; if it is missing or
    fails to load, name the install line from this plugin's README and stop: the build's GraphQL
    reference and the platform token come from it.
-2. **The platform token.** `test -n "$B6PT_TOKEN" && echo OK`. Missing: point to bluestep-tools'
-   `/b6p-setup`, which sets it up; the build itself runs from a signed-in browser tab, so a missing
-   token is reported, not a stop.
+2. **The platform token.** It is kept by `b6p`, and bluestep-tools' gateway gets it from there.
+   `b6p --json auth status` (it never prompts and never prints the token): `{"authenticated": true}`
+   → ok. `false`, or `b6p` missing: point to bluestep-tools' `/b6p-setup`, which sets it up (and
+   whose `b6p auth status --check` says whether the gateway takes it); the build itself runs from a
+   signed-in browser tab, so a missing token is reported, not a stop. Never run
+   `b6p auth mcp-headers` or `b6p auth git-credential`: they print the token.
 3. **Node 20+.** `node --version`. The plugin's tools run on Node.
 4. **The Claude desktop app's built-in browser pane.** The `mcp__Claude_Browser__*` tools are in
    the session. Building, publishing and every check after the push (gates 5 to 9 of

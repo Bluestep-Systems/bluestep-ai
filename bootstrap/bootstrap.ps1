@@ -28,9 +28,12 @@
   Every point where you must act shows a "YOUR TURN (n of N)" block with a beep, and the
   window title says "Waiting for you". Anything that takes more than a few seconds says what
   it is doing and prints "still working... N s" every 10 seconds.
-    5. Platform token: keeps a B6PT_TOKEN the gateway accepts. Otherwise asks for it with hidden
-       input, saves it as your user environment variable (in-process, not setx) and in b6p
-       ("b6p auth set", token on its stdin), and checks it against the gateway.
+    5. Platform token: kept by b6p, which the gateway MCP gets it from. Keeps a token b6p
+       already holds when the gateway accepts it ("b6p auth status --check"). Otherwise moves an
+       older B6PT_TOKEN user variable into b6p when the gateway accepts it, or asks for a token
+       with hidden input, checks it against the gateway, and stores it in b6p ("b6p auth set",
+       token on its stdin). No environment variable is written; an existing B6PT_TOKEN is left
+       alone (Cursor still reads it) and the summary says it can be removed.
     6. Plugins, for each agent tool found:
        - Claude Code (CLI and desktop app, which share ~\.claude): reads the "bluestep"
          marketplace registration first. Absent -> "claude plugin marketplace add" (user scope).
@@ -151,7 +154,7 @@ function Invoke-BlueStepBootstrap {
     )
 
     # Keep in step with bootstrap/version.json (the script cannot read that file under iex).
-    $ScriptVersion = '1.3.0'
+    $ScriptVersion = '1.4.0'
     $RepoSlug = 'Bluestep-Systems/bluestep-ai'
     $VersionsPathInRepo = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
     $GatewayUrl = 'https://gateway.bluestep.net/mcp'
@@ -1070,11 +1073,40 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return [Environment]::GetEnvironmentVariable('B6PT_TOKEN', 'User')
     }
 
-    function Set-TokenVariable([string]$Token) {
-        # In-process registry write of the user variable (it also broadcasts the change), so the
-        # value never reaches a command line; setx would put it in argv. Plus this session.
-        if ((Get-UserTokenValue) -cne $Token) { [Environment]::SetEnvironmentVariable('B6PT_TOKEN', $Token, 'User') }
-        $env:B6PT_TOKEN = $Token
+    function Get-B6pCheck {
+        # b6p's own answer (b6p 1.7.0, "auth status --check"): is a token stored, and does the
+        # gateway take it for the MCP? b6p reads the token from its store itself, so the token
+        # never passes through this script, and the command never prints it or prompts.
+        # Returns Ran (b6p answered with a check), Mcp ($true | $false | $null), Reason, Detail.
+        $b6p = Get-Command b6p -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $b6p) { return [pscustomobject]@{ Ran = $false; Mcp = $null; Reason = ''; Detail = 'b6p is not installed (see the b6p item)' } }
+        $r = Invoke-Captured $b6p.Source @('--json', 'auth', 'status', '--check') 45 -Activity 'Asking b6p whether the gateway takes its token' -Eta 'a few seconds'
+        Write-Log "b6p auth status --check: exit $($r.ExitCode) $(($r.Error).Trim())"
+        $check = $null
+        try { $check = Get-JsonProp (ConvertFrom-JsonText $r.Output) 'check' } catch { $check = $null }
+        if ($null -eq $check) {
+            $why = if ($r.TimedOut) { $r.Error } else { "b6p gave no check (exit $($r.ExitCode)); b6p 1.7.0 or newer has it" }
+            return [pscustomobject]@{ Ran = $false; Mcp = $null; Reason = ''; Detail = $why }
+        }
+        $scopes = Get-JsonProp $check 'scopes'
+        $mcp = Get-JsonProp $scopes 'mcp'
+        $reason = [string](Get-JsonProp $check 'reason')
+        $missing = [string](Get-JsonProp $check 'missingScope')
+        # kb:read missing alone does not matter to the gateway: the MCP took the token.
+        $ok = ($mcp -eq $true) -and ($reason -ne 'token-invalid')
+        $detail = if ($ok) { 'the gateway takes b6p''s token' } elseif ($reason -eq 'scope-missing') { "the token has no $missing scope" } elseif ($reason) { $reason } else { 'unknown' }
+        if ($reason -eq 'unreachable') {
+            $e = [string](Get-JsonProp $check 'error')
+            if ($e) { $detail = "unreachable: $e" }
+        }
+        return [pscustomobject]@{ Ran = $true; Mcp = $(if ($ok) { $true } elseif ($reason -eq 'unreachable') { $null } else { $false }); Reason = $reason; Detail = $detail }
+    }
+
+    function Get-OldVariableNote {
+        # The B6PT_TOKEN user variable earlier bootstraps wrote. Left alone: Cursor's gateway still
+        # reads it, and removing a user's setting is theirs to decide. One sentence for the summary.
+        if (-not (Get-UserTokenValue)) { return '' }
+        return "; the B6PT_TOKEN user variable an earlier setup wrote is no longer needed except by Cursor (to remove it: [Environment]::SetEnvironmentVariable('B6PT_TOKEN', `$null, 'User'))"
     }
 
     function Get-B6pStoreState {
@@ -1202,58 +1234,72 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     }
 
     function Invoke-TokenStep {
-        # The token the gateway MCP and b6p sign in with. A new token is checked against the
-        # gateway first; only then is it stored as the user variable B6PT_TOKEN (in-process,
-        # never setx) and in b6p's own store (b6p auth set, token on stdin). Never on a command
-        # line, never on screen, never in the log.
+        # The token b6p signs in with, which the gateway MCP gets from b6p (bluestep-tools 0.52.0,
+        # b6p 1.7.0). b6p's store is the only place it is kept: no environment variable is
+        # written. A new token is checked against the gateway first; only then is it stored in
+        # b6p (b6p auth set, token on stdin). Never on a command line, never on screen, never in
+        # the log.
         $item = 'platform token'
         Say '[platform token]' 'step'
         $userTok = Get-UserTokenValue
         $procTok = $env:B6PT_TOKEN
         Register-Secret $userTok
         Register-Secret $procTok
-        $current = if ($userTok) { $userTok } else { $procTok }
-        $where = if ($userTok) { 'user environment' } elseif ($procTok) { 'this session only' } else { '' }
+        $old = if ($userTok) { $userTok } else { $procTok }
+        $note = Get-OldVariableNote
         $store = Get-B6pStoreState
         $storeText = if ($store.Exists) { 'b6p login file present' } else { 'no b6p login file' }
 
         if ($DryRun) {
-            if ($current) {
-                $st = if ($store.Exists) { 'ok' } else { 'would install' }
-                Add-Result $item $st "B6PT_TOKEN is set ($where), $storeText; gateway not checked (dry run)"
-            } else {
-                Add-Result $item 'would install' "B6PT_TOKEN is not set, $storeText; would ask for a token"
-            }
-            $current = $null; $userTok = $null; $procTok = $null
+            $oldText = if ($old) { '; a B6PT_TOKEN variable is set (would be moved into b6p if b6p has none)' } else { '' }
+            if ($store.Exists) { Add-Result $item 'ok' "$storeText; gateway not checked (dry run)$oldText" }
+            else { Add-Result $item 'would install' "$storeText; would ask for a token$oldText" }
+            $old = $null; $userTok = $null; $procTok = $null
             return
         }
 
         $plain = $null
         try {
-            # 1. A token is already set: keep it if the gateway accepts it.
-            if ($current) {
-                $g = Test-GatewayToken $current
-                if ($g.Status -eq 'ok') {
-                    Say '    the stored token works (the gateway accepted it)'
-                    if (-not $userTok) { Set-TokenVariable $current; Say '    saved it in the user environment (it was set for this session only)' }
-                    if ($store.Exists) { Add-Result $item 'ok' "B6PT_TOKEN set, gateway accepted it, $storeText"; return }
-                    $b = Set-B6pLogin $current
-                    if ($b.Ok) { Add-Result $item 'installed' "B6PT_TOKEN set, gateway accepted it; $($b.Detail)" }
-                    else { Add-Result $item 'failed' "B6PT_TOKEN set, gateway accepted it, but $($b.Detail)" }
+            # 1. b6p holds a token: keep it if the gateway takes it.
+            $refused = $false
+            if ($store.Exists) {
+                $c = Get-B6pCheck
+                if ($c.Ran -and $c.Mcp -eq $true) {
+                    Say '    b6p''s token works (the gateway accepted it)'
+                    Add-Result $item 'ok' "b6p holds a token the gateway accepts$note"
                     return
                 }
-                if ($g.Status -ne 'refused') {
-                    # Cannot tell whether the token is good: keep it, and still give b6p a login.
-                    $extra = ''
-                    if (-not $store.Exists) { $b = Set-B6pLogin $current; $extra = "; $($b.Detail)" }
-                    Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)); the stored token was kept$extra"
+                if (-not $c.Ran -or $null -eq $c.Mcp) {
+                    # Cannot tell whether the token is good (b6p too old to check, or the gateway
+                    # could not be reached): keep it.
+                    Add-Result $item 'needs you' "b6p holds a token, but it could not be checked ($($c.Detail)); run b6p auth status --check later$note"
                     return
                 }
-                Say "    the stored token was refused ($($g.Message)): it is expired, revoked or wrong. A new one is needed." 'warn'
+                Say "    b6p's token was refused ($($c.Detail)): it is expired, revoked, or lacks the mcp scope. A new one is needed." 'warn'
+                $refused = $true
             }
 
-            # 2. Ask for one (Read-PlatformToken says where to create it).
-            $refused = [bool]$current
+            # 2. No usable token in b6p, but an earlier setup left one in B6PT_TOKEN: move it into
+            #    b6p when the gateway accepts it. The variable itself is left as it is.
+            if ($old) {
+                $g = Test-GatewayToken $old
+                if ($g.Status -eq 'ok') {
+                    $b = Set-B6pLogin $old
+                    if ($b.Ok) { Add-Result $item 'installed' "the gateway accepted the token from B6PT_TOKEN; stored in b6p$note" }
+                    else { Add-Result $item 'failed' "the gateway accepted the token from B6PT_TOKEN, but $($b.Detail)" }
+                    return
+                }
+                if ($g.Status -ne 'refused' -and -not $store.Exists) {
+                    # Cannot judge it, and b6p has nothing: store it rather than lose it.
+                    $b = Set-B6pLogin $old
+                    $bText = if ($b.Ok) { 'stored it in b6p unchecked' } else { $b.Detail }
+                    Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)) to check the token from B6PT_TOKEN; $bText$note"
+                    return
+                }
+                if ($g.Status -eq 'refused') { Say "    the B6PT_TOKEN variable holds a token the gateway refuses ($($g.Message))." 'warn'; $refused = $true }
+            }
+
+            # 3. Ask for one (Read-PlatformToken says where to create it).
             for ($round = 1; $round -le 2; $round++) {
                 $read = Read-PlatformToken
                 $plain = $read.Token
@@ -1261,41 +1307,67 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 $read = $null
                 if (-not $plain) {
                     $state = if ($refused) { 'the gateway refused the stored token' } else { 'no token stored' }
-                    Add-Result $item 'needs you' "$state ($why); create a token and run this script again"
+                    Add-Result $item 'needs you' "$state ($why); create a token and run this script again$note"
                     return
                 }
-                # 3. Does the gateway accept it? Checked before anything is stored, so a refused
+                # 4. Does the gateway accept it? Checked before anything is stored, so a refused
                 #    token never replaces the one already saved.
                 $g = Test-GatewayToken $plain
                 if ($g.Status -eq 'refused') {
                     if ($round -eq 1) {
-                        Say "    The gateway refused that token ($($g.Message)). Check that you copied all of it, or create a new one." 'warn'
+                        Say "    The gateway refused that token ($($g.Message)). Check that you copied all of it, or create a new one with the b6p CLI scope preset (it includes mcp)." 'warn'
                         $plain = $null
                         $refused = $true
                         continue
                     }
-                    Add-Result $item 'needs you' "the gateway refused the token ($($g.Message)); nothing was saved; create a new one and run this script again"
+                    Add-Result $item 'needs you' "the gateway refused the token ($($g.Message)); nothing was saved; create a new one and run this script again$note"
                     return
                 }
-                # 4. Accepted, or the gateway could not be reached (the token cannot be judged, so it is
-                #    kept rather than lost): store it for every app started from now on and this session,
-                # 5. and give b6p its own copy.
-                Set-TokenVariable $plain
+                # 5. Accepted, or the gateway could not be reached (the token cannot be judged, so it
+                #    is kept rather than lost): store it in b6p.
                 $b = Set-B6pLogin $plain
                 if ($g.Status -eq 'ok') {
-                    if ($b.Ok) { Add-Result $item 'installed' "the gateway accepted it; saved in the user environment and in b6p" }
-                    else { Add-Result $item 'failed' "the gateway accepted it and it was saved in the user environment, but $($b.Detail)" }
+                    if ($b.Ok) { Add-Result $item 'installed' "the gateway accepted it; stored in b6p$note" }
+                    else { Add-Result $item 'failed' "the gateway accepted it, but $($b.Detail)" }
                     return
                 }
-                $bText = if ($b.Ok) { 'b6p login saved' } else { $b.Detail }
-                Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)); the token was saved in the user environment unchecked; $bText"
+                $bText = if ($b.Ok) { 'stored in b6p unchecked' } else { $b.Detail }
+                Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)); $bText$note"
                 return
             }
         } finally {
             $plain = $null
-            $current = $null
+            $old = $null
             $userTok = $null
             $procTok = $null
+        }
+    }
+
+    function Invoke-CursorTokenStep {
+        # Cursor's gateway cannot ask b6p for its header, so it still reads the B6PT_TOKEN user
+        # variable, and this script no longer writes it. When Cursor is on this machine, report
+        # that as its own item: done only when the variable holds a token the gateway accepts,
+        # otherwise "needs you" with the manual steps. The token is never written here.
+        if (-not $agents['Cursor']) { return }
+        $item = 'cursor: gateway token'
+        $steps = "set it yourself: bootstrap/README.md, section 'Cursor' (PowerShell, hidden input, User scope), then quit and reopen Cursor"
+        $userTok = Get-UserTokenValue
+        Register-Secret $userTok
+        try {
+            if (-not $userTok) {
+                Add-Result $item 'needs you' "Cursor reads the platform token from the B6PT_TOKEN user variable, which is not set and which this script does not write; $steps"
+                return
+            }
+            if ($DryRun) { Add-Result $item 'ok' 'B6PT_TOKEN is set for Cursor; gateway not checked (dry run)'; return }
+            $g = Test-GatewayToken $userTok
+            if ($g.Status -eq 'ok') { Add-Result $item 'ok' 'B6PT_TOKEN is set for Cursor and the gateway accepts it'; return }
+            if ($g.Status -eq 'refused') {
+                Add-Result $item 'needs you' "the B6PT_TOKEN user variable Cursor reads holds a token the gateway refuses ($($g.Message)): expired, revoked or replaced; put the token b6p holds there instead: $steps"
+                return
+            }
+            Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)) to check the B6PT_TOKEN variable Cursor reads; run this script again later"
+        } finally {
+            $userTok = $null
         }
     }
 
@@ -2201,7 +2273,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         if (-not $SkipToken) {
             $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($gh -and -not (Get-GhStatus $gh.Source).LoggedIn) { $plan.Add('github') }
-            if (-not (Get-UserTokenValue) -and -not $env:B6PT_TOKEN) { $plan.Add('token') }
+            if (-not (Get-B6pStoreState).Exists -and -not (Get-UserTokenValue) -and -not $env:B6PT_TOKEN) { $plan.Add('token') }
         }
         if (-not $SkipPlugins -and -not $NoOptIns) {
             $claudeHere = [bool]($agents['Claude Code CLI'] -or $agents['Claude desktop app'])
@@ -2374,6 +2446,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             Skip-Turn 'github'
             Invoke-TokenStep
             Skip-Turn 'token'
+            try { Invoke-CursorTokenStep } catch { Add-Result 'cursor: gateway token' 'failed' $_.Exception.Message }
         }
         if ($SkipPlugins) { Say '[plugins] skipped (-SkipPlugins)' 'step'; Add-Result 'plugins' 'skipped' '-SkipPlugins' } else { Invoke-PluginsStep }
         Skip-Turn 'phi-guard', 'one-tools', 'bluestep-one'

@@ -11,8 +11,8 @@
 # report a failed hook and CONTINUE (fail open). The one live-proven block is
 # the pure hookSpecificOutput JSON on stdout with exit 0, and any other stdout
 # gets rejected as invalid pre-tool-use JSON. So: run the shared script,
-# translate exit 2 + stderr into that JSON, and in every other case exit 0 with
-# NOTHING on stdout.
+# translate exit 2 + stderr into that JSON, and otherwise exit 0 with NOTHING
+# on stdout.
 #
 # Script location: hook commands run with the SESSION cwd, never the plugin dir
 # (X3, second root cause), so shared/ is found through PLUGIN_ROOT — the env var
@@ -22,6 +22,14 @@
 # Defensive by design: hooks fail open, so every error path here exits 0
 # silently. A crashing wrapper is a silently dead guardrail, and a wrapper bug
 # must never hard-block the user.
+
+# The deny JSON, message escaped with tr + sed (no parser needed), exit 0.
+deny() {
+  MSG=$(printf '%s' "$1" | tr '\n\r\t' '   ' | tr -d '\000-\010\013\014\016-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')
+  [ -n "$MSG" ] || MSG='BLOCKED by the BlueStep guardrail hook.'
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$MSG"
+  exit 0
+}
 
 INPUT=$(cat 2>/dev/null) || exit 0
 [ -n "$INPUT" ] || exit 0
@@ -71,5 +79,4 @@ MSG=$(printf '%s' "$PAYLOAD" | "$SHARED" 2>&1 >/dev/null)
 STATUS=$?
 [ "$STATUS" -eq 2 ] || exit 0
 
-printf '%s' "$MSG" | jq -Rsc '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:sub("\n+$";"")}}' || exit 0
-exit 0
+deny "$MSG"

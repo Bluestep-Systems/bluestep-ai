@@ -24,9 +24,13 @@
 //       PreToolUse groups; commands resolve the wrapper via $PLUGIN_ROOT)
 //   dist/codex/<name>/hooks/README.md     (wiring, derived from the plugin's
 //       own hooks.json + the trust gate + the best-effort apply_patch mapping)
-//   dist/codex/<name>/.mcp.json           (the plugin's servers with Codex's
-//       native bearer_token_env_var instead of an Authorization header —
-//       proven live in X4)
+//   dist/codex/<name>/.mcp.json           (the plugin's servers in the shape
+//       Codex authenticates with: http_headers_helper running the plugin's
+//       b6p launcher by absolute path in the install cache for a server whose
+//       source uses it, else the native bearer_token_env_var instead of an
+//       Authorization header — proven live in X4)
+//   dist/codex/<name>/mcp/*                (byte-identical copies of the
+//       launchers that helper runs)
 //   dist/codex/<name>/agents/*.toml       (the plugin's subagents as Codex
 //       TOML — PAYLOAD, not a registered surface; see below)
 //   dist/codex/<name>/agents/README.md    (how to install that payload)
@@ -59,7 +63,8 @@
 //     translate the shared script's exit 2 into the pure hookSpecificOutput
 //     deny JSON with exit 0 — and emit NOTHING else on stdout, because any
 //     extra output marks the hook run as failed;
-//   * hooks fail OPEN on error → every wrapper error path exits 0 silently;
+//   * hooks fail OPEN on error → every edit-wrapper error path exits 0
+//     silently; the shell wrapper (token-guard) fails CLOSED instead (deny);
 //   * hook definitions are trust-gated per release (hooks/README.md says so).
 //
 // Relative-path safety (prove-out X2/X1): Codex installs a plugin into a
@@ -420,13 +425,52 @@ function reportBudget(perPlugin) {
 // ---------- MCP (task 11) ----------
 
 // Translate plugins/<name>/.mcp.json into the shape Codex actually
-// authenticates with. Codex does NOT interpolate ${VAR} inside `headers`
-// (prove-out X4: the request reached the gateway with an empty bearer and came
-// back AUTHORIZATION_REQUIRED); its native form is `bearer_token_env_var`,
-// which the same test then proved end to end. The env var name is read out of
-// the source header rather than hardcoded, and anything that does not fit that
-// pattern fails the run — a silently unauthenticated server is worse than no
-// server. Called only when the plugin carries .mcp.json (surfacesOf().mcp).
+// authenticates with. Two source forms are understood; anything else fails the
+// run, because a silently unauthenticated server is worse than no server.
+//
+// 1. `headersHelper` naming the plugin's b6p launcher (mcp/b6p-mcp-headers):
+//    the token comes from b6p's own store. Codex runs `http_headers_helper`
+//    as a shell command (`sh -c` on macOS/Linux, `%COMSPEC% /D /Q /C` on
+//    Windows) from the session's folder, with no plugin root in its
+//    environment and no ${…} substitution in a plugin's .mcp.json (codex-rs
+//    codex-mcp plugin_config.rs: "relative helper commands therefore use the
+//    session's local process cwd"). A bare `b6p` there would let a repository
+//    that ships its own b6p.cmd answer instead (cmd.exe looks in the current
+//    folder first), so the helper runs the launcher by ABSOLUTE path in the
+//    install cache, <CODEX_HOME>/plugins/cache/<marketplace>/<plugin>/<version>/
+//    (codex-rs core-plugins store.rs; <version> is the manifest's). Codex gives
+//    the helper HOME (USERPROFILE on Windows) but not CODEX_HOME, so the
+//    default ~/.codex is assumed: a custom CODEX_HOME is not supported. One
+//    string must work in both shells (see codexHelperCommand). The server's URL
+//    goes along with --url so b6p still refuses any host but its gateway. The
+//    static `headers` the source keeps as Claude Code's fallback is dropped:
+//    Codex does not interpolate ${VAR} there (prove-out X4), and an explicit
+//    bearer_token_env_var would win over the helper's header, keeping
+//    environment-variable users on the variable.
+// 2. An `Authorization: Bearer ${VAR}` header and no helper: Codex's native
+//    `bearer_token_env_var` (prove-out X4: ${VAR} in headers reached the
+//    gateway as an empty bearer). The env var name is read out of the header.
+const B6P_LAUNCHER = /^"?\$\{CLAUDE_PLUGIN_ROOT\}\/mcp\/b6p-mcp-headers"?$/;
+
+const CODEX_MARKETPLACE = 'bluestep';
+
+// The helper command for the b6p launcher, one string for both shells:
+//
+//   /bin/sh "/$HOME/.codex/…/mcp/b6p-mcp-headers" --url U; exit $? # & "%USERPROFILE%\.codex\…\mcp\b6p-mcp-headers.cmd" --url U
+//
+// sh: runs the POSIX launcher by absolute path (/bin/sh, so neither the exec
+// bit nor PATH matters), exits with its status, and treats the rest as a
+// comment. cmd.exe: `;` and `#` are not special, so the first command is
+// "/bin/sh" with arguments; a path starting with / is the drive's root, never
+// the current folder, so it fails, and `&` then runs the .cmd launcher by
+// absolute path (%USERPROFILE% expands). Nothing in either half is looked up
+// in the current folder or on PATH. The Windows half is untested on a live
+// seat.
+function codexHelperCommand(plugin, url) {
+  const rel = ['.codex', 'plugins', 'cache', CODEX_MARKETPLACE, plugin.name, plugin.manifest.version, 'mcp'];
+  return `/bin/sh "/$HOME/${rel.join('/')}/b6p-mcp-headers" --url ${url}; exit $? # & "%USERPROFILE%\\${rel.join('\\')}\\b6p-mcp-headers.cmd" --url ${url}`;
+}
+
 function mcpConfig(plugin) {
   const mcpRel = `${plugin.dir}/.mcp.json`;
   const src = plugin.tree.files.find((f) => f.rel === '.mcp.json');
@@ -434,16 +478,29 @@ function mcpConfig(plugin) {
   const servers = JSON.parse(src.text).mcpServers ?? {};
   const out = {};
   for (const [name, config] of Object.entries(servers)) {
-    const { headers, ...rest } = config;
-    const auth = String(headers?.Authorization ?? headers?.authorization ?? '');
-    const m = auth.match(/^Bearer \$\{([A-Za-z_][A-Za-z0-9_]*)\}$/);
-    if (!m) {
-      throw new Error(`emit-codex: ${mcpRel}: server "${name}" carries no "Authorization: Bearer \${VAR}" header — the Codex auth rewrite (bearer_token_env_var, prove-out X4) has nothing to translate, refusing to emit; give it a mapping or set crossTool false`);
-    }
-    for (const key of Object.keys(headers)) {
+    const { headers, headersHelper, ...rest } = config;
+    for (const key of Object.keys(headers ?? {})) {
       if (!/^authorization$/i.test(key)) {
         throw new Error(`emit-codex: ${mcpRel}: server "${name}" sets header "${key}", which cannot be carried over — Codex does not interpolate \${VAR} in headers (prove-out X4); give it a mapping or set crossTool false`);
       }
+    }
+    if (headersHelper !== undefined) {
+      if (!B6P_LAUNCHER.test(String(headersHelper))) {
+        throw new Error(`emit-codex: ${mcpRel}: server "${name}" has headersHelper ${JSON.stringify(headersHelper)}, which has no Codex mapping (only the plugin's mcp/b6p-mcp-headers launcher has one) — give it a mapping or set crossTool false`);
+      }
+      if (typeof rest.url !== 'string' || !/^https:\/\/[^\s"']+$/.test(rest.url)) {
+        throw new Error(`emit-codex: ${mcpRel}: server "${name}" has no plain https url for b6p's --url check — refusing to emit`);
+      }
+      if (!plugin.tree.files.some((f) => f.rel === 'mcp/b6p-mcp-headers') || !plugin.tree.files.some((f) => f.rel === 'mcp/b6p-mcp-headers.cmd')) {
+        throw new Error(`emit-codex: ${plugin.dir}/mcp/b6p-mcp-headers(.cmd) missing — the Codex helper runs them from the install cache`);
+      }
+      out[name] = { ...rest, http_headers_helper: codexHelperCommand(plugin, rest.url) };
+      continue;
+    }
+    const auth = String(headers?.Authorization ?? headers?.authorization ?? '');
+    const m = auth.match(/^Bearer \$\{([A-Za-z_][A-Za-z0-9_]*)\}$/);
+    if (!m) {
+      throw new Error(`emit-codex: ${mcpRel}: server "${name}" carries neither the b6p headersHelper nor an "Authorization: Bearer \${VAR}" header — the Codex auth rewrite has nothing to translate, refusing to emit; give it a mapping or set crossTool false`);
     }
     out[name] = { ...rest, bearer_token_env_var: m[1] };
   }
@@ -504,6 +561,9 @@ function readHookWiring(plugin) {
       // Claude in Chrome). Codex has neither, so it is not wired here; its script still ships
       // in shared/ like every hooks/*.sh.
       if (CLAUDE_BROWSER_MATCHER.test(String(group.matcher ?? ''))) continue;
+      // A group for Claude Code's own PowerShell tool (Windows) is Claude Code only: Codex runs
+      // commands through its shell tool, which the same script's Bash group covers.
+      if (String(group.matcher ?? '').trim() === 'PowerShell') continue;
       const { matcher, kind } = codexMatcherFor(group.matcher, hooksRel);
       const scripts = [];
       for (const h of group.hooks ?? []) {
@@ -524,11 +584,6 @@ function readHookWiring(plugin) {
   return groups;
 }
 
-// The one line every wrapper ends on: the shared script asked to block
-// (exit 2), so translate its stderr into the ONLY deny Codex honors — the pure
-// hookSpecificOutput JSON, exit 0, nothing else on stdout (prove-out X3 rounds
-// 4-5). jq is fair game: the shared scripts already require it.
-const DENY_JQ = `jq -Rsc '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:sub("\\n+$";"")}}'`;
 
 // Generated POSIX-sh wrapper around one shared guardrail script. `kind` is
 // 'shell' (Bash matcher — stdin passes straight through) or 'edit'
@@ -574,6 +629,41 @@ case "$TOOL" in
 esac
 `;
 
+  // Fail-open or fail-closed, by kind. The edit wrapper keeps the original
+  // contract (any wrapper error exits 0: a crashing wrapper must never
+  // hard-block an edit). The shell wrapper fails CLOSED: it carries token-guard,
+  // and a guard that silently stops on a machine without jq (the bootstrap
+  // installs Node, not jq) is the failure it exists to prevent. It needs no
+  // parser of its own: the shared script parses with jq, python3, python or
+  // node and blocks when none runs (lib/hook-input.sh), and the deny JSON below
+  // is built with tr + sed.
+  const closed = kind === 'shell';
+  const onError = closed ? (why) => `deny "BLOCKED: the BlueStep guardrail hook (${script}) ${why}, so it cannot tell whether this command is safe. Reinstall or update the bluestep-tools plugin."` : () => 'exit 0';
+  const jqLine = closed ? '' : 'command -v jq >/dev/null 2>&1 || exit 0\n';
+  const tail = closed
+    ? `MSG=$(printf '%s' "$PAYLOAD" | bash "$SHARED" 2>&1 >/dev/null)
+STATUS=$?
+case "$STATUS" in
+  0) exit 0 ;;
+  2) deny "$MSG" ;;
+  *) ${onError('failed to run (exit $STATUS)')} ;;
+esac
+`
+    : `MSG=$(printf '%s' "$PAYLOAD" | "$SHARED" 2>&1 >/dev/null)
+STATUS=$?
+[ "$STATUS" -eq 2 ] || exit 0
+
+deny "$MSG"
+`;
+  const policy = closed
+    ? `# This wrapper FAILS CLOSED (a shell guardrail): no input, no shared script,
+# or a shared script that crashes is a deny, not an allow. It needs no jq: the
+# shared script brings its own parser fallback, and deny() below needs only tr
+# and sed.`
+    : `# Defensive by design: hooks fail open, so every error path here exits 0
+# silently. A crashing wrapper is a silently dead guardrail, and a wrapper bug
+# must never hard-block the user.`;
+
   return `#!/bin/sh
 # Generated by tools/gen-cross-tool (emit-codex) — do not edit; see
 # dist/codex/GENERATED.md. Codex PreToolUse wrapper around
@@ -587,38 +677,37 @@ esac
 # report a failed hook and CONTINUE (fail open). The one live-proven block is
 # the pure hookSpecificOutput JSON on stdout with exit 0, and any other stdout
 # gets rejected as invalid pre-tool-use JSON. So: run the shared script,
-# translate exit 2 + stderr into that JSON, and in every other case exit 0 with
-# NOTHING on stdout.
+# translate exit 2 + stderr into that JSON, and otherwise exit 0 with NOTHING
+# on stdout.
 #
 # Script location: hook commands run with the SESSION cwd, never the plugin dir
 # (X3, second root cause), so shared/ is found through PLUGIN_ROOT — the env var
 # Codex sets for plugin hooks; CLAUDE_PLUGIN_ROOT is its documented compat alias
 # and held the identical value live. A $0-based guess is the last resort.
 #
-# Defensive by design: hooks fail open, so every error path here exits 0
-# silently. A crashing wrapper is a silently dead guardrail, and a wrapper bug
-# must never hard-block the user.
+${policy}
 
-INPUT=$(cat 2>/dev/null) || exit 0
-[ -n "$INPUT" ] || exit 0
-command -v jq >/dev/null 2>&1 || exit 0
+# The deny JSON, message escaped with tr + sed (no parser needed), exit 0.
+deny() {
+  MSG=$(printf '%s' "$1" | tr '\\n\\r\\t' '   ' | tr -d '\\000-\\010\\013\\014\\016-\\037' | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
+  [ -n "$MSG" ] || MSG='BLOCKED by the BlueStep guardrail hook.'
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\\n' "$MSG"
+  exit 0
+}
 
+INPUT=$(cat 2>/dev/null) || ${onError('could not read its input')}
+[ -n "$INPUT" ] || ${onError('received no input')}
+${jqLine}
 ROOT="\${PLUGIN_ROOT:-}"
 [ -n "$ROOT" ] || ROOT="\${CLAUDE_PLUGIN_ROOT:-}"
 if [ -z "$ROOT" ]; then
-  ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || exit 0
+  ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || ${onError('cannot find its plugin folder')}
 fi
 SHARED="$ROOT/hooks/shared/${script}"
-[ -f "$SHARED" ] || exit 0
+[ -f "$SHARED" ] || ${onError('cannot find its script')}
 
 ${filter}
-MSG=$(printf '%s' "$PAYLOAD" | "$SHARED" 2>&1 >/dev/null)
-STATUS=$?
-[ "$STATUS" -eq 2 ] || exit 0
-
-printf '%s' "$MSG" | ${DENY_JQ} || exit 0
-exit 0
-`;
+${tail}`;
 }
 
 // What each source hook script does on Codex, keyed by script name — the
@@ -643,6 +732,11 @@ const GUARDRAIL_NOTES = {
   'tab-guard.sh':
     "Guards Claude Code's own browser tools, which Codex does not have; `shared/tab-guard.sh` ships but " +
     'nothing runs it on Codex',
+  'token-guard.sh':
+    'blocks the ordinary spellings of a shell command that would print a credential into the conversation ' +
+    '(`b6p auth mcp-headers` / `git-credential` / `token create` / `rotate`, the plugin\'s launcher, `git credential ' +
+    'fill`, printing the environment). Accident prevention, not a security boundary. This wrapper fails closed ' +
+    'and needs no jq. Codex itself runs the launcher as the gateway\'s `http_headers_helper`, outside any hook',
 };
 
 // The opening of a wired row's "Status" text, by wrapper kind. The first row
@@ -759,9 +853,12 @@ The task-1 prove-out walked the whole failure ladder here
    JSON output"), which marks the hook run failed — i.e. fails open. So the
    wrappers print exactly that object and nothing else, ever.
 
-Because hooks fail open on any error, the wrappers are defensive everywhere: no
-jq, no \`$PLUGIN_ROOT\`, missing shared script, unparsable stdin → exit 0,
-silently.
+Because hooks fail open on any error, the edit wrapper is defensive: no jq, no
+\`$PLUGIN_ROOT\`, missing shared script, unparsable stdin → exit 0, silently.${groups.some((g) => g.kind === 'shell') ? `
+A shell wrapper is the other way round: it **fails closed**. It needs no jq
+(the shared script parses with jq, python3, python or node and blocks when none
+runs; the deny JSON is built with tr and sed), and a missing shared script, no
+input or a crash is a deny, not an allow.` : ''}
 
 ## What is wired, and what is still provisional
 
@@ -848,10 +945,21 @@ function emitPlugin(plugin) {
     files[`${out}/hooks/README.md`] = hooksReadme(plugin, groups);
   }
 
-  // MCP (task 11): same servers, Codex's native bearer_token_env_var
-  // (prove-out X4 — a ${VAR} in headers is never interpolated). Only when the
-  // plugin carries .mcp.json.
-  if (surfaces.mcp) files[`${out}/.mcp.json`] = mcpConfig(plugin);
+  // MCP (task 11): same servers, authenticated the way Codex honors
+  // (mcpConfig: http_headers_helper for the b6p launcher, else the native
+  // bearer_token_env_var — a ${VAR} in headers is never interpolated, prove-out
+  // X4). Only when the plugin carries .mcp.json.
+  if (surfaces.mcp) {
+    files[`${out}/.mcp.json`] = mcpConfig(plugin);
+    // The header-helper launchers the Codex helper runs by absolute path from
+    // the install cache (mcpConfig): byte-identical copies, the POSIX one
+    // executable. Claude Code runs the same files from the plugin's own mcp/.
+    for (const f of tree.files) {
+      if (f.rel.startsWith('mcp/')) {
+        files[`${out}/${f.rel}`] = f.text.startsWith('#!') ? { text: f.text, mode: 0o755 } : f.text;
+      }
+    }
+  }
 
   // Belt and suspenders: nothing emitted may still carry the variable.
   for (const [rel, content] of Object.entries(files)) {
@@ -1026,9 +1134,10 @@ function checkPlugin(plugin, files, diskRels, executableOnDisk, canCheckMode) {
     }
   }
 
-  // MCP: parses, authenticates the Codex-native way (bearer_token_env_var), and
-  // carries no header-based auth — Codex never interpolates ${VAR} in headers
-  // (prove-out X4), so a header here would ship an unauthenticated server.
+  // MCP: parses, authenticates a way Codex honors (http_headers_helper or
+  // bearer_token_env_var, never both: the env-var bearer would win), and carries
+  // no header-based auth — Codex never interpolates ${VAR} in headers (prove-out
+  // X4), so a header here would ship an unauthenticated server.
   if (surfaces.mcp) {
     const mcpRel = `${out}/.mcp.json`;
     try {
@@ -1036,8 +1145,26 @@ function checkPlugin(plugin, files, diskRels, executableOnDisk, canCheckMode) {
       const servers = Object.entries(parsed.mcpServers ?? {});
       if (!servers.length) problems.push(`codex: ${mcpRel}: no mcpServers`);
       for (const [name, config] of servers) {
-        if (!config.bearer_token_env_var) {
-          problems.push(`codex: ${mcpRel}: server "${name}" has no bearer_token_env_var (the only auth form Codex honors — prove-out X4)`);
+        const helper = config.http_headers_helper;
+        if (!helper && !config.bearer_token_env_var) {
+          problems.push(`codex: ${mcpRel}: server "${name}" has neither http_headers_helper nor bearer_token_env_var (the auth forms Codex honors — prove-out X4)`);
+        }
+        if (helper && config.bearer_token_env_var) {
+          problems.push(`codex: ${mcpRel}: server "${name}" has both http_headers_helper and bearer_token_env_var — the env-var bearer wins in Codex, so the helper would never be used`);
+        }
+        if (helper !== undefined && (typeof helper !== 'string' || helper !== codexHelperCommand(plugin, String(config.url)))) {
+          problems.push(`codex: ${mcpRel}: server "${name}" http_headers_helper ${JSON.stringify(helper)} is not the absolute-path launcher command (codexHelperCommand)`);
+        }
+        if (helper !== undefined) {
+          for (const launcher of ['mcp/b6p-mcp-headers', 'mcp/b6p-mcp-headers.cmd']) {
+            const src = plugin.tree.files.find((f) => f.rel === launcher);
+            if (!src || contentText(files[`${out}/${launcher}`] ?? '') !== src.text) {
+              problems.push(`codex: ${out}/${launcher}: missing or not byte-identical to ${plugin.dir}/${launcher} — the helper runs it`);
+            }
+          }
+        }
+        if (config.headersHelper !== undefined) {
+          problems.push(`codex: ${mcpRel}: server "${name}" carries Claude Code's headersHelper — Codex reads http_headers_helper`);
         }
         if (config.headers !== undefined) {
           problems.push(`codex: ${mcpRel}: server "${name}" carries a "headers" block — Codex does not interpolate \${VAR} there (prove-out X4)`);
@@ -1180,7 +1307,7 @@ function check(plugins, ctx) {
   // authenticate with an empty bearer).
   for (const [rel, content] of Object.entries(files)) {
     if (/\$\{B6PT_TOKEN\}/.test(contentText(content))) {
-      problems.push(`codex: ${rel}: \${B6PT_TOKEN} occurrence — Codex does not interpolate it (prove-out X4); the env var goes in bearer_token_env_var`);
+      problems.push(`codex: ${rel}: \${B6PT_TOKEN} occurrence — Codex does not interpolate it (prove-out X4); the token comes from http_headers_helper or bearer_token_env_var`);
     }
   }
 

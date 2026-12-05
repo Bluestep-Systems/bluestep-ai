@@ -35,7 +35,7 @@ per machine as the [repo README](../../README.md#plugins) says, then:
   **bluestep-tools** too if it is not there yet. Plugins there are managed by your account, so the
   CLI command above does not apply.
 
-bluestep-one asks for `bluestep-tools` at version `>=0.46.0`. With an older one installed, Claude
+bluestep-one asks for `bluestep-tools` at version `>=0.52.0` (the release whose gateway gets its token from `b6p`). With an older one installed, Claude
 Code does not load bluestep-one until you update bluestep-tools
 (`claude plugin update bluestep-tools@bluestep`, or Customize → Plugins in the desktop app).
 
@@ -44,8 +44,8 @@ Then start a **new** session in the folder where your components will live and r
 
 ## Skills
 
-- **`/bluestep-one:setup`** — checks the machine first: `bluestep-tools` and its token
-  (`B6PT_TOKEN`), Node.js, git access to the git host for each component, and the desktop app's
+- **`/bluestep-one:setup`** — checks the machine first: `bluestep-tools` and the platform
+  token `b6p` keeps for it, Node.js, git access to the git host for each component, and the desktop app's
   browser pane with a sign-in on the BlueStep One host. Then it writes the project files that are
   missing: `.claude/bluestep-one.json`, `AGENTS.md`, and two Claude Code files: the `CLAUDE.md`
   bridge and the Claude Code `.claude/settings.json`. It never overwrites a file. `--check`

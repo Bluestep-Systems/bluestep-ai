@@ -35,7 +35,7 @@ If you want it to get on with it, paste this instead:
 > Run /b6p-setup for this folder. Decide everything the skill says you can decide, and ask me only
 > what it says is mine — a rules file with my own lines in it, a populated CLAUDE.md, a settings
 > value that differs, a folder that is not clearly a BlueStep workspace. For anything only I can run
-> (`b6p auth set`, setting `B6PT_TOKEN`), give me the exact command and carry on with the rest. Tell
+> (`b6p auth set`), give me the exact command and carry on with the rest. Tell
 > me plainly if the gateway MCP did not answer. Finish by telling me how to pull my first component.
 
 **You will rarely need to type it.** The first time you ask the agent to pull a component, plan a
@@ -44,12 +44,18 @@ version marker, or one on an older template — the skill you asked for runs the
 step and then does what you asked. On Claude Code, a session opened in a folder that holds components
 but no rules file at all starts with a one-line offer to set it up.
 
-The platform token (`B6PT_TOKEN`) is **required**: the bundled gateway MCP, the plugin's main tool
-for reading and building on the platform, does not start without it. The CLI stores its own copy
-(`b6p auth set`), but the same `b6pt_` token works for both. `/b6p-setup` walks you through it and
-calls the gateway to prove it answers. Windows: the [machine bootstrap](../../bootstrap/README.md)
-saves it at User scope without putting it on a command line, then fully restart the app — a
-variable exported in a shell never reaches a GUI-launched app.
+The platform token is **required**: the bundled gateway MCP, the plugin's main tool for reading and
+building on the platform, does not start without it. You store it once, in `b6p` (`b6p auth set`),
+and the gateway gets it from `b6p` each time it connects: Claude Code runs the plugin's header helper
+(`mcp/b6p-mcp-headers`, which runs `b6p auth mcp-headers`) and Codex runs the same launcher from its plugin cache, so
+there is no environment variable to set. It needs `b6p` 1.7.0 or newer. `/b6p-setup` walks you
+through it and calls the gateway to prove it answers; `b6p auth status --check` says what is wrong
+when it does not. Windows: the [machine bootstrap](../../bootstrap/README.md) stores it in `b6p`
+without putting it on a command line. **Cursor** has no way to ask a program for a header, so there
+the gateway still reads a `B6PT_TOKEN` environment variable holding the same token
+(`skills/b6p-setup/references/platform-token.md`, "Cursor"). A `B6PT_TOKEN` you set for an earlier
+version can go on Claude Code and Codex; this release still falls back to it on Claude Code when
+`b6p` cannot give the header.
 
 ## Requirements
 
@@ -66,7 +72,8 @@ missing. Elsewhere, or by hand:
   `https://github.com/Bluestep-Systems/b6p-cli/releases` (Windows x64, macOS arm64 and x64; none for
   Linux). Every push is a git commit, so set a commit author once:
   `b6p config set author "Your Name <you@example.com>"` (or `git config user.name`/`user.email`).
-- **`B6PT_TOKEN`** in your environment, for the bundled gateway MCP (see above).
+- **The platform token stored in `b6p`** (`b6p auth set`, b6p 1.7.0 or newer), for the bundled gateway
+  MCP (see above). Cursor also needs it in a `B6PT_TOKEN` environment variable.
 
 ## Keeping it updated
 
@@ -102,9 +109,9 @@ drift.
 - **Platform sync** — `/b6p-pull`, `/b6p-push`, `/b6p-audit`; the agent usually runs these for you. `/b6p-push` tells you what a push will overwrite and delete on the platform before it goes.
 - **Propagation between orgs** — `/b6p-propagate` moves a change from a source org (a sandbox, a template or config org) to its target orgs — code, config and new fields, option lists, queries or forms — one target at a time, after one plan and one approval per target. Off unless the project turns it on (`/b6p-propagate enable`); on Claude Code a hook records each platform write so the move knows what to carry, and the task card shows where the change has landed.
 - **Setup** — `/b6p-setup` (machine, project and update in one run) and `/bluestep-vite-report` (scaffold an off-platform Vite/Preact merge report).
-- **Platform authoring** — the bundled `bluestep-gateway` MCP server (auto-registers once the plugin is enabled and `$B6PT_TOKEN` is set) lets the agent create and wire platform objects in-session.
+- **Platform authoring** — the bundled `bluestep-gateway` MCP server (auto-registers once the plugin is enabled; it gets its token from `b6p`) lets the agent create and wire platform objects in-session.
 - **Subagents** — `b6p-task-implementer` (isolated task execution), `b6p-commenter` (component README), `b6p-code-review` (report-only review).
-- **Guardrail hooks** — block hand-edits to platform-generated files (`declarations/`, `B.d.ts`, …), and on Claude Code ask before a browser script changes data on an org. Claude Code blocks; Cursor is wired to block too (`preToolUse`, not yet confirmed on a live seat, and not on Windows); Codex runs them only once trusted. On Claude Code a session canary warns once if no JSON parser is on PATH, offers setup in a folder that holds components but no rules file, and says so when a project runs the git client-data check but `phi-guard` is not installed.
+- **Guardrail hooks** — block hand-edits to platform-generated files (`declarations/`, `B.d.ts`, …), and on Claude Code ask before a browser script changes data on an org; on Claude Code and Codex, block a shell command that would print the platform token into the conversation (`b6p auth mcp-headers`, `b6p auth git-credential`). Claude Code blocks; Cursor is wired to block too (`preToolUse`, not yet confirmed on a live seat, and not on Windows); Codex runs them only once trusted. On Claude Code a session canary warns once if no JSON parser is on PATH, offers setup in a folder that holds components but no rules file, and says so when a project runs the git client-data check but `phi-guard` is not installed.
 - **Client-data check in git** — `/b6p-setup` copies `pre-commit` and `pre-push` hooks into the project's `scripts/hooks/` (committed, so they work in every tool and for hand edits), and can turn on an optional model review of each push. How it works and what to do when it blocks: `bluestep-reference` → `conventions/client-data.md`. The check on an agent's writes as they happen is the separate, opt-in [`phi-guard`](../phi-guard/README.md) plugin.
 - **On-demand reference** — `bluestep-reference`, a BsJs/RelateScript/platform reference the agent reads one file at a time, only when a task calls for it.
 - **Feedback** — `/task-comment` (ClickUp implementation comment), `/bspecs-feedback` (propose a plugin change upstream; you get an email when it is closed).
@@ -174,7 +181,7 @@ into `~/.codex/agents/` (Codex plugins cannot register them; without the copy th
 in-session instead of delegating).
 
 **Verify**, on any tool: in a fresh session the `bluestep-tools` skills appear in the slash menu, and
-with `B6PT_TOKEN` set the plugin page shows `bluestep-gateway` connected.
+with the token stored in `b6p` the plugin page shows `bluestep-gateway` connected.
 
 ## What is in this folder
 
@@ -182,11 +189,14 @@ with `B6PT_TOKEN` set the plugin page shows `bluestep-gateway` connected.
   `task-comment`, `bspecs-feedback`, `bluestep-vite-report`, and `bluestep-reference` (the on-demand
   platform reference).
 - `agents/` — the three BlueStep subagents.
-- `hooks/` — `block-generated-files.sh`, `tab-guard.sh` (Claude Code only), the session
-  `canary.sh` and the after-compaction `compact-reminder.sh` (both Claude Code only), wired in
-  `hooks.json`.
+- `hooks/` — `block-generated-files.sh`, `tab-guard.sh` (Claude Code only), `token-guard.sh`
+  (Claude Code and Codex), the session `canary.sh` and the after-compaction `compact-reminder.sh`
+  (both Claude Code only), wired in `hooks.json`.
 - `output-styles/` — `plain-answers.md`, the opt-in Claude Code output style `/b6p-setup` offers.
 - `.mcp.json` — bundles the `bluestep-gateway` MCP server.
+- `mcp/` — `b6p-mcp-headers` (and a `.cmd` twin for Windows), the gateway's header helper on
+  Claude Code: it finds `b6p` and runs `b6p auth mcp-headers`. Not in `bin/`, which Claude Code puts
+  on the agent's `PATH`.
 - [`CHANGELOG.md`](CHANGELOG.md) — this plugin's release history.
 
 The Cursor and Codex copies of this plugin are generated from this folder; never edit them by hand.
