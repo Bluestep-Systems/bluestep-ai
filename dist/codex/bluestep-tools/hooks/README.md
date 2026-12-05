@@ -39,15 +39,19 @@ The task-1 prove-out walked the whole failure ladder here
    JSON output"), which marks the hook run failed — i.e. fails open. So the
    wrappers print exactly that object and nothing else, ever.
 
-Because hooks fail open on any error, the wrappers are defensive everywhere: no
-jq, no `$PLUGIN_ROOT`, missing shared script, unparsable stdin → exit 0,
-silently.
+Because hooks fail open on any error, the edit wrapper is defensive: no jq, no
+`$PLUGIN_ROOT`, missing shared script, unparsable stdin → exit 0, silently.
+A shell wrapper is the other way round: it **fails closed**. It needs no jq
+(the shared script parses with jq, python3, python or node and blocks when none
+runs; the deny JSON is built with tr and sed), and a missing shared script, no
+input or a crash is a deny, not an allow.
 
 ## What is wired, and what is still provisional
 
 | Guardrail | Matcher | Status |
 |---|---|---|
 | block-generated-files | *(none)* | Fires on every PreToolUse; the wrapper filters. (The `Bash`-matcher `block-tsc` hook that proved this path live was removed in 0.37.0.) |
+| token-guard | `Bash` | Fires on `Bash` calls only; stdin passes through unchanged. Blocks the ordinary spellings of a shell command that would print a credential into the conversation (`b6p auth mcp-headers` / `git-credential` / `token create` / `rotate`, the plugin's launcher, `git credential fill`, printing the environment). Accident prevention, not a security boundary. This wrapper fails closed and needs no jq. Codex itself runs the launcher as the gateway's `http_headers_helper`, outside any hook |
 | canary | *(not wired)* | Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Codex |
 | change-log | *(not wired)* | Claude Code-only `PostToolUse` log of platform writes for `/b6p-propagate`; never blocks. `shared/change-log.sh` ships but nothing runs it on Codex: the skill has the agent append the entry itself |
 | compact-reminder | *(not wired)* | Claude Code-only reminder after a compaction; `shared/compact-reminder.sh` ships but nothing runs it on Codex (the Compaction section of the project's `AGENTS.md` carries the same advice) |

@@ -1,0 +1,119 @@
+#!/bin/sh
+# The bluestep-gateway MCP server's header helper: Claude Code's "headersHelper" in .mcp.json,
+# and Codex's "http_headers_helper" (by absolute path; see the generated Codex .mcp.json).
+#
+# The client runs this when it connects to the gateway, and again after a tool call is refused
+# with 401/403. It finds b6p and runs `b6p auth mcp-headers`, which prints the one JSON object the
+# client wants ({"Authorization":"Bearer ..."}) from b6p's own token store. The token goes to the
+# client through this script's stdout pipe only: never in an argument, a file or the
+# environment, and never in this script's own output.
+#
+# Which b6p: only from absolute, trusted places. A helper can run from the session's folder (Codex
+# runs it there), and a repository could ship its own "b6p" to read the token, so this never
+# looks in the current folder and never follows an empty or relative PATH entry ("" or "." or
+# "bin"). In order: the absolute PATH entries, then the usual install folders an app opened from
+# the Dock, Spotlight or the Start menu may not have on its PATH (it does not read the shell
+# profile), then the newest Node version under nvm, then on Windows (Git Bash) the bootstrap's
+# install folder and npm's global folder.
+#
+# Which node: npm's b6p starts with "#!/usr/bin/env node", so b6p's own folder goes first on the
+# PATH it runs with (under nvm, that version's node, not an older system one), followed by the
+# trusted PATH entries only.
+#
+# It sits in mcp/, not bin/: Claude Code puts a plugin's bin/ on the agent's PATH, and this is not
+# a command for the agent. The plugin's token-guard hook keeps an agent from running it by
+# accident.
+#
+# On failure it prints one line to stderr and exits 1, and Claude Code then uses the static
+# Authorization header in .mcp.json, if any. It never prints an empty header with exit 0, which
+# would connect without a token. Arguments are not passed through except --url <url> (Codex has
+# no server URL to give b6p otherwise; b6p checks it is its gateway).
+
+fail() {
+  echo "b6p-mcp-headers: $1" >&2
+  exit 1
+}
+
+# Install folders searched after PATH, absolute only. (tools/test-hooks.sh swaps this one line in a
+# copy of this file, so its tests never reach a real b6p.)
+SYSTEM_DIRS="/opt/homebrew/bin /usr/local/bin /usr/bin"
+
+HERE=$(pwd -P 2>/dev/null) || HERE=""
+
+# trusted_dir <dir>: absolute, a folder, and not the current folder.
+trusted_dir() {
+  case $1 in /*) ;; *) return 1 ;; esac
+  [ -d "$1" ] || return 1
+  real=$(cd "$1" 2>/dev/null && pwd -P) || return 1
+  [ "$real" != "$HERE" ]
+}
+
+# The absolute PATH entries, colon-separated, cwd and relative ones dropped.
+SAFE_PATH=""
+set -f   # no globbing while PATH is split
+old_ifs=$IFS
+IFS=:
+for d in $PATH; do
+  IFS=$old_ifs
+  if trusted_dir "$d"; then SAFE_PATH="${SAFE_PATH:+$SAFE_PATH:}$d"; fi
+done
+IFS=$old_ifs
+
+found=""
+# try <file>: take it when it is a runnable file in a trusted folder.
+try() {
+  [ -z "$found" ] || return 0
+  [ -n "$1" ] || return 0
+  trusted_dir "${1%/*}" || return 0
+  if [ -f "$1" ] && [ -x "$1" ]; then found=$1; fi
+}
+
+IFS=:
+for d in $SAFE_PATH; do try "$d/b6p"; done
+IFS=$old_ifs
+case $HOME in
+  /*)
+    try "$HOME/.local/bin/b6p"
+    try "$HOME/.npm-global/bin/b6p"
+    try "$HOME/.volta/bin/b6p"
+    try "$HOME/.bun/bin/b6p"
+    ;;
+esac
+for d in $SYSTEM_DIRS; do try "$d/b6p"; done
+set +f
+# nvm: the newest Node version folder that has b6p (sorted by version, not by name).
+if [ -z "$found" ]; then
+  nvm_dir=${NVM_DIR:-$HOME/.nvm}
+  case $nvm_dir in
+    /*)
+      if [ -d "$nvm_dir/versions/node" ]; then
+        try "$(ls -d "$nvm_dir"/versions/node/v*/bin/b6p 2>/dev/null | sort -V 2>/dev/null | tail -n 1)"
+      fi
+      ;;
+  esac
+fi
+# Windows under Git Bash: the bootstrap's install folder, then npm's global folder.
+if [ -z "$found" ] && command -v cygpath >/dev/null 2>&1; then
+  [ -n "$LOCALAPPDATA" ] && try "$(cygpath -u "$LOCALAPPDATA")/BlueStep/tools/b6p/b6p.exe"
+  [ -n "$APPDATA" ] && try "$(cygpath -u "$APPDATA")/npm/b6p"
+fi
+
+[ -n "$found" ] || fail "b6p was not found on PATH or in the usual install folders; install b6p 1.7.0 or newer and run /b6p-setup."
+
+# --url <url> or --url=<url>, the one argument passed on (Codex's command line gives it).
+url=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --url) url=${2-}; [ $# -ge 2 ] && shift; shift ;;
+    --url=*) url=${1#--url=}; shift ;;
+    *) shift ;;
+  esac
+done
+
+PATH="${found%/*}${SAFE_PATH:+:$SAFE_PATH}"
+export PATH
+# stdin is closed, so nothing b6p starts can wait on a prompt.
+if [ -n "$url" ]; then
+  exec "$found" auth mcp-headers --url "$url" </dev/null
+fi
+exec "$found" auth mcp-headers </dev/null

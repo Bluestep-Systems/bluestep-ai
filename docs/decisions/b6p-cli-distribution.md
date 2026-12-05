@@ -16,8 +16,14 @@ workaround (Option E). This ADR is now historical — kept for the rationale tra
 > on PATH (installed separately). The npm-devDependency model described in this ADR's "Cleanup" section
 > is retired along with the bspecs npm CLI path.
 
+> **Minimum CLI version raised again (plugin 0.52.0, 2026-12-05):** the skills rely on **b6p CLI
+> 1.7.0 or later**. The bundled gateway MCP gets its token from `b6p` (`b6p auth mcp-headers`, as
+> Claude Code's `headersHelper` and Codex's `http_headers_helper`), and `/b6p-setup` checks it with
+> `b6p auth status --check`; both arrived in 1.7.0. See `platform-mcp-integration.md`, 2026-12-05
+> addendum. `/b6p-push` stops below it, as below; `/b6p-pull` and `/b6p-audit` say 1.7.0 too.
+>
 > **Minimum CLI version raised (plugin 0.51.0, for the web release that makes scripts git-only):**
-> the skills now rely on **b6p CLI 1.0.0 or later**. That release refuses every WebDAV write to a
+> the skills then relied on **b6p CLI 1.0.0**, the first release that pushes to a git-only org. That release refuses every WebDAV write to a
 > script's source with HTTP 403, so 0.8.x cannot push any script. b6p 0.9 moved to git (a commit
 > with an author, a one-way switch from WebDAV that `--yes` declines) but failed its first platform
 > request on a CSRF token; 1.0.0 fixes that, lets the platform build every push, and moves the

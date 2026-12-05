@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-07
+
+**No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of
+every plugin changed for bluestep-tools 0.52.0 (the gateway MCP's token now comes from `b6p`, and
+a new hook is wired on Codex only), and every cross-tool plugin is released with it. phi-guard's
+hook and its Cursor and Codex output are the same as in 0.1.3. Nothing to do but update.
+
 ## 0.1.3 — 2026-11-17
 
 **No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of

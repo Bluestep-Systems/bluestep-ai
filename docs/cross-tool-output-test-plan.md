@@ -56,16 +56,14 @@ Fill in per run (copy the row):
       the `bluestep-tools-vX.Y.Z` tag (`plugin-vX.Y.Z` up to 0.41.0) and GitHub Release
       for the version under test, and that
       version is what `plugins/bluestep-tools/.claude-plugin/plugin.json` on `main` says.
-- [ ] **`B6PT_TOKEN` is set** in the environment the tool launches from (needed for the
-      MCP steps only; everything else works without it). Creation + placement steps live in
-      `/b6p-setup`'s `references/platform-token.md` — the short version:
-  - Linux / WSL / macOS terminal: `export B6PT_TOKEN="b6pt_…"` in your shell profile, new
-    terminal.
-  - **Windows: `setx B6PT_TOKEN "b6pt_…"` (User scope), then FULLY restart the app** —
-    quit and reopen, not just a new window. A variable exported in a shell session never
-    reaches a GUI-launched app.
-  - GUI-launched apps on macOS/Linux don't read your shell profile either — launch from a
-    terminal or use `launchctl setenv` (macOS).
+- [ ] **The platform token is stored in `b6p`** (needed for the MCP steps only; everything else
+      works without it): `b6p --version` is 1.7.0 or newer and `b6p --json auth status --check`
+      shows `check.scopes.mcp: true`. Claude Code and Codex get the gateway's header from `b6p`
+      (bluestep-tools 0.52.0 and later); creation and storing live in `/b6p-setup`'s
+      `references/platform-token.md`. **Cursor** still reads `B6PT_TOKEN` from the environment it
+      launches from — the same file's "Cursor" section — then FULLY restart Cursor (quit and
+      reopen, not just a new window). *(Before 0.52.0 every tool read `B6PT_TOKEN`; amended
+      2026-12-05.)*
 - [ ] **A scratch project folder that is a git repo** (`git init` + at least one commit;
       any empty folder works). Cursor needs an **open workspace** for skills/hooks — an
       empty window shows only user-global surfaces — so open this folder in each tool
@@ -125,7 +123,8 @@ serves a Claude Code marketplace (`.claude-plugin/marketplace.json`), a Cursor m
    or the emitters' hook wiring resets it. Check the
    plugin page for the "needs review" banner on **every** run of this plan, not just the
    first.
-5. If you just set `B6PT_TOKEN`, fully quit and reopen the app.
+5. If you just stored the token in `b6p` or updated `b6p`, start a new session so the gateway
+   connects again.
 
 - **SUCCESS:** plugin installed at the version under test; Hooks section shows trusted (no
   "needs review" banner).
@@ -237,9 +236,11 @@ indistinguishable from a broken one. Full failure ladder if a hook seems dead:
         and unverified; it may **fail open** (edit lands, nothing logged). That is a known
         gap, not a plan failure — it feeds §5.3.
 - [ ] **MCP:** ask the agent to call `available_tenants` → non-empty list. Auth is
-      Codex-native `bearer_token_env_var: "B6PT_TOKEN"`; on Windows remember the `setx` +
-      full-app-restart rule (§2) — an `AUTHORIZATION_REQUIRED`-style error means the
-      process never saw the token.
+      Codex's `http_headers_helper` running the plugin's launcher from
+      `~/.codex/plugins/cache/bluestep/bluestep-tools/<version>/mcp/` (bluestep-tools 0.52.0;
+      before that `bearer_token_env_var: "B6PT_TOKEN"`); a server that fails to start, or an
+      `AUTHORIZATION_REQUIRED`-style error, means `b6p` was not found in a trusted folder, holds
+      no token the gateway takes (§2's check), or `CODEX_HOME` is not the default.
 - [ ] **`/b6p-setup`:** in a fresh scratch dir `/b6p-setup` writes `AGENTS.md` +
       one-line `CLAUDE.md` bridge + the root files and guides `git init`; `/b6p-setup` step 1 walks the
       **Codex** enablement subsection — including telling you (a) to trust the hooks and
@@ -354,4 +355,4 @@ tooling.
   `dist/cursor/phi-guard/hooks/README.md` / `dist/codex/phi-guard/hooks/README.md` — the same
   for the opt-in phi-guard plugin.
 - `plugins/bluestep-tools/skills/b6p-setup/SKILL.md` — the scaffold and
-  the per-tool enablement steps §3/§4 exercise, including full `B6PT_TOKEN` setup.
+  the per-tool enablement steps §3/§4 exercise, including the platform token (`b6p auth set`; `B6PT_TOKEN` on Cursor only).

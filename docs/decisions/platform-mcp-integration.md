@@ -7,7 +7,9 @@ CLI cannot do. See the **2026-07-08 scope-narrowing addendum** at the end; **fur
 the per-org connection model is superseded by a single bundled global gateway (see the **2026-07-20 gateway
 addendum**). **Amended 2026-11-09 by [`change-propagation.md`](change-propagation.md):** sync still stays on
 b6p, but `/b6p-propagate` also creates objects and writes script config through the gateway (and `/gql` in a
-tab), under a plan-level approval echo.
+tab), under a plan-level approval echo. **Amended 2026-12-05:** the gateway's token comes from `b6p`
+(Claude Code's `headersHelper`, Codex's `http_headers_helper`), not from the `B6PT_TOKEN` environment
+variable, except on Cursor (see the **2026-12-05 token-from-b6p addendum**).
 
 **Date:** 2026-07-08
 
@@ -49,6 +51,9 @@ this is different — the **platform itself** is now the MCP server, so we consu
   team-shared.
 - **This is a second, independent credential system** from the b6p CLI: MCP uses the global `b6pt_`
   token in `B6PT_TOKEN`; the b6p CLI uses `~/.b6p/secrets.enc` WebDAV creds. They do not overlap.
+  *(Corrected 2026-12-05: since b6p-core 0.5.0, `~/.b6p/secrets.enc` holds a `b6pt_` bearer token, the
+  same kind as the MCP's, not WebDAV credentials; and since bluestep-tools 0.52.0 the MCP gets its token
+  from there. See the 2026-12-05 addendum.)*
 
 ### Connection gotchas (baked into `/bluestep-mcp-connect`)
 
@@ -174,7 +179,9 @@ radius. What the integration does and does not protect:
   mechanism, so plaintext-user-private is the current floor. Where stronger at-rest hygiene is required,
   the per-workspace `.mcp.json` path (secret only in the env var) is preferred; an OS-keychain approach
   would need Claude Code support that does not exist today. This is a **known, accepted gap** against the
-  original "securely stores the key" goal — surfaced, not hidden.
+  original "securely stores the key" goal — surfaced, not hidden. *(Superseded 2026-12-05 for Claude Code
+  and Codex, which now get the token from `b6p`'s encrypted store through a header helper: see the
+  2026-12-05 token-from-b6p addendum. Still true on Cursor.)*
 - **Token shape is the dominant risk.** As typically created the token is global-super, unscoped, and
   non-expiring. The mitigation that matters most is at creation time — set an expiry + least-privilege
   scopes, question whether it must be global-super, and revoke on exposure — more than where the token is
@@ -272,7 +279,8 @@ bundled"); and the shared `[PLATFORM]`-authoring procedure
 `/quick-task`, the scaffolded `CLAUDE.md`) are rewritten around the discover→list→invoke facade.
 **Coexistence is unchanged:** component sync (`/b6p-*`) stays on the b6p CLI permanently, and the
 two-credential design (the CLI's encrypted `~/.b6p/secrets.enc` WebDAV creds vs the `B6PT_TOKEN` MCP token)
-holds. **Security posture is unchanged** — still a plaintext, user-private global-super `b6pt_` token, with
+holds. *(Corrected 2026-12-05: the CLI's store has held a `b6pt_` bearer token since b6p-core 0.5.0, so the
+"two credentials" were two copies of one kind of token; the 2026-12-05 addendum makes them one.)* **Security posture is unchanged** — still a plaintext, user-private global-super `b6pt_` token, with
 the same broad blast radius; the *Security & token handling* section above still governs.
 
 ## 2026-10-23 required-token addendum
@@ -285,6 +293,67 @@ puts a missing or failing gateway first and says the setup is not complete. It s
 files without the token, because they do not depend on it and the token can take days when a user has to
 ask BlueStep for one. The README's machine-setup prompt walks the user through the token too. The
 credential rules above are unchanged: the user types it, the agent never sees it.
+
+## 2026-12-05 token-from-b6p addendum
+
+**The gateway gets its token from `b6p`; the `B6PT_TOKEN` variable is retired (bluestep-tools 0.52.0,
+b6p 1.7.0).** Keeping the token in an environment variable meant a second copy of the one `b6p` already
+holds encrypted, a per-OS setup page (shell profiles, User-scope variables, `launchctl`, a full restart
+of a GUI app), and two places to update on every rotation. Claude Code and Codex can now ask a program
+for MCP headers, and `b6p` 1.7.0 answers: `b6p auth mcp-headers` prints `{"Authorization":"Bearer …"}`
+from its own store, refuses a terminal, refuses any server but its configured gateway, and never prompts.
+
+- **Claude Code:** `.mcp.json` sets `headersHelper` to the plugin's `mcp/b6p-mcp-headers` launcher, which
+  finds `b6p` on `PATH` or in the usual install folders (an app opened from the Dock or Start menu does
+  not read the shell profile) and runs `b6p auth mcp-headers`. The helper runs at connect and again after
+  a tool call is refused with 401, so a rotated token (`b6p auth token rotate`) takes effect without a
+  restart. Its value does not appear in Claude Code's debug output. The launcher sits in `mcp/`, not
+  `bin/`, because Claude Code puts a plugin's `bin/` on the agent's `PATH`.
+- **Transition (one release):** the static `Authorization: Bearer ${B6PT_TOKEN}` header stays beside the
+  helper in 0.52.x. When the helper exits 1 (no `b6p`, `b6p` older than 1.7.0, signed out), Claude Code
+  sends the static header instead, so a machine that still has the variable keeps working while `b6p` is
+  updated. A later minor removes the static header.
+- **Codex:** the generator emits an `http_headers_helper` that runs the same launcher by absolute path in
+  Codex's install cache (`~/.codex/plugins/cache/bluestep/bluestep-tools/<version>/mcp/`, copied into
+  `dist/codex`), and drops `bearer_token_env_var`: Codex prefers an env-var bearer over the helper's header,
+  so keeping both would have kept variable users on the variable. Codex runs a plugin's helper as a shell
+  command (`sh -c`, or `cmd /D /Q /C` on Windows) from the session's folder, with no plugin root and no
+  `${…}` substitution (codex-rs `plugin_config.rs`), so a bare `b6p` would let a repository's own
+  `b6p.cmd` answer (cmd.exe searches the current folder first). One string serves both shells: sh runs
+  `/bin/sh "/$HOME/…/b6p-mcp-headers"` and exits, treating the rest as a comment; cmd.exe fails on the
+  root-relative `/bin/sh` and runs `"%USERPROFILE%\…\b6p-mcp-headers.cmd"`. The server URL goes along with
+  `--url` for `b6p`'s gateway check. A custom `CODEX_HOME` is not supported (the helper is not told it).
+  Codex has no fallback when the helper fails: Codex users need `b6p` 1.7.0 from this release on.
+- **Which `b6p` the launchers run:** only from absolute, trusted places: absolute `PATH` entries that are
+  not the current folder, then fixed install folders (and the newest nvm Node), never an empty or relative
+  `PATH` entry and never `where` (it searches the current folder). The found `b6p`'s folder goes first on the
+  `PATH` it runs with, so npm's `#!/usr/bin/env node` gets that install's Node. The `.cmd` launcher sets
+  `NoDefaultCurrentDirectoryInExePath`, uses no `CALL` with arguments and disables delayed expansion, so a
+  path holding `%` or `!` is read once, as written.
+- **Cursor:** documents no command-based headers, so the generator drops `headersHelper` and keeps
+  `${env:B6PT_TOKEN}`. Cursor stays on the variable until the gateway offers OAuth (accepted).
+- **Agents printing a credential (accident prevention, not a security boundary):** any program running as
+  the user can already reach the token (the store's key sits beside it), so the realistic risk is an agent
+  running a credential-printing command in its shell and the secret landing in the transcript: `b6p auth
+  mcp-headers`, `b6p auth git-credential`, the launcher, `b6p auth token create` / `rotate` (they print the
+  new token), `git credential fill` / `get`, and printing the environment (`env`, `printenv`,
+  `$B6PT_TOKEN`) where Cursor still keeps the variable. The `token-guard` hook (Claude Code `Bash` and
+  `PowerShell`, Codex `Bash`; not Cursor, where a shell hook would answer `allow` to every other command)
+  reads the command as shell words, so quoting does not get past it, and one level of `bash -c`,
+  `pwsh -Command`, `cmd /c` and `eval`. Aliases, runtime assembly, scripts written to disk and language
+  runtimes' own process calls stay out of scope: an agent that sets out to read the token can. On Codex
+  the wrapper fails closed (no `jq` needed; it denies when no parser runs).
+- **Diagnostics:** neither client shows the helper's stderr, so `/b6p-setup` checks with
+  `b6p --json auth status --check` (b6p asks the gateway whether it takes the token and with which scopes)
+  instead of looking for a variable.
+- **Bootstrap 1.4.0** stops writing the User variable (it already stored the token in `b6p`), leaves an
+  existing one alone, and installs `b6p` 1.7.0.
+
+The credential rules above are unchanged: the user types the token, once, into `b6p auth set`; the agent
+never sees it. What changes in *Security & token handling* is its "not encrypted at rest" gap: on Claude
+Code and Codex the token now lives only in `b6p`'s encrypted store (whose key sits beside it, so it keeps
+the token from other users and stray copies, not from a program running as the user); Cursor keeps the
+plaintext variable.
 
 ## References
 

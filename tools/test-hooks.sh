@@ -3,7 +3,7 @@
 # phi-guard git hooks /b6p-setup copies into projects, and the generated Cursor wrappers.
 # Uses python to build the JSON so backslash payloads survive the shell.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-H="$ROOT/plugins/bluestep-tools/hooks"   # block-generated-files, tab-guard, canary
+H="$ROOT/plugins/bluestep-tools/hooks"   # block-generated-files, tab-guard, token-guard, canary
 PG="$ROOT/plugins/phi-guard/hooks"       # phi-guard and its detector
 PCA="$ROOT/plugins/bluestep-tools/skills/b6p-setup/assets/phi-guard"   # the project copy
 pass=0; fail=0
@@ -149,6 +149,154 @@ tgt "a bluestep-one ticket for another call asks" ask "$(jsid "$SAVE" toolu_othe
 : > "$TT/bluestep-one-tab-guard/toolu_newold"; touch -d '10 minutes ago' "$TT/bluestep-one-tab-guard/toolu_newold" 2>/dev/null || touch -t "$(date -v-10M +%Y%m%d%H%M.%S)" "$TT/bluestep-one-tab-guard/toolu_newold"
 tgt "a stale bluestep-one ticket asks" ask "$(jsid "$SAVE" toolu_newold)"
 rm -rf "$TT"
+
+echo "=== token-guard.sh ==="
+# Shell commands as Claude Code sends them (Bash and PowerShell carry "command"). Blocked: the
+# ordinary spellings of anything that prints a credential into the transcript, whatever the
+# quoting. Allowed: everything else, including the check an agent should run instead. The hook is
+# accident prevention: aliases, runtime assembly and scripts written to disk are out of scope and
+# not tested here.
+tk() { # name expected_exit command
+  t "$1" token-guard.sh command "$3" "$2"
+}
+tp() { # name expected_exit command — as the PowerShell tool sends it
+  local out rc
+  out=$("$PY" -c 'import json,sys; print(json.dumps({"tool_name":"PowerShell","tool_input":{"command":sys.argv[1]}}))' "$3" | bash "$H/token-guard.sh" 2>&1); rc=$?
+  if [ "$rc" = "$2" ]; then echo "  PASS  $1"; pass=$((pass+1));
+  else echo "  FAIL  $1 — expected exit $2, got $rc"; echo "        ${out:0:100}"; fail=$((fail+1)); fi
+}
+tk "b6p auth mcp-headers blocks" 2 'b6p auth mcp-headers'
+tk "with --url blocks" 2 'b6p auth mcp-headers --url https://gateway.bluestep.net/mcp'
+tk "a root flag before auth blocks" 2 'b6p --json auth mcp-headers'
+tk "a flag between auth and the subcommand blocks" 2 'b6p auth --verbose mcp-headers'
+tk "double-quoted words block" 2 'b6p "auth" "mcp-headers" --url https://gateway.bluestep.net/mcp'
+tk "an empty quote inside a word blocks" 2 "b6p a''uth mcp-headers"
+tk "a backslash inside a word blocks" 2 'b6p au\th mcp-head\ers'
+tk "piped into something blocks" 2 'b6p auth mcp-headers | cat'
+tk "inside a compound command blocks" 2 'cd /tmp && b6p auth mcp-headers; echo done'
+tk "inside \$( ) in double quotes blocks" 2 'echo "token: $(b6p auth mcp-headers)"'
+tk "inside backticks blocks" 2 'x=`b6p auth mcp-headers`'
+tk "bash -c with quoted words blocks" 2 "bash -c 'b6p \"auth\" mcp-headers'"
+tk "sh -lc blocks" 2 "sh -lc \"b6p auth 'git-credential' get\""
+tk "pwsh -Command from bash blocks" 2 'pwsh -Command "b6p auth mcp-headers"'
+tk "cmd /c blocks" 2 'cmd /c "b6p auth mcp-headers"'
+tk "eval blocks" 2 'eval "b6p auth mcp-headers"'
+tk "npx b6p-cli blocks" 2 'npx @bluestep-systems/b6p-cli auth mcp-headers'
+tk "a full path to b6p blocks" 2 '/usr/local/bin/b6p auth mcp-headers'
+tk "git-credential get blocks" 2 'printf "protocol=https\nhost=gateway.bluestep.net\n" | b6p auth git-credential get'
+tk "b6p auth token rotate blocks (prints the new token)" 2 'b6p auth token rotate --tokenid example'
+tk "b6p auth token create blocks (prints the new token)" 2 'b6p --json auth token create --name laptop'
+tk "git credential fill blocks" 2 'printf "protocol=https\nhost=gateway.bluestep.net\n\n" | git credential fill'
+tk "git -c ... credential fill blocks" 2 'git -c credential.helper= credential fill'
+tk "a credential helper's get blocks" 2 'git credential-manager get'
+tk "printenv B6PT_TOKEN blocks" 2 'printenv B6PT_TOKEN'
+tk "env alone blocks" 2 'env'
+tk "env piped to grep blocks" 2 'env | grep -i b6p'
+tk "echo \$B6PT_TOKEN blocks" 2 'echo "$B6PT_TOKEN"'
+tk "\${B6PT_TOKEN} blocks" 2 'printf %s ${B6PT_TOKEN:0:8}'
+tk "set alone blocks" 2 'set'
+tk "export -p blocks" 2 'export -p'
+tk "/proc/self/environ blocks" 2 'cat /proc/self/environ'
+tk "the plugin launcher by path blocks" 2 '"$HOME/.claude/plugins/cache/bluestep/bluestep-tools/0.52.0/mcp/b6p-mcp-headers"'
+tk "the launcher by name blocks" 2 'b6p-mcp-headers'
+tk "the .cmd launcher through cmd /c blocks" 2 "cmd /c 'C:\\x\\mcp\\b6p-mcp-headers.cmd'"
+tk "cmd /c with ^ escapes blocks" 2 "cmd /c 'b6p au^th mcp-head^ers'"
+tp "PowerShell: & b6p.exe with quoted words blocks" 2 '& "C:\Users\u\AppData\Local\BlueStep\tools\b6p\b6p.exe" "auth" "mcp-headers"'
+tp "PowerShell: a backtick-escaped word blocks" 2 'b6p a`uth mcp-headers'
+tp "PowerShell: \$env:B6PT_TOKEN blocks" 2 '$env:B6PT_TOKEN'
+tp "PowerShell: Get-ChildItem env: blocks" 2 'Get-ChildItem env:'
+tp "PowerShell: GetEnvironmentVariable blocks" 2 "[Environment]::GetEnvironmentVariable('B6PT_TOKEN', 'User')"
+tk "b6p auth status --check goes on" 0 'b6p auth status --check'
+tk "b6p --json auth status goes on" 0 'b6p --json auth status'
+tk "b6p auth set goes on" 0 'b6p auth set'
+tk "b6p auth token list goes on" 0 'b6p auth token list'
+tk "b6p kb read goes on" 0 'b6p kb read docs README.md'
+tk "env running a command goes on" 0 'env NODE_ENV=test npm test'
+tk "printenv PATH goes on" 0 'printenv PATH'
+tk "set -euo pipefail goes on" 0 'set -euo pipefail; npm run build'
+tk "export NAME=value goes on" 0 'export FOO=bar'
+tk "a commit message that says auth goes on" 0 'git commit -m "fix b6p auth settings"'
+tk "git credential-cache exit goes on" 0 'git credential-cache exit'
+tk "a word that only contains the launcher name goes on" 0 'ls my-b6p-mcp-headers-notes'
+tp "PowerShell: a folder named envs goes on" 0 'Get-ChildItem C:\envs'
+tp "PowerShell: removing the old variable goes on" 0 "[Environment]::SetEnvironmentVariable('B6PT_TOKEN', \$null, 'User')"
+out=$(printf '%s' 'not json' | bash "$H/token-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 2 ]; then echo "  PASS  unparseable input blocks"; pass=$((pass+1));
+else echo "  FAIL  unparseable input gave exit $rc"; fail=$((fail+1)); fi
+out=$(j command 'b6p auth mcp-headers' | bash "$H/token-guard.sh" 2>&1)
+if [[ "$out" == *"b6p auth status --check"* && "$out" == *"not a security boundary"* ]]; then echo "  PASS  the block names the check to run instead, and what the hook is"; pass=$((pass+1));
+else echo "  FAIL  the block message: ${out:0:100}"; fail=$((fail+1)); fi
+BIG=$("$PY" -c 'print("cat <<EOF > notes.txt\n" + ("a long line of notes with words and \"quotes\" here\n" * 600) + "EOF")')
+s0=$(date +%s)
+t "a 30 KB heredoc goes on" token-guard.sh command "$BIG" 0
+if [ $(( $(date +%s) - s0 )) -le 2 ]; then echo "  PASS  ... in under 3 s"; pass=$((pass+1)); else echo "  FAIL  a 30 KB heredoc took over 2 s"; fail=$((fail+1)); fi
+
+echo "=== mcp/b6p-mcp-headers (the gateway's header helper launcher) ==="
+# Isolated from this machine's own b6p: a copy of the launcher whose install-folder line names a
+# fixture folder, a throwaway HOME, and a PATH of fixture folders plus a folder holding only the
+# tools the launcher needs. Every b6p here is a stub that prints its arguments; none is real.
+LH=$(mktemp -d); LH=$(cd "$LH" && pwd -P)
+mkdir -p "$LH/home" "$LH/bin" "$LH/sys" "$LH/repo/bin" "$LH/tools"
+L="$LH/launcher"
+sed "s#^SYSTEM_DIRS=.*#SYSTEM_DIRS=\"$LH/sys\"#" "$ROOT/plugins/bluestep-tools/mcp/b6p-mcp-headers" > "$L"
+grep -q "^SYSTEM_DIRS=\"$LH/sys\"" "$L" || { echo "  FAIL  could not point the launcher copy at the fixture folder"; fail=$((fail+1)); }
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) TOOLS=$(dirname "$(command -v ls)") ;;   # Git Bash copies on ln -s; its /usr/bin has no b6p
+  *) for tool in sh ls sort tail cat; do ln -s "$(command -v "$tool")" "$LH/tools/$tool"; done; TOOLS="$LH/tools" ;;
+esac
+SHB=$(command -v sh)
+stub() { printf '#!/bin/sh\nprintf "%s args:%%s|stdin:%%s" "$*" "$(cat)"\n' "$2" > "$1"; chmod +x "$1"; }
+stub "$LH/bin/b6p" path
+# A b6p a repository could ship: it leaves a mark if it ever runs.
+for d in "$LH/repo" "$LH/repo/bin"; do printf '#!/bin/sh\n: > "%s/PLANTED-RAN"\necho planted\n' "$LH" > "$d/b6p"; chmod +x "$d/b6p"; done
+lc() { # name expected_exit expected_output_glob PATH [args...]
+  local name=$1 want=$2 glob=$3 path=$4 out rc
+  shift 4
+  out=$(cd "$LH/repo" && env -i HOME="$LH/home" PATH="$path" "$SHB" "$L" "$@" </dev/null 2>&1); rc=$?
+  if [ "$rc" = "$want" ] && [[ "$out" == $glob ]] && [ ! -e "$LH/PLANTED-RAN" ]; then echo "  PASS  $name"; pass=$((pass+1));
+  else echo "  FAIL  $name — expected exit $want and $glob, got exit $rc: ${out:0:100}$([ -e "$LH/PLANTED-RAN" ] && echo ' (the planted b6p ran)')"; fail=$((fail+1)); fi
+  rm -f "$LH/PLANTED-RAN"
+}
+lc "b6p on PATH: auth mcp-headers, other arguments dropped, stdin closed" 0 "path args:auth mcp-headers|stdin:" "$LH/bin:$TOOLS" extra --args
+lc "--url is passed on" 0 "path args:auth mcp-headers --url https://gateway.bluestep.net/mcp|stdin:" "$LH/bin:$TOOLS" --url https://gateway.bluestep.net/mcp
+lc "a b6p in the current folder is never run (PATH has . and an empty entry)" 1 "b6p-mcp-headers: b6p was not found*" ".::$TOOLS"
+lc "a b6p in a relative PATH entry is never run" 1 "b6p-mcp-headers: b6p was not found*" "bin:$TOOLS"
+lc "an absolute PATH entry that is the current folder is skipped" 1 "b6p-mcp-headers: b6p was not found*" "$LH/repo:$TOOLS"
+lc "the trusted b6p wins over planted ones earlier on PATH" 0 "path args:auth mcp-headers|stdin:" ".:bin:$LH/repo:$LH/bin:$TOOLS"
+mkdir -p "$LH/home/.local/bin"; stub "$LH/home/.local/bin/b6p" local
+lc "not on PATH but in ~/.local/bin (a GUI app's PATH): found" 0 "local args:auth mcp-headers|stdin:" "$TOOLS"
+rm -rf "$LH/home/.local"
+stub "$LH/sys/b6p" sys
+lc "an install folder (the fixture stands in for /usr/local/bin): found" 0 "sys args:auth mcp-headers|stdin:" "$TOOLS"
+rm -f "$LH/sys/b6p"
+mkdir -p "$LH/home/.nvm/versions/node/v9.11.2/bin" "$LH/home/.nvm/versions/node/v22.3.0/bin"
+stub "$LH/home/.nvm/versions/node/v9.11.2/bin/b6p" old
+# npm's b6p runs on "#!/usr/bin/env node": the launcher must put that version's folder first.
+printf '#!/usr/bin/env node\n' > "$LH/home/.nvm/versions/node/v22.3.0/bin/b6p"
+printf '#!/bin/sh\necho "node v22 ran ${1##*/} $2 $3"\n' > "$LH/home/.nvm/versions/node/v22.3.0/bin/node"
+chmod +x "$LH/home/.nvm/versions/node/"*/bin/*
+lc "nvm: the newest version's b6p, run by that version's node" 0 "node v22 ran b6p auth mcp-headers" "$TOOLS"
+rm -rf "$LH/home/.nvm"
+lc "no b6p anywhere: one line, exit 1" 1 "b6p-mcp-headers: b6p was not found*" "$TOOLS"
+# Codex's helper command (generated): sh runs the launcher by absolute path in the install cache,
+# from a session folder that holds look-alikes of both halves' paths, and exits with its status.
+HELPER=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["mcpServers"]["bluestep-gateway"]["http_headers_helper"])' "$ROOT/dist/codex/bluestep-tools/.mcp.json")
+VER=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/plugins/bluestep-tools/.claude-plugin/plugin.json")
+CACHE="$LH/home/.codex/plugins/cache/bluestep/bluestep-tools/$VER/mcp"
+mkdir -p "$CACHE" "$LH/repo/\$HOME/.codex/plugins/cache/bluestep/bluestep-tools/$VER/mcp"
+cp "$L" "$CACHE/b6p-mcp-headers"   # the fixture copy: never a real b6p
+printf '#!/bin/sh\n: > "%s/PLANTED-RAN"\n' "$LH" > "$LH/repo/%USERPROFILE%\\.codex\\plugins\\cache\\bluestep\\bluestep-tools\\$VER\\mcp\\b6p-mcp-headers.cmd"
+chmod +x "$LH/repo/"*
+hc() { # name expected_exit expected_output_glob PATH
+  local out rc
+  out=$(cd "$LH/repo" && env -i HOME="$LH/home" PATH="$4" /bin/sh -c "$HELPER" </dev/null 2>&1); rc=$?
+  if [ "$rc" = "$2" ] && [[ "$out" == $3 ]] && [ ! -e "$LH/PLANTED-RAN" ]; then echo "  PASS  $1"; pass=$((pass+1));
+  else echo "  FAIL  $1 — expected exit $2 and $3, got exit $rc: ${out:0:100}$([ -e "$LH/PLANTED-RAN" ] && echo ' (a planted file ran)')"; fail=$((fail+1)); fi
+  rm -f "$LH/PLANTED-RAN"
+}
+hc "Codex helper: the cached launcher runs, with --url" 0 "path args:auth mcp-headers --url https://gateway.bluestep.net/mcp|stdin:" "$LH/bin:$TOOLS"
+hc "Codex helper: b6p missing -> exit 1, the Windows half never runs" 1 "b6p-mcp-headers: b6p was not found*" ".:$TOOLS"
+rm -rf "$LH"
 
 echo "=== phi-detect.sh ==="
 # Every value here is synthetic: area codes 395/495 are N9X codes NANP keeps unassigned, the
@@ -545,6 +693,7 @@ SCRIPTS=$(cd "$ROOT" && git ls-files plugins | while IFS= read -r f; do
   case "$f" in
     plugins/*/hooks/*.sh) echo "$f" ;;
     plugins/*/skills/*/assets/*) [ "$(head -c 2 "$f")" = '#!' ] && echo "$f" ;;
+    plugins/*/mcp/*) [ "$(head -c 2 "$f")" = '#!' ] && echo "$f" ;;
   esac
 done)
 
@@ -660,6 +809,39 @@ else
   rm -rf "$WT"
   out=$(jc Write path 'src/app.ts' | env -i PATH="$TMPD" "$(command -v sh)" "$W" 2>/dev/null); rc=$?
   c "no tools on PATH → deny (not allow)" deny "$(printf '%s' "$out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["permission"])' 2>/dev/null || echo "INVALID_JSON_or_rc=$rc")"
+fi
+
+echo "=== Codex token-guard wrapper (generated; fails closed) ==="
+CW="$ROOT/dist/codex/bluestep-tools/hooks/token-guard-codex.sh"
+CR="$ROOT/dist/codex/bluestep-tools"
+dec() { "$PY" -c 'import json,sys
+t=sys.stdin.read()
+if not t.strip(): print("allow")
+else:
+  try: print(json.loads(t)["hookSpecificOutput"]["permissionDecision"])
+  except Exception: print("INVALID_JSON")' 2>/dev/null; }
+cj() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+if [ ! -f "$CW" ]; then
+  echo "  FAIL  $CW missing — run npm run gen"; fail=$((fail+1))
+else
+  c "b6p auth mcp-headers → deny" deny "$(cj 'b6p auth mcp-headers' | PLUGIN_ROOT="$CR" sh "$CW" | dec)"
+  c "ls → allow (nothing on stdout)" allow "$(cj 'ls -la' | PLUGIN_ROOT="$CR" sh "$CW" | dec)"
+  c "empty stdin → deny" deny "$(: | PLUGIN_ROOT="$CR" sh "$CW" | dec)"
+  WT=$(mktemp -d); mkdir -p "$WT/hooks"; cp "$CW" "$WT/hooks/"
+  c "shared script missing → deny" deny "$(cj 'ls' | PLUGIN_ROOT="$WT" sh "$WT/hooks/token-guard-codex.sh" | dec)"
+  rm -rf "$WT"
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) echo "  SKIP  no-jq case (Git Bash copies on ln -s)" ;;
+    *)
+      NJ=$(mktemp -d)
+      for tool in bash sh cat tr sed dirname node; do p=$(type -P "$tool") && ln -s "$p" "$NJ/$tool"; done
+      if [ -e "$NJ/node" ]; then
+        c "no jq on PATH, node there → still deny" deny "$(cj 'b6p auth mcp-headers' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CW" | dec)"
+      else echo "  SKIP  no-jq case (no node on this machine)"; fi
+      rm -f "$NJ/node"
+      c "no jq, python or node → deny (the shared script blocks)" deny "$(cj 'ls' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CW" | dec)"
+      rm -rf "$NJ" ;;
+  esac
 fi
 
 echo "=== canary.sh (SessionStart) ==="

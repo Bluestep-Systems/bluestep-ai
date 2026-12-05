@@ -397,7 +397,9 @@ export function writeOutputs(repoRootAbs, outputDirs, files) {
   for (const [rel, content] of entries) {
     const abs = join(repoRootAbs, ...rel.split('/'));
     mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, String(contentText(content)).replace(/\r\n/g, '\n'), 'utf8');
+    const text = String(contentText(content)).replace(/\r\n/g, '\n');
+    // .gitattributes checks *.cmd out with CRLF; write them that way so a fresh checkout + gen leaves no drift.
+    writeFileSync(abs, rel.endsWith('.cmd') ? text.replace(/\n/g, '\r\n') : text, 'utf8');
     const mode = contentMode(content);
     if (mode !== undefined) chmodSync(abs, mode);
   }
@@ -473,9 +475,9 @@ export function checkPluginStructure(tree, prefix = '') {
 // The prose that states the floor keeps the literal version (a skill cannot
 // read another file for free), and this lint fails when any statement of it
 // names another version. To raise the floor: change this, then fix what it
-// flags. Why 1.0.0: docs/decisions/b6p-cli-distribution.md, "Minimum CLI
+// flags. Why 1.7.0: docs/decisions/b6p-cli-distribution.md, "Minimum CLI
 // version".
-export const B6P_CLI_FLOOR = '1.0.0';
+export const B6P_CLI_FLOOR = '1.7.0';
 
 // Repo files outside the linted plugin view (skills/, agents/, hooks/) that
 // state the floor. A plugin's README is outside that view, so it is listed here.

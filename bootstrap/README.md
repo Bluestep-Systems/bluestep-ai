@@ -18,8 +18,15 @@ It does not need admin rights, and it never asks for an admin password.
    push to a BlueStep script is saved under them, so your team can see who made it. Press Enter on
    an empty line to skip it; `/b6p-push` asks for them later. Nothing is ever guessed.
 4. **Signs you in to GitHub** in your browser, so your computer can download the plugins.
-5. **Saves your BlueStep platform token**, which you paste once. It is checked with BlueStep first,
-   and it never shows on screen or in any log.
+5. **Saves your BlueStep platform token** in `b6p`, which you paste once. It is checked with
+   BlueStep first, and it never shows on screen or in any log. The plugins' gateway gets it from
+   `b6p`, so it is not saved anywhere else. If an earlier run saved it as the `B6PT_TOKEN`
+   environment variable, that copy is moved into `b6p` when `b6p` has none, and the variable is
+   left where it is (Cursor still reads it); the summary says how to remove it. **On a machine
+   with Cursor**, the summary has a `cursor: gateway token` line: Cursor cannot get the token
+   from `b6p` and still reads the `B6PT_TOKEN` variable, which the script does not write, so
+   unless the variable already holds a token BlueStep accepts, that line says "needs you" and
+   points to [Cursor](#cursor) below.
 6. **Installs the plugins** for each AI app it found: `bluestep-tools` and `core-tools`, and, if you
    say yes, `phi-guard`, `one-tools` and `bluestep-one`. `one-tools` needs `bluestep-one`, so a yes
    to `one-tools` brings it too; without `one-tools`, you are asked about `bluestep-one` on its own
@@ -37,13 +44,30 @@ On a test computer the first run took under ten minutes. Most of the waiting is 
 GitHub sign-in.
 Anything slow prints what it is doing and a "still working" line every 10 seconds.
 
+## Cursor
+
+Cursor's BlueStep gateway reads the platform token from the `B6PT_TOKEN` user environment
+variable (Cursor has no way to ask `b6p` for it), and the script does not write that variable. Set
+it yourself, once, in Windows PowerShell (not as administrator). These lines ask for the token
+with hidden input and save it for your user, so it never appears on a command line or in the
+history:
+
+```powershell
+$s = Read-Host -AsSecureString 'Paste your b6pt_ token'
+$b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+try { [Environment]::SetEnvironmentVariable('B6PT_TOKEN', [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b), 'User') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+```
+
+Then quit Cursor fully and reopen it. Use the same token you gave the script. When you replace
+the token later, set this variable again too.
+
 ## Before you start
 
 - **Install your AI app first** (Claude, Cursor or Codex). The script sets up plugins only for the
   apps it finds.
 - **Have your BlueStep platform token ready.** It starts with `b6pt_`. To create one, in BlueStep:
   Tools → Organization Admin → Super → Global Users → your user → Access Tokens → Create New Token
-  (give it an expiry date). No Super tab? Then you cannot create one yourself: ask BlueStep for one.
+  (pick the "b6p CLI" scope preset and give it an expiry date). No Super tab? Then you cannot create one yourself: ask BlueStep for one.
   You can also skip it and run the script again later.
 - **Have a GitHub account.** For `one-tools` (BlueStep One work, staff only), your account needs
   access to its private repo; the script checks that before it tries.
@@ -57,7 +81,7 @@ Supported now: **Windows (64-bit Intel or AMD).** macOS and Linux are coming.
 2. Copy this line, paste it into the window (right-click pastes), and press Enter:
 
    ```powershell
-   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.3.0/bootstrap/bootstrap.ps1 | iex
+   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.4.0/bootstrap/bootstrap.ps1 | iex
    ```
 
 3. When it is your turn, the window beeps and shows a **YOUR TURN** block that says what to do.
@@ -74,13 +98,13 @@ Supported now: **Windows (64-bit Intel or AMD).** macOS and Linux are coming.
 If you would rather see the script before it runs:
 
 1. Open the release page,
-   [`bootstrap-v1.3.0`](https://github.com/Bluestep-Systems/bluestep-ai/releases/tag/bootstrap-v1.3.0).
+   [`bootstrap-v1.4.0`](https://github.com/Bluestep-Systems/bluestep-ai/releases/tag/bootstrap-v1.4.0).
    Its notes list the script's SHA-256.
 2. In PowerShell, download it and compare the hash (put the hash from the release notes where it
    says `<hash>`):
 
    ```powershell
-   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.3.0/bootstrap/bootstrap.ps1 -OutFile bootstrap.ps1
+   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.4.0/bootstrap/bootstrap.ps1 -OutFile bootstrap.ps1
    if ((Get-FileHash .\bootstrap.ps1 -Algorithm SHA256).Hash -eq '<hash>') { 'hash ok' } else { 'HASH MISMATCH - do not run it' }
    ```
 
@@ -100,7 +124,7 @@ Add an option after the file name when you run the downloaded file, for example
 form, use this shape instead (a plain `| iex` cannot take options):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.3.0/bootstrap/bootstrap.ps1))) -DryRun
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.4.0/bootstrap/bootstrap.ps1))) -DryRun
 ```
 
 | Option | What it does |
@@ -167,7 +191,8 @@ There is no automatic undo. To remove what the script added:
 2. **The `b6p` login:** `b6p auth clear`.
 3. **The GitHub sign-in** (optional): `gh auth logout`. Your name and email in Git stay; to
    remove them: `git config --global --unset user.name` and `git config --global --unset user.email`.
-4. **The platform token** in your user environment:
+4. **The platform token** in your user environment, if a version before 1.4.0 saved it there (or
+   you set it for Cursor):
 
    ```powershell
    [Environment]::SetEnvironmentVariable('B6PT_TOKEN', $null, 'User')

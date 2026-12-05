@@ -12,13 +12,13 @@ On Windows, start here. Open **Windows PowerShell** (normally, not as administra
 line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.3.0/bootstrap/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.4.0/bootstrap/bootstrap.ps1 | iex
 ```
 
 It installs, for your user only and without admin rights, the tools the plugins need (Git,
 Node.js, the GitHub CLI, the `b6p` CLI, and the Claude Code CLI if you use Claude), at tested
-versions with checked hashes. It signs you in to GitHub, saves your platform token (you paste it
-once, hidden), installs the plugins for the AI apps it finds, and ends with a summary. Run it
+versions with checked hashes. It signs you in to GitHub, saves your platform token in `b6p` (you paste
+it once, hidden), installs the plugins for the AI apps it finds, and ends with a summary. Run it
 yourself, in your own terminal; an AI agent hands it over but never runs it.
 [`bootstrap/README.md`](bootstrap/README.md) has the "download, check the hash, read, run" form,
 the options, and how to undo it. macOS and Linux are coming; until then, use the steps below.
@@ -84,7 +84,7 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    from the marketplace and trust its hook; on the Claude desktop app give me the clicks
 >    (Customize → Plugins → Browse plugins → phi-guard → Install); on Cursor tell me to install
 >    phi-guard from the imported marketplace. If I say no, skip it.
-> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.0.0 or
+> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.7.0 or
 >    later, and that `b6p-legacy --version` is 0.8.2 (b6p 0.8.2 under its own name, for orgs that do
 >    not have the git-only web release yet; my setup installs it). If `b6p` is missing or older and
 >    Node.js 24 or newer is installed, run
@@ -95,12 +95,14 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 > 5. Tell me to run `b6p auth set` in my own terminal — never ask me for the token — and, if
 >    `git config --global user.name` or `user.email` is empty, to run
 >    `b6p config set author "My Name <me@example.com>"` once (every push is a git commit).
-> 6. Check whether `B6PT_TOKEN` is set (`test -n "$B6PT_TOKEN" && echo OK`). The plugin's gateway MCP
->    needs it. If it is missing, tell me where to create my `b6pt_` token (BlueStep → Tools →
->    Organization Admin → Super tab → Global Users → my account → Access Tokens; if I have no Super
->    tab, I ask BlueStep for one) and how to set it for my OS (Windows: the one-step setup in this
->    repo's README, which asks for it hidden and keeps it off the command line; macOS/Linux: my
->    shell profile). The same token works for `b6p auth set`. Never ask me for it.
+> 6. Check whether `b6p` holds a token (`b6p --json auth status`; it never prints the token). The
+>    plugin's gateway MCP gets its token from `b6p`, so there is nothing else to set. If it is
+>    missing, tell me where to create my `b6pt_` token (BlueStep → Tools → Organization Admin →
+>    Super tab → Global Users → my account → Access Tokens, with the "b6p CLI" scope preset; if I
+>    have no Super tab, I ask BlueStep for one), and that `b6p auth set` from step 5 is where it goes
+>    (Windows: the one-step setup in this repo's README asks for it hidden and keeps it off the
+>    command line). On Cursor only, the gateway also needs it in a `B6PT_TOKEN` environment
+>    variable: point me to the bluestep-tools setup's token page for that. Never ask me for it.
 > 7. Finish with one line: fully quit and reopen the app, start a **new** session in the folder
 >    where my BlueStep work will live, and there type `/b6p-setup` — it checks that the gateway
 >    answers.
@@ -114,11 +116,12 @@ What the agent will hand back to you, and why:
   turn it off for one project.
 - **`b6p auth set`** — the BlueStep access token for the `b6p` CLI is typed by a person, once per
   machine. The agent never sees it.
-- **The platform token** — `B6PT_TOKEN`, set once per machine in your environment. The bundled
-  gateway MCP, the plugin's main tool for reading and building on the platform, does not start
-  without it. The agent never sees it.
+- **The platform token** — the same token, stored in `b6p` by that `b6p auth set`. The bundled
+  gateway MCP, the plugin's main tool for reading and building on the platform, gets it from `b6p`
+  each time it connects (on Cursor it still needs a `B6PT_TOKEN` environment variable). The agent
+  never sees it.
 - **A new session** — a plugin's skills and its gateway only exist in sessions started after the
-  install (and, for a GUI app, after the token is set and the app is reopened).
+  install (and, for a GUI app, after the app is reopened).
 
 Then set up your project with `/b6p-setup`: the
 [bluestep-tools README](plugins/bluestep-tools/README.md#set-up-a-project) covers it, what you get,
