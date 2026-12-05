@@ -1257,7 +1257,7 @@ function check(plugins, ctx) {
   for (const [rel, content] of Object.entries(files)) {
     if (!diskRels.has(rel)) {
       problems.push(`codex: ${rel} missing on disk — run npm run gen`);
-    } else if (readFileSync(join(ctx.repoRoot, ...rel.split('/')), 'utf8') !== contentText(content).replace(/\r\n/g, '\n')) {
+    } else if (readFileSync(join(ctx.repoRoot, ...rel.split('/')), 'utf8').replace(/\r\n/g, '\n') !== contentText(content).replace(/\r\n/g, '\n')) {
       problems.push(`codex: ${rel} is stale — run npm run gen`);
     }
   }

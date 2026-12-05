@@ -397,7 +397,9 @@ export function writeOutputs(repoRootAbs, outputDirs, files) {
   for (const [rel, content] of entries) {
     const abs = join(repoRootAbs, ...rel.split('/'));
     mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, String(contentText(content)).replace(/\r\n/g, '\n'), 'utf8');
+    const text = String(contentText(content)).replace(/\r\n/g, '\n');
+    // .gitattributes checks *.cmd out with CRLF; write them that way so a fresh checkout + gen leaves no drift.
+    writeFileSync(abs, rel.endsWith('.cmd') ? text.replace(/\n/g, '\r\n') : text, 'utf8');
     const mode = contentMode(content);
     if (mode !== undefined) chmodSync(abs, mode);
   }
