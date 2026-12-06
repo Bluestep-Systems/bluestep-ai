@@ -190,7 +190,7 @@ function Invoke-BlueStepBootstrap {
         $out = $Text
         foreach ($s in $secrets) { $out = $out.Replace($s, '[redacted]') }
         # Token shapes, in case one reaches a message without being registered first.
-        $out = [regex]::Replace($out, 'b6pt_[A-Za-z0-9_\-\.]+', 'b6pt_[redacted]')
+        $out = [regex]::Replace($out, '\b(b6pt_|b6p_[gto]_)[A-Za-z0-9_\-\.]+', '$1[redacted]')
         $out = [regex]::Replace($out, '\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]+', '$1[redacted]')
         $out = [regex]::Replace($out, '(?i)(authorization:\s*(bearer|token|basic)\s+)\S+', '$1[redacted]')
         return $out
@@ -1074,7 +1074,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     }
 
     function Get-B6pCheck {
-        # b6p's own answer (b6p 1.7.0, "auth status --check"): is a token stored, and does the
+        # b6p's own answer (b6p 1.8.0, "auth status --check"): is a token stored, and does the
         # gateway take it for the MCP? b6p reads the token from its store itself, so the token
         # never passes through this script, and the command never prints it or prompts.
         # Returns Ran (b6p answered with a check), Mcp ($true | $false | $null), Reason, Detail.
@@ -1085,7 +1085,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         $check = $null
         try { $check = Get-JsonProp (ConvertFrom-JsonText $r.Output) 'check' } catch { $check = $null }
         if ($null -eq $check) {
-            $why = if ($r.TimedOut) { $r.Error } else { "b6p gave no check (exit $($r.ExitCode)); b6p 1.7.0 or newer has it" }
+            $why = if ($r.TimedOut) { $r.Error } else { "b6p gave no check (exit $($r.ExitCode)); b6p 1.8.0 or newer has it" }
             return [pscustomobject]@{ Ran = $false; Mcp = $null; Reason = ''; Detail = $why }
         }
         $scopes = Get-JsonProp $check 'scopes'
@@ -1190,8 +1190,8 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         # Hidden input from this console. Returns Token ($null when none) and Why. The plain
         # value exists only in memory, is registered for redaction at once, and the BSTR is zeroed.
         $lines = @(
-            # No "b6pt_." here: Hide-Secret would redact it as a token shape.
-            'Paste your BlueStep platform token (it starts with b6pt_ and has no spaces).',
+            # No token prefix plus a character after it here: Hide-Secret would redact it as a token shape.
+            'Paste your BlueStep platform token (it starts with b6p_g_ or b6p_t_ and has no spaces).',
             'No token yet? In BlueStep: Tools -> Organization Admin -> Super -> Global Users ->',
             '  your user -> Access Tokens -> Create New Token (give it an expiry date).',
             '  No Super tab? You cannot create one yourself: ask BlueStep for a token.',
@@ -1222,20 +1222,20 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 Write-TurnEcho 'platform token: skipped (run this script again to add it)'
                 return [pscustomobject]@{ Token = $null; Why = 'no token entered' }
             }
-            if ($plain -cmatch '^b6pt_\S+$') {
+            if ($plain -cmatch '^(b6p_[gt]_|b6pt_)\S+$') {
                 Write-TurnEcho 'platform token: received (hidden); checking it next'
                 return [pscustomobject]@{ Token = $plain; Why = '' }
             }
             $plain = $null
             Write-TurnEcho 'platform token: that is not a token'
-            Say "    That does not look like a platform token: it starts with b6pt_ and has no spaces (try $try of 3)." 'warn'
+            Say "    That does not look like a platform token: it starts with b6p_g_ or b6p_t_ and has no spaces (try $try of 3)." 'warn'
         }
         return [pscustomobject]@{ Token = $null; Why = 'three entries did not look like a platform token' }
     }
 
     function Invoke-TokenStep {
         # The token b6p signs in with, which the gateway MCP gets from b6p (bluestep-tools 0.52.0,
-        # b6p 1.7.0). b6p's store is the only place it is kept: no environment variable is
+        # b6p 1.8.0). b6p's store is the only place it is kept: no environment variable is
         # written. A new token is checked against the gateway first; only then is it stored in
         # b6p (b6p auth set, token on stdin). Never on a command line, never on screen, never in
         # the log.

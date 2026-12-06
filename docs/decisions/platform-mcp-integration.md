@@ -310,7 +310,7 @@ from its own store, refuses a terminal, refuses any server but its configured ga
   restart. Its value does not appear in Claude Code's debug output. The launcher sits in `mcp/`, not
   `bin/`, because Claude Code puts a plugin's `bin/` on the agent's `PATH`.
 - **Transition (one release):** the static `Authorization: Bearer ${B6PT_TOKEN}` header stays beside the
-  helper in 0.52.x. When the helper exits 1 (no `b6p`, `b6p` older than 1.7.0, signed out), Claude Code
+  helper in 0.52.x. When the helper exits 1 (no `b6p`, `b6p` older than 1.8.0, signed out), Claude Code
   sends the static header instead, so a machine that still has the variable keeps working while `b6p` is
   updated. A later minor removes the static header.
 - **Codex:** the generator emits an `http_headers_helper` that runs the same launcher by absolute path in
@@ -323,7 +323,7 @@ from its own store, refuses a terminal, refuses any server but its configured ga
   `/bin/sh "/$HOME/…/b6p-mcp-headers"` and exits, treating the rest as a comment; cmd.exe fails on the
   root-relative `/bin/sh` and runs `"%USERPROFILE%\…\b6p-mcp-headers.cmd"`. The server URL goes along with
   `--url` for `b6p`'s gateway check. A custom `CODEX_HOME` is not supported (the helper is not told it).
-  Codex has no fallback when the helper fails: Codex users need `b6p` 1.7.0 from this release on.
+  Codex has no fallback when the helper fails: Codex users need `b6p` 1.8.0 from this release on.
 - **Which `b6p` the launchers run:** only from absolute, trusted places: absolute `PATH` entries that are
   not the current folder, then fixed install folders (and the newest nvm Node), never an empty or relative
   `PATH` entry and never `where` (it searches the current folder). The found `b6p`'s folder goes first on the
@@ -347,7 +347,7 @@ from its own store, refuses a terminal, refuses any server but its configured ga
   `b6p --json auth status --check` (b6p asks the gateway whether it takes the token and with which scopes)
   instead of looking for a variable.
 - **Bootstrap 1.4.0** stops writing the User variable (it already stored the token in `b6p`), leaves an
-  existing one alone, and installs `b6p` 1.7.0.
+  existing one alone, and installs `b6p` 1.8.0.
 
 The credential rules above are unchanged: the user types the token, once, into `b6p auth set`; the agent
 never sees it. What changes in *Security & token handling* is its "not encrypted at rest" gap: on Claude

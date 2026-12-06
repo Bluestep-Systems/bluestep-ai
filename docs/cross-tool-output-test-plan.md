@@ -57,7 +57,7 @@ Fill in per run (copy the row):
       for the version under test, and that
       version is what `plugins/bluestep-tools/.claude-plugin/plugin.json` on `main` says.
 - [ ] **The platform token is stored in `b6p`** (needed for the MCP steps only; everything else
-      works without it): `b6p --version` is 1.7.0 or newer and `b6p --json auth status --check`
+      works without it): `b6p --version` is 1.8.0 or newer and `b6p --json auth status --check`
       shows `check.scopes.mcp: true`. Claude Code and Codex get the gateway's header from `b6p`
       (bluestep-tools 0.52.0 and later); creation and storing live in `/b6p-setup`'s
       `references/platform-token.md`. **Cursor** still reads `B6PT_TOKEN` from the environment it

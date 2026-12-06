@@ -1,6 +1,6 @@
 # Platform token — kept by `b6p`, used by every tool (read by `/b6p-setup` step 1 when the gateway does not answer)
 
-One `b6pt_` platform access token per machine, stored once with `b6p auth set`. `b6p` uses it for its own
+One platform access token (it starts with `b6p_g_` or `b6p_t_`; an older `b6pt_` token works too) per machine, stored once with `b6p auth set`. `b6p` uses it for its own
 commands, and the plugin's bundled gateway MCP gets it from `b6p` too: there is no environment variable to set
 (Cursor is the one exception, below).
 
@@ -19,8 +19,8 @@ the tool asks `b6p` for the `Authorization` header:
 - **Cursor** has no way to ask a program for a header, so it still reads the `B6PT_TOKEN` environment variable
   ("Cursor" below).
 
-This needs **`b6p` 1.7.0 or newer** (`b6p --version`), the release that added `b6p auth mcp-headers` and
-`b6p auth status --check`.
+This needs **`b6p` 1.8.0 or newer** (`b6p --version`); `b6p auth mcp-headers` and `b6p auth status --check` arrived
+in 1.7.0, and 1.8.0 adds `b6p auth login`.
 
 **First check whether the gateway already answers.** If the `bluestep-gateway` server's
 `available_tenants` tool is loaded in this session, call it:
@@ -42,7 +42,7 @@ JSON, not the exit code):
   Claude Code, reconnect `bluestep-gateway` from `/mcp` (or start a new session); on Codex, start a new
   session. Then run `/b6p-setup` again. Still missing → "The gateway does not connect" below.
 - `token-missing` → `b6p` has no token: create one and store it (below).
-- `token-malformed` → what is stored is not a whole `b6pt_` token: run `b6p auth set` again and paste the
+- `token-malformed` → what is stored is not a whole token (`b6p_g_…`, `b6p_t_…` or `b6pt_…`): run `b6p auth set` again and paste the
   whole value.
 - `token-invalid` → the gateway refused the token: it expired or was revoked. Create a new one and store it.
 - `scope-missing` with `missingScope` `mcp` → the token was created without the `mcp` scope, which the gateway
@@ -51,7 +51,7 @@ JSON, not the exit code):
 - `not-permitted` → the gateway does not let this account use the MCP: see "Access reality" below.
 - `unreachable` → the gateway could not be asked (network, proxy, an outage); `check.error` says what
   happened. Try again later; nothing on this machine needs to change.
-- The command is unknown, or `b6p --version` is below 1.7.0 → update `b6p` (step 1's first item).
+- The command is unknown, or `b6p --version` is below 1.8.0 → update `b6p` (step 1's first item).
 
 **On Windows, the bootstrap is the first way.** The one-liner in `/b6p-setup` step 1 ("Windows:
 the bootstrap first") installs `b6p`, asks for the token with hidden input in the user's own PowerShell window,
@@ -62,7 +62,7 @@ the token. Then the user fully restarts the app and runs `/b6p-setup` again.
 The project files do not depend on the token, so the rest of the setup still runs, but the setup is
 **not complete** until `available_tenants` answers.
 
-> **Access reality.** The `b6pt_` token requires super-user access (**Super tab → Global Users → Access
+> **Access reality.** The platform token requires super-user access (**Super tab → Global Users → Access
 > Tokens**). If Organization Admin shows **no "Super" tab**, you can't self-create a token — **request a
 > token / MCP enablement from BlueStep** rather than hunting for the screen. The b6p CLI needs the same
 > token, so this also blocks `b6p auth set`. (A later 404 for a specific org
@@ -73,10 +73,11 @@ If you **do** have super-user access, the happy path is:
 **1. Create the token (once, in any org — it works globally):**
 BlueStep UI → **Tools → Organization Admin → Super tab → Global Users →** find yourself → edit (pencil) →
 **Access Tokens → Create New Token**. Pick the **"b6p CLI"** scope preset (it includes `mcp`, which the gateway
-needs) and an expiry. Copy the `b6pt_…` value.
+needs) and an expiry. Copy the value (it starts with `b6p_g_` or `b6p_t_`; older tokens start with `b6pt_`). A token that starts with `b6p_o_` is not a platform token and is refused.
 
-**2. Give it to `b6p`**, in the user's own terminal, never in this session: `b6p auth set`, then paste the token
-when it asks. That is the only place it goes.
+**2. Give it to `b6p`**, in the user's own terminal, never in this session. Easiest: `b6p auth login`, which signs in
+through the browser and stores the token for you. For CI or a machine with no browser, `b6p auth set`, then paste the
+token when it asks. Either way that is the only place it goes.
 
 Then reconnect the gateway (Claude Code: `/mcp`; Codex: a new session) and run `/b6p-setup` again: it calls
 `available_tenants` to confirm the gateway answers.
@@ -95,7 +96,7 @@ Earlier versions of the plugin read the token from a `B6PT_TOKEN` environment va
 - Claude Code: remove it from the `env` block of `~/.claude/settings.json` or `.claude/settings.local.json` if it is there.
 
 For one release (bluestep-tools 0.52.x), Claude Code still sends the variable's value when `b6p` cannot give
-the header (missing, older than 1.7.0, or signed out), so a machine that has the variable keeps working while
+the header (missing, older than 1.8.0, or signed out), so a machine that has the variable keeps working while
 `b6p` is updated. A later release drops that fallback, and then only `b6p` counts. Codex stopped reading the
 variable in 0.52.0.
 
@@ -128,21 +129,21 @@ same token `b6p` holds). Put it in the environment Cursor starts with:
   **User scope**, so it is never typed on a command line (`setx` would put it there, and in the history):
 
   ```powershell
-  $s = Read-Host -AsSecureString 'Paste your b6pt_ token'
+  $s = Read-Host -AsSecureString 'Paste your platform token'
   $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
   try { [Environment]::SetEnvironmentVariable('B6PT_TOKEN', [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b), 'User') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
   ```
 
-- macOS / Linux, Cursor started from a terminal: `export B6PT_TOKEN="b6pt_…"` in the shell profile, then a new
+- macOS / Linux, Cursor started from a terminal: `export B6PT_TOKEN="b6p_g_…"` in the shell profile, then a new
   terminal. Started from the Dock or Spotlight, GUI apps do not read the shell profile: start Cursor from a
-  terminal, or `launchctl setenv B6PT_TOKEN "b6pt_…"` (macOS; clears on logout).
+  terminal, or `launchctl setenv B6PT_TOKEN "b6p_g_…"` (macOS; clears on logout).
 
 Then **fully restart Cursor** (quit it, not just a new window): a variable reaches only apps started after it was
 set. After rotating the token, update the variable as well as `b6p`.
 
 ### Security & token handling
 
-The `b6pt_` token is a **bearer credential for a global super-user** — whoever holds it can act as the user
+The platform token is a **bearer credential for a global super-user** — whoever holds it can act as the user
 across every org. Handle it accordingly, and be honest with the user about its limits.
 
 - **One place.** `b6p` keeps the token encrypted in `~/.b6p/` (a folder only the user can read), with the key

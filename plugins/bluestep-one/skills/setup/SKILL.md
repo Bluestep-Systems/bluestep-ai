@@ -44,7 +44,7 @@ Each check is read-only. Report each as ok / missing, with the fix for each miss
    once when no login is saved for that host, instead of opening a login window that hangs the
    run. "could not read Username" means no login yet: hand over `git ls-remote <url>` for the user
    to run in their own terminal, where git asks for their BlueStep login on `one.gitHost` (a
-   `b6pt_` token also works as the password) and saves it for later clones and pushes. Then run
+   `b6p_g_` or `b6p_t_` token also works as the password) and saves it for later clones and pushes. Then run
    the check again. A 403, or a 404 on a component that exists, means that login cannot read the
    component: the user asks whoever administers the org for access. With no component in the
    config yet, say the login window comes up at the first clone.

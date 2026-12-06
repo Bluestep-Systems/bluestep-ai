@@ -84,7 +84,7 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    from the marketplace and trust its hook; on the Claude desktop app give me the clicks
 >    (Customize → Plugins → Browse plugins → phi-guard → Install); on Cursor tell me to install
 >    phi-guard from the imported marketplace. If I say no, skip it.
-> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.7.0 or
+> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.8.0 or
 >    later, and that `b6p-legacy --version` is 0.8.2 (b6p 0.8.2 under its own name, for orgs that do
 >    not have the git-only web release yet; my setup installs it). If `b6p` is missing or older and
 >    Node.js 24 or newer is installed, run
@@ -97,7 +97,7 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    `b6p config set author "My Name <me@example.com>"` once (every push is a git commit).
 > 6. Check whether `b6p` holds a token (`b6p --json auth status`; it never prints the token). The
 >    plugin's gateway MCP gets its token from `b6p`, so there is nothing else to set. If it is
->    missing, tell me where to create my `b6pt_` token (BlueStep → Tools → Organization Admin →
+>    missing, tell me to run `b6p auth login`, or where to create my platform token (`b6p_g_` or `b6p_t_`) (BlueStep → Tools → Organization Admin →
 >    Super tab → Global Users → my account → Access Tokens, with the "b6p CLI" scope preset; if I
 >    have no Super tab, I ask BlueStep for one), and that `b6p auth set` from step 5 is where it goes
 >    (Windows: the one-step setup in this repo's README asks for it hidden and keeps it off the

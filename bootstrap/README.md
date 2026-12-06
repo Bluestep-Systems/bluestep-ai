@@ -53,7 +53,7 @@ with hidden input and save it for your user, so it never appears on a command li
 history:
 
 ```powershell
-$s = Read-Host -AsSecureString 'Paste your b6pt_ token'
+$s = Read-Host -AsSecureString 'Paste your platform token'
 $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
 try { [Environment]::SetEnvironmentVariable('B6PT_TOKEN', [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b), 'User') } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
 ```
@@ -65,7 +65,7 @@ the token later, set this variable again too.
 
 - **Install your AI app first** (Claude, Cursor or Codex). The script sets up plugins only for the
   apps it finds.
-- **Have your BlueStep platform token ready.** It starts with `b6pt_`. To create one, in BlueStep:
+- **Have your BlueStep platform token ready.** It starts with `b6p_g_` or `b6p_t_` (or the older `b6pt_`). To create one, in BlueStep:
   Tools → Organization Admin → Super → Global Users → your user → Access Tokens → Create New Token
   (pick the "b6p CLI" scope preset and give it an expiry date). No Super tab? Then you cannot create one yourself: ask BlueStep for one.
   You can also skip it and run the script again later.

@@ -16,7 +16,7 @@ The `b6p` CLI is a **standalone binary** installed separately on the machine —
 
 ### Authenticate the b6p CLI (one-time)
 
-Store your BlueStep platform access token (`b6pt_…`) once per machine:
+Store your BlueStep platform access token (`b6p_g_…`) once per machine:
 
 ```bash
 b6p auth set

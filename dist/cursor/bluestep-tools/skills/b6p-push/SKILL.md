@@ -1,7 +1,7 @@
 ---
 name: b6p-push
 description: Publish a BlueStep (B6P) component's local changes to the platform with the b6p CLI — make it live, deploy it, upload it, ship a fix — or save them as a draft only. Use whenever the user wants local edits of a component on the platform, even without the word "push" ("publish this", "make it live", "deploy my changes", "upload the fix", "put it on the platform"). It shows what changed, asks whether to publish or save a draft, and stops to ask before anything on the platform is overwritten or deleted.
-compatibility: Needs the b6p CLI 1.7.0 or later on PATH, a b6p access token stored with b6p auth set, and a commit author.
+compatibility: Needs the b6p CLI 1.8.0 or later on PATH, a b6p access token stored with b6p auth set, and a commit author.
 ---
 
 # /b6p-push — Publish a component to BlueStep
@@ -44,7 +44,7 @@ It reads the org's host from b6p's own store (`~/.b6p/state.json`, `b6p:u_cache`
 **CLI version.** Run `b6p --version` (or `b6p-legacy --version` when step 0 picked it); it prints the bare version. The minimum is `tools.b6p.min` in `../b6p-setup/assets/tool-versions.json` (for `b6p-legacy`, `tools.b6p-legacy.pinned`, a 0.8 version) — read it there, never from memory. `b6p-legacy` missing → `/b6p-setup` hands over its install.
 
 - **At or above the minimum** → continue.
-- **Older** → STOP. Do **not** run the push. On an org with the git-only release b6p 0.8.x is refused (HTTP 403), and 0.9.0 fails its first platform request on a CSRF token; and below 1.7.0 the bundled gateway MCP cannot get its token from `b6p`. Tell the user:
+- **Older** → STOP. Do **not** run the push. On an org with the git-only release b6p 0.8.x is refused (HTTP 403), and 0.9.0 fails its first platform request on a CSRF token; and below 1.8.0 the bundled gateway MCP cannot get its token from `b6p`. Tell the user:
   > Your `b6p` CLI is <version>; this skill needs <minimum> or later. Update it — installed with npm (needs Node.js 24 or newer): `npm i -g @bluestep-systems/b6p-cli@latest`; a downloaded binary: get the new one from https://github.com/Bluestep-Systems/b6p-cli/releases — then retry `/b6p-push <component>`.
 - **Not a version number** (no output, an error, a wrapper's own text) → say so and ask the user which version they have before pushing; do not guess. `command not found` → see "If the CLI fails".
 

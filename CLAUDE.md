@@ -69,7 +69,7 @@ conversationally.
   skills also read minimums from. The user runs it; an agent hands it over, never runs it. A change
   under `bootstrap/**` or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
 - **The gateway token comes from b6p.** `.mcp.json` sets `headersHelper` to `mcp/b6p-mcp-headers`
-  (finds `b6p`, runs `b6p auth mcp-headers`, b6p 1.7.0+); the static `${B6PT_TOKEN}` header beside it
+  (finds `b6p`, runs `b6p auth mcp-headers`, b6p 1.8.0+); the static `${B6PT_TOKEN}` header beside it
   is Claude Code's fallback for one release only. The Codex emitter turns the helper into an
   `http_headers_helper` that runs the launcher by absolute path in `~/.codex/plugins/cache/…` (one
   string for sh and cmd.exe; no `bearer_token_env_var`: it would win). The launchers take `b6p` only from

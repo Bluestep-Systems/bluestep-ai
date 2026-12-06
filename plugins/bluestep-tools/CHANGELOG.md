@@ -22,7 +22,7 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   Claude Code or Codex.** You store the platform token once, with `b6p auth set`, and the bundled
   `bluestep-gateway` asks `b6p` for it each time it connects. No environment variable, no restart
   of a GUI app after setting one, and a rotated token (`b6p auth token rotate`) is picked up at the
-  next connect or after the next refused call. Needs **b6p 1.7.0** or newer (`tools.b6p.min`).
+  next connect or after the next refused call. Needs **b6p 1.8.0** or newer (`tools.b6p.min`).
   - **Claude Code:** `.mcp.json` sets `headersHelper` to the new `mcp/b6p-mcp-headers` launcher
     (with a `.cmd` twin for Windows), which finds `b6p` and runs `b6p auth mcp-headers`. It takes
     `b6p` only from absolute, trusted places (absolute `PATH` entries that are not the current
@@ -31,13 +31,13 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
     cannot ship a `b6p` of its own to read the token; and it runs `b6p` with that install's Node
     first on `PATH`. For this one
     release the old `Authorization: Bearer ${B6PT_TOKEN}` header stays beside it as a fallback:
-    when `b6p` is missing, older than 1.7.0 or signed out, Claude Code sends the variable instead.
+    when `b6p` is missing, older than 1.8.0 or signed out, Claude Code sends the variable instead.
     A later release removes the fallback.
   - **Codex:** the generated `.mcp.json` sets `http_headers_helper` to the same launcher, run by
     absolute path from Codex's plugin cache (`~/.codex/plugins/cache/bluestep/bluestep-tools/
     <version>/mcp/`; one command line that works in both `sh` and `cmd.exe`), and no longer sets
     `bearer_token_env_var` (Codex would prefer the variable over the helper). Codex has no
-    fallback: update `b6p` to 1.7.0. A custom `CODEX_HOME` is not supported.
+    fallback: update `b6p` to 1.8.0. A custom `CODEX_HOME` is not supported.
   - **Cursor:** unchanged. Cursor has no way to ask a program for a header, so its gateway still
     reads `${env:B6PT_TOKEN}`.
 - **`/b6p-setup` checks the token with `b6p`.** When `available_tenants` is not there or fails,
@@ -54,14 +54,21 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   (`b6p auth set`, then reconnect from `/mcp`), and rotation is one step.
   Its two links to the decision record, which pointed at a path that does not exist, now go to
   the record on GitHub.
-- **`tools.b6p.min` and `pinned` are 1.7.0** (`/b6p-push` stops below it, and its
+- **`tools.b6p.min` and `pinned` are 1.8.0** (`/b6p-push` stops below it, and its
   `compatibility:` line says so); the bootstrap's `plugins.bluestep-tools.min` is 0.52.0.
 - **`/b6p-setup` points at `bootstrap-v1.4.0`.** The Windows bootstrap stores the token only in
   `b6p`: it no longer writes the `B6PT_TOKEN` user variable, moves an existing one into `b6p` when
   `b6p` has none, leaves the variable in place and says it can be removed, and installs b6p
-  1.7.0. On a machine with Cursor, which still reads the variable, the summary gets a
+  1.8.0. On a machine with Cursor, which still reads the variable, the summary gets a
   `cursor: gateway token` line that says "needs you" with the manual steps unless the variable
   already holds a token the gateway accepts. CI tags `bootstrap-v1.4.0` when this merges.
+- **Setup suggests `b6p auth login` first.** `/b6p-setup`'s sign-in step and
+  `references/platform-token.md` now offer `b6p auth login` (b6p 1.8.0, signs in through the
+  browser) as the easy way, and keep `b6p auth set` for CI and machines with no browser.
+- **New token prefixes.** Platform tokens now start `b6p_g_` or `b6p_t_`; `b6pt_` tokens still
+  work. The docs, the bootstrap's token check and its log redaction accept all three, and a
+  `b6p_o_` value is redacted but never accepted as a platform token. Bootstrap 1.4.0 requires
+  b6p 1.8.0.
 
 ### Added
 
@@ -72,6 +79,8 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   environment (`env`, `printenv`, `set` / `export` with no names, `$B6PT_TOKEN`, PowerShell's
   `env:`), where Cursor still keeps the variable. It reads the command as shell words, so quoting
   and escapes do not get past it, and one level of `bash -c`, `pwsh -Command`, `cmd /c` and `eval`.
+  A command that contains a token itself (`b6p_g_`, `b6p_t_`, `b6pt_` or `b6p_o_` followed by the
+  value) is blocked too, and the message never repeats it.
   Aliases, commands assembled at run time and scripts written to disk are out of scope. Claude
   Code (`Bash` and `PowerShell`) and Codex (`Bash`; the wrapper fails closed and needs no `jq`).
   Not wired on Cursor, where a shell hook would answer `allow` to every other command.

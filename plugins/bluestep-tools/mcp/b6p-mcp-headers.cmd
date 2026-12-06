@@ -22,7 +22,7 @@ for %%D in ("%PATH:;=" "%") do (
 if not defined B6P if exist "%LOCALAPPDATA%\BlueStep\tools\b6p\b6p.exe" set "B6P=%LOCALAPPDATA%\BlueStep\tools\b6p\b6p.exe"
 if not defined B6P if exist "%APPDATA%\npm\b6p.cmd" set "B6P=%APPDATA%\npm\b6p.cmd"
 if not defined B6P (
-  echo b6p-mcp-headers: b6p was not found on PATH or in the usual install folders; install b6p 1.7.0 or newer and run /b6p-setup. 1>&2
+  echo b6p-mcp-headers: b6p was not found on PATH or in the usual install folders; install b6p 1.8.0 or newer and run /b6p-setup. 1>&2
   exit /b 1
 )
 for %%F in ("%B6P%") do set "PATH=%%~dpF;%SAFEPATH%"

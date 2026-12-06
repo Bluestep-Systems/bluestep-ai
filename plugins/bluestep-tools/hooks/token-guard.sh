@@ -15,6 +15,9 @@
 #   * b6p auth token create and b6p auth token rotate, which print the new token.
 #   * git credential fill / get, and a git-credential-<helper> get, which print a stored password:
 #     for the gateway, b6p's token once b6p is git's credential helper.
+#   * A command that carries a platform token itself: a value that starts b6p_g_, b6p_t_ or the
+#     older b6pt_, or b6p_o_ (not a valid platform token, but a secret all the same), followed by
+#     twelve or more token characters. The message never repeats the value.
 #   * Printing the environment, which holds B6PT_TOKEN where Cursor still needs it: env or
 #     printenv with nothing to run or naming B6PT_TOKEN, set / export / declare with no names,
 #     /proc/<pid>/environ, PowerShell's env: drive, and any expansion of B6PT_TOKEN.
@@ -57,7 +60,8 @@ FLAT=${CMD//[\"\'\\\`^]/}
 RE_WORDS='mcp-headers|git-credential|b6pt_token|printenv|environ|env:'
 RE_GIT='credential(-[a-z0-9-]+)?[[:space:]]+(fill|get)'
 RE_ENV="(^|[;&|(){}[:space:]])(env|set|export|declare|typeset)([[:space:]]|\$)"
-if ! [[ $FLAT =~ $RE_WORDS || $FLAT =~ $RE_GIT || $FLAT =~ $RE_ENV || ($FLAT == *b6p* && $FLAT == *auth*) ]]; then
+RE_TOKEN='b6p(t_|_[gto]_)[A-Za-z0-9_.-]{12,}'
+if ! [[ $FLAT =~ $RE_WORDS || $FLAT =~ $RE_GIT || $FLAT =~ $RE_ENV || $FLAT =~ $RE_TOKEN || ($FLAT == *b6p* && $FLAT == *auth*) ]]; then
   exit 0
 fi
 
@@ -147,6 +151,7 @@ REASON=""
 MSG_B6P="this command would print b6p's platform token into the conversation. b6p auth mcp-headers, b6p auth git-credential and the plugin's b6p-mcp-headers launcher are for the MCP client and git only."
 MSG_NEW="this command would print a new platform token into the conversation. Creating or rotating a token is for the user to run in their own terminal."
 MSG_GIT="this command would print a stored password into the conversation (for the gateway, b6p's platform token)."
+MSG_TOKEN="this command contains a BlueStep platform token, and running it would put the token into the conversation and the shell history. The user stores a token with b6p auth login (or b6p auth set) in their own terminal."
 MSG_ENV="this command would print environment variables into the conversation, and on a machine set up for Cursor they hold the platform token (B6PT_TOKEN)."
 
 # check_command <mode> <depth> <words...>: one command's words.
@@ -262,6 +267,7 @@ check_string() {
     *'$B6PT_TOKEN'* | *'${B6PT_TOKEN'* | *'$env:B6PT_TOKEN'* | *'${env:B6PT_TOKEN'* | *'%B6PT_TOKEN%'* | *"GetEnvironmentVariable('B6PT_TOKEN'"* | *'GetEnvironmentVariable("B6PT_TOKEN"'*)
       REASON=$MSG_ENV; return ;;
   esac
+  if [[ $text =~ $RE_TOKEN ]]; then REASON=$MSG_TOKEN; return; fi
   tokenize "$mode" "$text"
   local -a all cur
   all=("${TOKENS[@]}")

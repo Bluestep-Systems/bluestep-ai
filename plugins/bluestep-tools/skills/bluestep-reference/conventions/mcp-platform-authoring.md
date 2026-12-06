@@ -64,7 +64,7 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
 
 - **Not connected** → run `b6p --json auth status --check` (it asks the gateway whether it takes `b6p`'s
   token, never prints it). The fix is: **enable the `bluestep-tools` plugin, store the token in `b6p`
-  (`b6p auth set`, b6p 1.7.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code; a new session
+  (`b6p auth set`, b6p 1.8.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code; a new session
   in Codex). The gateway gets its token from `b6p` when it connects, so a `b6p` that is missing, too old or
   signed out is the most likely cause (the bundled server can't authenticate); the check's `reason` and
   `/b6p-setup`'s `references/platform-token.md` say which. On Cursor the gateway still reads the
@@ -83,7 +83,7 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
 - **Connected, but an org's op fails with a `403` whose body says `AI tools are disabled for this organization`** →
   an **org-level setting**, not a credential fault (surfaces as a gateway `DOWNSTREAM_ERROR`: `The org at
   <host> answered HTTP 403: {"error":"AI tools are disabled for this organization"}`; verified live
-  2026-08). The `b6pt_` token is global across every org, so **never rotate or re-issue it over this
+  2026-08). The platform token is global across every org, so **never rotate or re-issue it over this
   error** — a "fresh token" fixes nothing here and breaks every session using the old one. Ask BlueStep to
   enable AI tools for that org; until then fall back to the human hand-back, same as the `404` case.
 - **Connected, but every org answers `401` ("AI authentication failed")** → the problem is the
@@ -96,7 +96,7 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
   Expires and Scopes. **If you can no longer reach that screen, that is itself the confirmation** —
   the access the token depends on is gone. The fix is restoring the account's access or issuing a
   token under an authorized account — not MCP enablement.
-- **One token, one place.** The gateway and the b6p CLI use the same `b6pt_` platform access token:
+- **One token, one place.** The gateway and the b6p CLI use the same platform access token (`b6p_g_`, `b6p_t_` or the older `b6pt_`):
   `b6p auth set` stores it encrypted in `~/.b6p/`, and the gateway gets it from `b6p` each time it
   connects. A `b6p` call that fails with a `401` means the same as here — the stored token expired or its
   account lost access — so check the token screen above, or `b6p auth status --check`. To replace it:
@@ -257,7 +257,7 @@ name (reported 2026-09 from production, not re-run here). When you have the id, 
 ## Safety / destructive-tool discipline
 
 - **Approval before every mutation** — no exceptions, no batch-approving destructive ops.
-- The `b6pt_` token is **global-super**: every mutation runs as global admin. The approval echo is the
+- The platform token is **global-super**: every mutation runs as global admin. The approval echo is the
   guardrail. One exception: endpoint ops are additionally gated by the **ENGINEER ENDPOINT** custom
   privilege, so "global-super" does **not** guarantee END_POINT authoring — see
   [Known authoring quirks](#known-authoring-quirks).
@@ -441,7 +441,7 @@ and use that set's name. When an argument matters (a `mode`, an `action`), read 
   `list_available_forms`, `list_option_lists`, `list_views`, `list_record_types`, `list_folders`,
   `get_form`, `get_view`, `get_option_list`, `get_record_type`, `lookup_script_by_name`,
   `list_script_scope`, `describe_field_type`, `read_log`
-- **`read_log` needs the `ORG_LOGS` endorsement** on the account behind the `b6pt_` token. Without it
+- **`read_log` needs the `ORG_LOGS` endorsement** on the account behind the platform token. Without it
   every call, either `scope`, answers `Reading logs through the AI tools requires the ORG_LOGS
   endorsement.` Like ENGINEER ENDPOINT, it is granted to that account from a global account: tell the
   user it is a one-time setup step. (verified 2026-11 on the newer release)
@@ -590,7 +590,7 @@ verified — the dating key at the top of this page says how to read the markers
   creating an END_POINT script (`create_script` with scriptType END_POINT) **and** wiring an existing
   endpoint's dependencies (`script_queries` / `script_forms` / `script_field_access` against an END_POINT script)
   fail with a `RemoteSecurityException` naming the **ENGINEER ENDPOINT** custom privilege when the
-  `b6pt_` token's subject lacks it — verbatim on create:
+  platform token's subject lacks it — verbatim on create:
   `You do not have Custom ENGINEER ENDPOINT privileges`. FORMULA and MERGE_REPORT authoring/wiring on
   the same token are unaffected (verified 2026-07). Read that message as a **missing endorsement on
   the calling user**, and treat these two facts as invariants:
@@ -804,7 +804,7 @@ requires for declarations, including the categories `get_view` cannot show.
 ## See also
 
 - **Connection** — the `bluestep-gateway` server is **bundled** in the plugin's `.mcp.json` and
-  auto-registers once the `bluestep-tools` plugin is enabled and `b6p` holds the global `b6pt_` token,
+  auto-registers once the `bluestep-tools` plugin is enabled and `b6p` holds the global platform token,
   which the gateway gets from `b6p` when it connects. There is no per-org connect step. Token creation and
   `b6p auth set` are covered by
   [/b6p-setup](../../b6p-setup/SKILL.md) step 1 and its `references/platform-token.md`; the fresh-session caveat is in step 2 above.

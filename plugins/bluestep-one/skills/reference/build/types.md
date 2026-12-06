@@ -150,7 +150,7 @@ exactly the five seed files.
    opening a login window that hangs the run. "could not read Username" means no login is saved
    for the git host yet: hand over `git ls-remote <url>` for the user to run in their own
    terminal. Git asks for a username and password (on Windows, in a *Git Credential Manager*
-   window); the user types their own BlueStep login on `one.gitHost` (a `b6pt_` token also
+   window); the user types their own BlueStep login on `one.gitHost` (a `b6p_g_` or `b6p_t_` token also
    works as the password), and it is saved for every later clone, fetch and push. Never ask for it
    in chat. Then clone again. A 403, or a 404 on a component that exists, means that login cannot
    read the component: ask whoever administers the org for access to it.

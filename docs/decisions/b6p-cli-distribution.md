@@ -17,10 +17,10 @@ workaround (Option E). This ADR is now historical — kept for the rationale tra
 > is retired along with the bspecs npm CLI path.
 
 > **Minimum CLI version raised again (plugin 0.52.0, 2026-12-05):** the skills rely on **b6p CLI
-> 1.7.0 or later**. The bundled gateway MCP gets its token from `b6p` (`b6p auth mcp-headers`, as
+> 1.8.0 or later**. The bundled gateway MCP gets its token from `b6p` (`b6p auth mcp-headers`, as
 > Claude Code's `headersHelper` and Codex's `http_headers_helper`), and `/b6p-setup` checks it with
 > `b6p auth status --check`; both arrived in 1.7.0. See `platform-mcp-integration.md`, 2026-12-05
-> addendum. `/b6p-push` stops below it, as below; `/b6p-pull` and `/b6p-audit` say 1.7.0 too.
+> addendum. `/b6p-push` stops below it, as below; `/b6p-pull` and `/b6p-audit` say 1.8.0 too.
 >
 > **Minimum CLI version raised (plugin 0.51.0, for the web release that makes scripts git-only):**
 > the skills then relied on **b6p CLI 1.0.0**, the first release that pushes to a git-only org. That release refuses every WebDAV write to a

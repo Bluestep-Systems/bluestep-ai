@@ -78,7 +78,7 @@ GUI that has no command (Cursor), and quit and reopen the app.
    stored, per OS:
    - **Amended 2026-12-05 (bootstrap 1.4.0):** on every OS the token is stored **only in `b6p`**
      (`b6p auth set`, the token on its stdin). The plugin's gateway MCP gets it from `b6p` through a
-     header helper (bluestep-tools 0.52.0, b6p 1.7.0; see `platform-mcp-integration.md`, 2026-12-05
+     header helper (bluestep-tools 0.52.0, b6p 1.8.0; see `platform-mcp-integration.md`, 2026-12-05
      addendum), so the environment variable below is no longer written, and the per-OS variable
      plans below are dropped. An existing `B6PT_TOKEN` User variable is left alone (Cursor still reads
      it); the run says once that it can be removed. The text below is the 1.0–1.3 design, kept as
