@@ -309,10 +309,16 @@ from its own store, refuses a terminal, refuses any server but its configured ga
   a tool call is refused with 401, so a rotated token (`b6p auth token rotate`) takes effect without a
   restart. Its value does not appear in Claude Code's debug output. The launcher sits in `mcp/`, not
   `bin/`, because Claude Code puts a plugin's `bin/` on the agent's `PATH`.
-- **Transition (one release):** the static `Authorization: Bearer ${B6PT_TOKEN}` header stays beside the
+- **Transition (one release):** the static `Authorization: Bearer ${B6PT_TOKEN:-}` header stays beside the
   helper in 0.52.x. When the helper exits 1 (no `b6p`, `b6p` older than 1.8.0, signed out), Claude Code
   sends the static header instead, so a machine that still has the variable keeps working while `b6p` is
-  updated. A later minor removes the static header.
+  updated. A later minor removes the static header. The docs do not state this fallback; it was run on
+  Claude Code 2.1.322 (Windows) against a local stub server with dummy values: helper fails and the
+  variable is set → the variable's header; helper works → the helper's header, variable or not. The
+  empty default (`:-`) is there because, without it and with the variable unset, Claude Code logs the
+  plugin's server as `mcp-config-invalid: Missing environment variables: B6PT_TOKEN` at every start
+  (it still connects). On Windows Claude Code runs the helper through `cmd`, so the `.cmd` launcher is
+  the one that runs.
 - **Codex:** the generator emits an `http_headers_helper` that runs the same launcher by absolute path in
   Codex's install cache (`~/.codex/plugins/cache/bluestep/bluestep-tools/<version>/mcp/`, copied into
   `dist/codex`), and drops `bearer_token_env_var`: Codex prefers an env-var bearer over the helper's header,

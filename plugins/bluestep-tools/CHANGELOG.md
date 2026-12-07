@@ -30,7 +30,8 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
     the newest nvm Node), never from the project folder or a relative `PATH` entry, so a repository
     cannot ship a `b6p` of its own to read the token; and it runs `b6p` with that install's Node
     first on `PATH`. For this one
-    release the old `Authorization: Bearer ${B6PT_TOKEN}` header stays beside it as a fallback:
+    release the old `Authorization: Bearer ${B6PT_TOKEN:-}` header stays beside it as a fallback
+    (with an empty default, so a machine without the variable logs no missing-variable error):
     when `b6p` is missing, older than 1.8.0 or signed out, Claude Code sends the variable instead.
     A later release removes the fallback.
   - **Codex:** the generated `.mcp.json` sets `http_headers_helper` to the same launcher, run by
