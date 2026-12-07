@@ -109,7 +109,7 @@ Only what the plugin's machine setup installs (versions in `/b6p-setup`'s
 | Node | The change-log hook runs its logic in node. Without it the hook logs nothing, silently. |
 | Git with its bash | Hooks run in bash (Git Bash on Windows). Git itself is not needed by the flow. |
 | The user's own `b6p` login | Every pull and push runs as that user. |
-| The user's own gateway token (`B6PT_TOKEN`) | Every gateway read and write. Setup: `/b6p-setup`'s `references/platform-token.md`. |
+| The user's own platform token, kept by `b6p` (`b6p auth login` or `b6p auth set`); the gateway gets it from `b6p` | Every gateway read and write. Setup: `/b6p-setup`'s `references/platform-token.md`. |
 
 Optional. Each is an extra route when present, never the only one:
 

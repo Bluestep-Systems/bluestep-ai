@@ -3,6 +3,16 @@
 All notable changes to the `bluestep-one` plugin are documented here. The other plugins in this
 repo keep their own changelogs; the root `CHANGELOG.md` lists them.
 
+## [0.4.0] — 2026-12-07
+
+### Changed
+
+- **Needs `bluestep-tools` 0.52.0 or newer**, the release whose gateway gets the platform token
+  from `b6p` instead of the `B6PT_TOKEN` variable.
+- **`/bluestep-one:setup` checks the token in `b6p`** (`b6p --json auth status`) instead of
+  testing whether `B6PT_TOKEN` is set, and points to `/b6p-setup` when it is missing. The README
+  says the same.
+
 ## [0.3.2] — 2026-11-25
 
 ### Added

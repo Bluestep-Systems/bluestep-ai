@@ -3,8 +3,9 @@
     "bluestep-gateway": {
       "type": "http",
       "url": "https://gateway.bluestep.net/mcp",
+      "headersHelper": "\"${CLAUDE_PLUGIN_ROOT}/mcp/b6p-mcp-headers\"",
       "headers": {
-        "Authorization": "Bearer ${B6PT_TOKEN}"
+        "Authorization": "Bearer ${B6PT_TOKEN:-}"
       }
     }
   }

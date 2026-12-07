@@ -24,8 +24,9 @@ plugins/<name>/                   ← THE SOURCE OF TRUTH — author only here
 plugins/bluestep-tools/           ← crossTool true
   skills/                         ← one folder per skill, incl. bluestep-reference (the platform reference)
   agents/                         ← three subagents
-  hooks/                          ← hooks.json + block-generated-files, tab-guard, canary, lib/hook-input.sh
-  .mcp.json                       ← bundles the bluestep-gateway MCP server ($B6PT_TOKEN)
+  hooks/                          ← hooks.json + block-generated-files, tab-guard, token-guard, canary, lib/hook-input.sh
+  .mcp.json                       ← bundles the bluestep-gateway MCP server (token from b6p via headersHelper)
+  mcp/b6p-mcp-headers             ← the headersHelper launcher: finds b6p, runs `b6p auth mcp-headers`
 plugins/phi-guard/                ← crossTool true — hooks/phi-guard.sh + hooks/lib/{hook-input,phi-detect}.sh
 plugins/core-tools/               ← crossTool false (Claude Code only) — skills/, lane/, docs/, tools/
 plugins/bluestep-one/             ← crossTool false (Claude Code only) — skills/, tools/, hooks/ (Node + mod), config/
@@ -45,8 +46,11 @@ conversationally.
   emits the committed `dist/` trees and the two generated marketplace manifests for every
   `crossTool: true` plugin. CI's `cross-tool-drift` job regenerates and diffs, so stale or
   hand-edited output cannot merge. → `cross-tool-plugin-output.md`
-- **Hooks.** bluestep-tools has two guardrails (`PreToolUse`: `block-generated-files`; and
-  `tab-guard`, Claude Code only, which asks before a browser script runs a GraphQL mutation) plus
+- **Hooks.** bluestep-tools has three guardrails (`PreToolUse`: `block-generated-files`;
+  `tab-guard`, Claude Code only, which asks before a browser script runs a GraphQL mutation; and
+  `token-guard`, Claude Code and Codex, accident prevention and not a security boundary, which blocks
+  the ordinary spellings of commands that print a credential: `b6p auth mcp-headers` / `git-credential`
+  / `token create` / `rotate`, the `mcp/` launcher, `git credential fill`, printing the environment) plus
   `canary.sh` (`SessionStart`, Claude Code only; it also nudges when a project runs the git
   client-data check but phi-guard is not installed). The **phi-guard plugin** blocks a write that
   looks like real client data in a B6P project; the git hooks `/b6p-setup` copies into projects
@@ -64,6 +68,14 @@ conversationally.
   SHA-256 in `plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json`, the one file the
   skills also read minimums from. The user runs it; an agent hands it over, never runs it. A change
   under `bootstrap/**` or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
+- **The gateway token comes from b6p.** `.mcp.json` sets `headersHelper` to `mcp/b6p-mcp-headers`
+  (finds `b6p`, runs `b6p auth mcp-headers`, b6p 1.8.0+); the static `${B6PT_TOKEN:-}` header beside it
+  is Claude Code's fallback for one release only. The Codex emitter turns the helper into an
+  `http_headers_helper` that runs the launcher by absolute path in `~/.codex/plugins/cache/…` (one
+  string for sh and cmd.exe; no `bearer_token_env_var`: it would win). The launchers take `b6p` only from
+  absolute, trusted places, never the current folder;
+  the Cursor emitter drops it and keeps `${env:B6PT_TOKEN}` (Cursor has no command-based headers).
+  → `platform-mcp-integration.md`
 - **Everything else: read the skill file for what it does, the ADR for why.** Gateway MCP and
   `[PLATFORM]` authoring → `platform-mcp-integration.md` and the single-source procedure page
   `plugins/bluestep-tools/skills/bluestep-reference/conventions/mcp-platform-authoring.md`. Bare

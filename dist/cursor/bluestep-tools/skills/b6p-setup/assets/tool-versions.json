@@ -15,7 +15,7 @@
       "min": "2.40.0",
       "pinned": "2.56.0.4",
       "assets": {
-        "windows-x64": { "url": "https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/Git-2.56.0.4-64-bit.exe", "sha256": "4961a4a8cc778d8b6e00a5819e5fe4d078b754555aff7aedc2d77a5d74c2de80", "args": ["/VERYSILENT", "/NORESTART", "/CURRENTUSER", "/o:PathOption=Cmd"] }
+        "windows-x64": { "url": "https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/Git-2.56.0.4-64-bit.exe", "sha256": "4961a4a8cc778d8b6e00a5819e5fe4d078b754555aff7aedc2d77a5d74c2de80", "args": ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/ALLOWDOWNGRADE=1", "/o:PathOption=Cmd"] }
       }
     },
     "gh": {
@@ -29,17 +29,17 @@
       }
     },
     "b6p": {
-      "min": "1.0.0",
-      "pinned": "1.0.0",
+      "min": "1.8.0",
+      "pinned": "1.8.0",
       "assets": {
-        "windows-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.0.0/b6p-windows-x64.exe", "sha256": "ac31093dd7b403d89d3e8f734aba92ae4f05f071afc83a344a443d968a0577df" },
-        "macos-arm64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.0.0/b6p-macos-arm64", "sha256": "e11b52127b08f21536e7b1b0a73d77a95bb4fa455639d7217d2e1193f9dd2290" },
-        "macos-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.0.0/b6p-macos-x64", "sha256": "0619abc6b249696876d121df1838925159f70f6824567872be7fd37f8bda8bb3" }
+        "windows-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-windows-x64.exe", "sha256": "cc61053afda5d26caf89f51c517e27610792b089761c23d4499fcfdec02de987" },
+        "macos-arm64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-macos-arm64", "sha256": "08946740056b0d1c3cadb9fa0b5e50f5d9f59cb88466fcc46dd62a158b71ef8a" },
+        "macos-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-macos-x64", "sha256": "191819ed9661bbd66c147f1cbf97d97f992bdaf9dc50b800f3c70f1f8ab1e814" }
       },
       "npm": {
         "package": "@bluestep-systems/b6p-cli",
-        "version": "1.0.0",
-        "integrity": "sha512-1Gdw6sGpd/CVmSR2Q+Thfc5pkPczCPHJPXyIzeGxC3KcErCZZwMZ9HYvPzUyhTAe5LLJxBlFx4ZYRIq4bxQttg=="
+        "version": "1.8.0",
+        "integrity": "sha512-YxAq+ZnHEKpeui/DdK/fkRu1Tjybmdf4hPclfMSjJd8wEQAu6SSX1n72BCBZ3MbQjz0SPCQbMfJIQvWJxhHOcQ=="
       }
     },
     "b6p-legacy": {
@@ -62,7 +62,7 @@
     }
   },
   "plugins": {
-    "bluestep-tools": { "id": "bluestep-tools@bluestep", "min": "0.51.0" },
+    "bluestep-tools": { "id": "bluestep-tools@bluestep", "min": "0.52.0" },
     "bluestep-one": { "id": "bluestep-one@bluestep", "requires": ["bluestep-tools"] },
     "one-tools": {
       "id": "one-tools@bluestep-internal",

@@ -180,7 +180,13 @@ Locked by the task-1 live prove-out (`prove-out.md` has the full failure ladders
   not been re-run since.
 - **MCP env syntax differs per tool**: Cursor interpolates `${env:B6PT_TOKEN}` in a bundled
   `mcp.json`; Codex does **not** interpolate `${VAR}` in headers — its config uses
-  `bearer_token_env_var: "B6PT_TOKEN"`.
+  `bearer_token_env_var: "B6PT_TOKEN"`. *(Amended 2026-12-05, bluestep-tools 0.52.0: the source
+  `.mcp.json` gets its token from `b6p` through Claude Code's `headersHelper`; the Codex emitter turns
+  that into an `http_headers_helper` running the plugin's launcher by absolute path in Codex's install
+  cache (with `--url <url>`) and no longer emits
+  `bearer_token_env_var`, which Codex would prefer over the helper; the Cursor emitter drops
+  `headersHelper` and keeps `${env:B6PT_TOKEN}`, since Cursor has no command-based headers. See
+  `platform-mcp-integration.md`, 2026-12-05 addendum.)*
 
 ## Consequences
 

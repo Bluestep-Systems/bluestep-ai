@@ -39,9 +39,8 @@ The task-1 prove-out walked the whole failure ladder here
    JSON output"), which marks the hook run failed — i.e. fails open. So the
    wrappers print exactly that object and nothing else, ever.
 
-Because hooks fail open on any error, the wrappers are defensive everywhere: no
-jq, no `$PLUGIN_ROOT`, missing shared script, unparsable stdin → exit 0,
-silently.
+Because hooks fail open on any error, the edit wrapper is defensive: no jq, no
+`$PLUGIN_ROOT`, missing shared script, unparsable stdin → exit 0, silently.
 
 ## What is wired, and what is still provisional
 

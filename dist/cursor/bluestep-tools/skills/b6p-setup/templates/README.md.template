@@ -16,15 +16,15 @@ The `b6p` CLI is a **standalone binary** installed separately on the machine —
 
 ### Authenticate the b6p CLI (one-time)
 
-Store your BlueStep platform access token (`b6pt_…`) once per machine:
+Sign `b6p` in once per machine: `b6p auth login` signs in through the browser. To paste a platform access token instead (`b6p_g_…` or `b6p_t_…`):
 
 ```bash
 b6p auth set
 ```
 
-Without it, the first `b6p script pull` prompts for the token interactively, which the agent cannot answer — the call fails with exit `1`. Run `auth set` before invoking `/b6p-pull`. If you used `b6p` before version 0.6.0 you will be asked once more even though you set it up already: bearer auth replaced the old username + password and a token cannot be derived from them.
+Without it, the first `b6p script pull` prompts for the token interactively, which the agent cannot answer — the call fails with exit `1`. Sign in before invoking `/b6p-pull`. If you used `b6p` before version 0.6.0 you will be asked once more even though you set it up already: bearer auth replaced the old username + password and a token cannot be derived from them.
 
-Once the plugin is installed (Tooling above), the `/b6p-setup` skill checks the rest of the once-per-machine setup — this CLI, its token, and the **required** `B6PT_TOKEN` that the platform gateway MCP needs to start (it calls the gateway to prove it answers) — and skips what is done. You will rarely type it: `/b6p-pull` and the other daily skills run it first when something is missing. `B6PT_TOKEN` takes the same kind of `b6pt_` token as the CLI, and one token can serve both.
+Once the plugin is installed (Tooling above), the `/b6p-setup` skill checks the rest of the once-per-machine setup — this CLI and its token, which the **required** platform gateway MCP gets from it (setup calls the gateway to prove it answers) — and skips what is done. You will rarely type it: `/b6p-pull` and the other daily skills run it first when something is missing.
 
 The DAV URL passed to `b6p script pull` is copied from the component's page in the BlueStep platform UI; `b6p script pull` does **not** accept display names.
 
