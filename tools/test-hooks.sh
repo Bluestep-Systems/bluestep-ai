@@ -200,6 +200,12 @@ tk "/proc/self/environ blocks" 2 'cat /proc/self/environ'
 tk "the plugin launcher by path blocks" 2 '"$HOME/.claude/plugins/cache/bluestep/bluestep-tools/0.52.0/mcp/b6p-mcp-headers"'
 tk "the launcher by name blocks" 2 'b6p-mcp-headers'
 tk "the .cmd launcher through cmd /c blocks" 2 "cmd /c 'C:\\x\\mcp\\b6p-mcp-headers.cmd'"
+tk "sh running the launcher blocks" 2 'sh plugins/bluestep-tools/mcp/b6p-mcp-headers'
+tk "sh -x running the launcher blocks" 2 'sh -x ./mcp/b6p-mcp-headers'
+tk "env NAME=value running the launcher blocks" 2 'env FOO=1 ./mcp/b6p-mcp-headers'
+tk "git add of the launcher's file goes on" 0 'git add plugins/bluestep-tools/mcp/b6p-mcp-headers plugins/bluestep-tools/mcp/b6p-mcp-headers.cmd'
+tk "git update-index of the launcher's file goes on" 0 'git update-index --chmod=+x plugins/bluestep-tools/mcp/b6p-mcp-headers dist/codex/bluestep-tools/mcp/b6p-mcp-headers'
+tk "ls of the launcher's file goes on" 0 'ls -la mcp/b6p-mcp-headers.cmd'
 tk "cmd /c with ^ escapes blocks" 2 "cmd /c 'b6p au^th mcp-head^ers'"
 tp "PowerShell: & b6p.exe with quoted words blocks" 2 '& "C:\Users\u\AppData\Local\BlueStep\tools\b6p\b6p.exe" "auth" "mcp-headers"'
 tp "PowerShell: a backtick-escaped word blocks" 2 'b6p a`uth mcp-headers'

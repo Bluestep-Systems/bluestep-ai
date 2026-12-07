@@ -1,6 +1,6 @@
 # Platform token — kept by `b6p`, used by every tool (read by `/b6p-setup` step 1 when the gateway does not answer)
 
-One platform access token (it starts with `b6p_g_` or `b6p_t_`; an older `b6pt_` token works too) per machine, stored once with `b6p auth set`. `b6p` uses it for its own
+One platform access token (it starts with `b6p_g_` or `b6p_t_`; an older `b6pt_` token works too) per machine, stored once with `b6p auth login` (or `b6p auth set`). `b6p` uses it for its own
 commands, and the plugin's bundled gateway MCP gets it from `b6p` too: there is no environment variable to set
 (Cursor is the one exception, below).
 
@@ -41,10 +41,11 @@ JSON, not the exit code):
 - `check.scopes.mcp` is `true` → `b6p` and the token are fine, and the gateway has not connected since. On
   Claude Code, reconnect `bluestep-gateway` from `/mcp` (or start a new session); on Codex, start a new
   session. Then run `/b6p-setup` again. Still missing → "The gateway does not connect" below.
-- `token-missing` → `b6p` has no token: create one and store it (below).
-- `token-malformed` → what is stored is not a whole token (`b6p_g_…`, `b6p_t_…` or `b6pt_…`): run `b6p auth set` again and paste the
-  whole value.
-- `token-invalid` → the gateway refused the token: it expired or was revoked. Create a new one and store it.
+- `token-missing` → `b6p` has no token: sign in (below).
+- `token-malformed` → what is stored is not a whole token (`b6p_g_…`, `b6p_t_…` or `b6pt_…`): run `b6p auth login`, or
+  `b6p auth set` again and paste the whole value.
+- `token-invalid` → the gateway refused the token: it expired or was revoked. Signed in through the browser →
+  the user runs `b6p auth login` again. A pasted token → create a new one and store it (below).
 - `scope-missing` with `missingScope` `mcp` → the token was created without the `mcp` scope, which the gateway
   needs. Create a new one with the "b6p CLI" scope preset (below). `missingScope` `kb:read` alone does not
   affect the gateway (it is for `b6p kb`); mention it, nothing more.
@@ -62,32 +63,39 @@ the token. Then the user fully restarts the app and runs `/b6p-setup` again.
 The project files do not depend on the token, so the rest of the setup still runs, but the setup is
 **not complete** until `available_tenants` answers.
 
-> **Access reality.** The platform token requires super-user access (**Super tab → Global Users → Access
-> Tokens**). If Organization Admin shows **no "Super" tab**, you can't self-create a token — **request a
-> token / MCP enablement from BlueStep** rather than hunting for the screen. The b6p CLI needs the same
-> token, so this also blocks `b6p auth set`. (A later 404 for a specific org
-> = that org doesn't expose `/mcp`; see `conventions/mcp-platform-authoring.md`, don't retry.)
+There are two ways to give `b6p` its token. Both are run by the user, in their own terminal, never in this
+session, and `b6p`'s store is the only place the token goes.
 
-If you **do** have super-user access, the happy path is:
+**The easy way: `b6p auth login`.** It signs in through the browser and stores a token of its own, with the
+scopes BlueStep's tools need, for 90 days. There is no token to create or paste. `b6p` renews it while its
+commands are used; someone who only uses the gateway runs `b6p auth refresh` before it expires, or
+`b6p auth login` again after. If it says the gateway does not offer sign-in yet, use the second way.
 
-**1. Create the token (once, in any org — it works globally):**
-BlueStep UI → **Tools → Organization Admin → Super tab → Global Users →** find yourself → edit (pencil) →
-**Access Tokens → Create New Token**. Pick the **"b6p CLI"** scope preset (it includes `mcp`, which the gateway
-needs) and an expiry. Copy the value (it starts with `b6p_g_` or `b6p_t_`; older tokens start with `b6pt_`). A token that starts with `b6p_o_` is not a platform token and is refused.
+**For CI or a machine with no browser: create a token and paste it into `b6p auth set`.**
 
-**2. Give it to `b6p`**, in the user's own terminal, never in this session. Easiest: `b6p auth login`, which signs in
-through the browser and stores the token for you. For CI or a machine with no browser, `b6p auth set`, then paste the
-token when it asks. Either way that is the only place it goes.
+> **Access reality.** Creating a token yourself requires super-user access (**Super tab → Global Users →
+> Access Tokens**). If Organization Admin shows **no "Super" tab**, you can't create one on that screen —
+> **request a token / MCP enablement from BlueStep** rather than hunting for it. (A later 404 for a specific
+> org = that org doesn't expose `/mcp`; see `conventions/mcp-platform-authoring.md`, don't retry.)
 
-Then reconnect the gateway (Claude Code: `/mcp`; Codex: a new session) and run `/b6p-setup` again: it calls
-`available_tenants` to confirm the gateway answers.
+1. Create the token (once, in any org — it works globally): BlueStep UI → **Tools → Organization Admin →
+   Super tab → Global Users →** find yourself → edit (pencil) → **Access Tokens → Create New Token**. Pick the
+   **"b6p CLI"** scope preset (it includes `mcp`, which the gateway needs) and an expiry. Copy the value (it
+   starts with `b6p_g_` or `b6p_t_`; older tokens start with `b6pt_`). A token that starts with `b6p_o_` is
+   not a platform token and is refused.
+2. Run `b6p auth set`, then paste the token when it asks.
+
+Then reconnect the gateway (Claude Code: `/mcp`, or a new session; Codex: a new session) and run `/b6p-setup`
+again: it calls `available_tenants` to confirm the gateway answers.
 
 **Never** ask the user to paste the token into the chat, and never write the literal token into a file.
 
 ### An old `B6PT_TOKEN` variable
 
 Earlier versions of the plugin read the token from a `B6PT_TOKEN` environment variable. It is no longer needed
-(except on Cursor), and the user can remove it once `available_tenants` answers:
+(except on Cursor), and the user can remove it once `b6p --json auth status --check` shows `check.scopes.mcp`
+true. `available_tenants` answering is not enough: during 0.52.x the gateway may be answering with the
+variable's token while `b6p` has none.
 
 - Windows (PowerShell, not as administrator): `[Environment]::SetEnvironmentVariable('B6PT_TOKEN', $null, 'User')`,
   then fully restart the app.
@@ -163,8 +171,9 @@ across every org. Handle it accordingly, and be honest with the user about its l
   and then run, or a language runtime's own process call gets past it, and any program running as the user
   can read `b6p`'s store anyway. It keeps an agent from printing the token by reflex; it does not stop one
   that sets out to.
-- **Rotation is one step**, in the user's own terminal. `b6p auth token rotate` (a refreshable token) or a new
-  token with `b6p auth set`:
+- **Rotation is one step**, in the user's own terminal. A browser sign-in: `b6p auth refresh` (a fresh 90
+  days) or `b6p auth login` again. A pasted token: `b6p auth token rotate` (a refreshable token) or a new
+  token with `b6p auth set`. Either way
   the gateway picks it up at its next connect, or after its next refused call, with no restart and nothing else
   to update (Cursor: the variable too).
 - **Recommend an expiry + least-privilege scopes at creation.** The Access Tokens screen has Scopes and

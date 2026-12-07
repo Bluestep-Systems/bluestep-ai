@@ -11,7 +11,8 @@
 #
 # What it blocks, in a Bash or PowerShell command:
 #   * b6p auth mcp-headers and b6p auth git-credential, which print b6p's token (they are for
-#     the MCP client and git), and the plugin's mcp/b6p-mcp-headers launcher, which runs the first.
+#     the MCP client and git), and running the plugin's mcp/b6p-mcp-headers launcher, which runs
+#     the first. A command that only names the launcher's file (git add, ls, chmod) goes on.
 #   * b6p auth token create and b6p auth token rotate, which print the new token.
 #   * git credential fill / get, and a git-credential-<helper> get, which print a stored password:
 #     for the gateway, b6p's token once b6p is git's credential helper.
@@ -159,12 +160,27 @@ check_command() {
   local mode=$1 depth=$2
   shift 2
   local -a W=("$@") P
-  local n=${#W[@]} k j b w named other names
+  local n=${#W[@]} k j b w named other names prev
   for ((k = 0; k < n; k++)); do
     w=${W[k]}
     b=${w##*/}; b=${b##*\\}   # the last path part: C:\x\b6p.exe -> b6p.exe
+    # The launcher, when it is run: the first word of a command, or the word a shell or a
+    # runner starts (flags and NAME=value words between them skipped). A command that only names
+    # the file (git add, ls, chmod, cat) goes on: it prints no token.
     case $w in
-      *b6p-mcp-headers | *b6p-mcp-headers.cmd) REASON=$MSG_B6P; return ;;
+      *b6p-mcp-headers | *b6p-mcp-headers.cmd)
+        if [ "$k" = 0 ]; then REASON=$MSG_B6P; return; fi
+        j=$((k - 1))
+        while [ "$j" -gt 0 ] && [[ ${W[j]} == -* || ${W[j]} == *=* ]]; do j=$((j - 1)); done
+        prev=${W[j]}
+        case $prev in
+          /c | /k | /s/c | /d/c | /q/c | /d/s/c) REASON=$MSG_B6P; return ;;
+        esac
+        prev=${prev##*/}; prev=${prev##*\\}
+        case $prev in
+          sh | bash | zsh | dash | ksh | sh.exe | bash.exe | zsh.exe | cmd | cmd.exe | call | start | exec | command | env | env.exe | source | . | nohup | time | sudo | xargs)
+            REASON=$MSG_B6P; return ;;
+        esac ;;
     esac
     case $w in
       */proc/*/environ | env: | env:\* | env:\\ | env:/ | env:B6PT_TOKEN) REASON=$MSG_ENV; return ;;
@@ -288,7 +304,7 @@ check_string() {
 check_string "$MODE" 0 "$CMD"
 
 if [ -n "$REASON" ]; then
-  echo "BLOCKED: $REASON Never run it as an agent. To check the token, run: b6p auth status --check. To reconnect the gateway, the user runs /mcp. If you only meant to read or search a file that names the command, use the Read or Grep tool. (This hook is accident prevention, not a security boundary.)" >&2
+  echo "BLOCKED: $REASON Never run it as an agent. To check the token, run: b6p auth status --check. To reconnect the gateway, the user runs /mcp or starts a new session. If you only meant to read or search a file that names the command, use the Read or Grep tool. (This hook is accident prevention, not a security boundary.)" >&2
   exit 2
 fi
 exit 0

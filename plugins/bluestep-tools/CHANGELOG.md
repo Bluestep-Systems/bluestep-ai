@@ -74,7 +74,8 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
 
 - **`token-guard` hook: accident prevention, not a security boundary.** Blocks the ordinary
   spellings of a shell command that would print a credential into the conversation:
-  `b6p auth mcp-headers`, `b6p auth git-credential` and the plugin's launcher; `b6p auth token
+  `b6p auth mcp-headers`, `b6p auth git-credential` and running the plugin's launcher (a command
+  that only names its file, such as `git add`, goes on); `b6p auth token
   create` and `rotate` (they print the new token); `git credential fill` / `get`; and printing the
   environment (`env`, `printenv`, `set` / `export` with no names, `$B6PT_TOKEN`, PowerShell's
   `env:`), where Cursor still keeps the variable. It reads the command as shell words, so quoting

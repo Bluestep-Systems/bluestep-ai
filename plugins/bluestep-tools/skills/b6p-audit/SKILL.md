@@ -36,7 +36,7 @@ b6p --json auth status
 ```
 
 - If it prints `{"authenticated": false}` → STOP. Do **not** run the audit. Tell the user:
-  > `b6p` has no BlueStep platform access token on this machine yet, so the audit would stop at a question I can't answer. Run `b6p auth set` once in your own terminal (it stores the token in `~/.b6p/`, once per machine), then retry `/b6p-audit <component>`.
+  > `b6p` has no BlueStep platform access token on this machine yet, so the audit would stop at a question I can't answer. Run `b6p auth login` once in your own terminal (it signs in through the browser; `b6p auth set` takes a pasted token instead), then retry `/b6p-audit <component>`.
 - If it prints `{"authenticated": true}` → continue.
 
 ### 1. Identify the component
@@ -95,5 +95,5 @@ Three distinct failure modes — handle them differently:
 
 - **`command not found` / `b6p` cannot be resolved** — the b6p-cli standalone binary is not installed (or not on `PATH`). Tell the user:
   > `b6p` could not be resolved. Install the b6p-cli standalone binary and make sure it is on your `PATH` (see its release/install instructions).
-- **Exit `1` naming a question it could not answer** (`Enter your access token`) — not a tool failure: relay the message and tell the user to run `b6p auth set`, then retry.
+- **Exit `1` naming a question it could not answer** (`Enter your access token`) — not a tool failure: relay the message and tell the user to run `b6p auth login` (or `b6p auth set`), then retry.
 - **Any other error** (network, a real auth rejection by the platform, etc.) — the audit is read-only, so failures are usually transient. Surface the raw error to the user and suggest retrying.

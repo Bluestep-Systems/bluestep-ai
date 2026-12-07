@@ -64,7 +64,7 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
 
 - **Not connected** → run `b6p --json auth status --check` (it asks the gateway whether it takes `b6p`'s
   token, never prints it). The fix is: **enable the `bluestep-tools` plugin, store the token in `b6p`
-  (`b6p auth set`, b6p 1.8.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code; a new session
+  (`b6p auth login` or `b6p auth set`, b6p 1.8.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code, or a new session; a new session
   in Codex). The gateway gets its token from `b6p` when it connects, so a `b6p` that is missing, too old or
   signed out is the most likely cause (the bundled server can't authenticate); the check's `reason` and
   `/b6p-setup`'s `references/platform-token.md` say which. On Cursor the gateway still reads the
@@ -97,9 +97,9 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
   the access the token depends on is gone. The fix is restoring the account's access or issuing a
   token under an authorized account — not MCP enablement.
 - **One token, one place.** The gateway and the b6p CLI use the same platform access token (`b6p_g_`, `b6p_t_` or the older `b6pt_`):
-  `b6p auth set` stores it encrypted in `~/.b6p/`, and the gateway gets it from `b6p` each time it
+  `b6p auth login` or `b6p auth set` stores it encrypted in `~/.b6p/`, and the gateway gets it from `b6p` each time it
   connects. A `b6p` call that fails with a `401` means the same as here — the stored token expired or its
-  account lost access — so check the token screen above, or `b6p auth status --check`. To replace it:
+  account lost access — so check the token screen above, or `b6p auth status --check`. To replace it, the user runs one of these in their own terminal (each prints or stores a credential, so never run them yourself): `b6p auth login` again for a browser sign-in, or
   `b6p auth token rotate` (a refreshable token) or a new token with `b6p auth set`; the gateway picks it
   up at its next connect or after its next refused call, with no restart (Cursor: update the
   `B6PT_TOKEN` variable too).
@@ -805,7 +805,7 @@ requires for declarations, including the categories `get_view` cannot show.
 
 - **Connection** — the `bluestep-gateway` server is **bundled** in the plugin's `.mcp.json` and
   auto-registers once the `bluestep-tools` plugin is enabled and `b6p` holds the global platform token,
-  which the gateway gets from `b6p` when it connects. There is no per-org connect step. Token creation and
+  which the gateway gets from `b6p` when it connects. There is no per-org connect step. Signing in (`b6p auth login`), token creation and
   `b6p auth set` are covered by
   [/b6p-setup](../../b6p-setup/SKILL.md) step 1 and its `references/platform-token.md`; the fresh-session caveat is in step 2 above.
 - [docs/decisions/platform-mcp-integration.md](https://github.com/Bluestep-Systems/bluestep-ai/blob/main/docs/decisions/platform-mcp-integration.md) —

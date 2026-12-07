@@ -10,7 +10,9 @@ rem b6p.cmd. So no "where" (it searches the current folder too) and no bare "b6p
 rem PATH entry (X:\... or \\server\...) is checked by hand, relative and empty ones are skipped,
 rem and NoDefaultCurrentDirectoryInExePath keeps npm's b6p.cmd from finding a "node" in the
 rem current folder. No CALL with arguments and no delayed expansion: a path holding % or ! is
-rem read once, as it is.
+rem read once, as it is. The exit code is passed on by number (exit /b %%ERRORLEVEL%%, outside any
+rem parenthesized block): run through "cmd /c", a bare "exit /b" ends with 0 even when b6p failed,
+rem and the client would connect with no header.
 setlocal DisableDelayedExpansion
 set "NoDefaultCurrentDirectoryInExePath=1"
 set "B6P="
@@ -27,11 +29,14 @@ if not defined B6P (
 )
 for %%F in ("%B6P%") do set "PATH=%%~dpF;%SAFEPATH%"
 if "%~1"=="--url" if not "%~2"=="" (
-  "%B6P%" auth mcp-headers --url "%~2" <nul
-  exit /b
+  goto :withurl
 )
 "%B6P%" auth mcp-headers <nul
-exit /b
+exit /b %ERRORLEVEL%
+
+:withurl
+"%B6P%" auth mcp-headers --url "%~2" <nul
+exit /b %ERRORLEVEL%
 
 :entry
 rem One PATH entry, in ENTRY. Absolute only, and not the current folder.

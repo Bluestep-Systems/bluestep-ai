@@ -105,8 +105,12 @@ GUI that has no command (Cursor), and quit and reopen the app.
    `$ScriptVersion` differs from `version.json` (the script cannot read that file when it runs
    through `iex`).
 6. **Git on Windows: the per-user installer, with two fixed options.** `Git-<v>-64-bit.exe` from
-   the Git for Windows release, run with `/VERYSILENT /NORESTART /CURRENTUSER /o:PathOption=Cmd`,
-   and the script adds `/DIR=%LOCALAPPDATA%\Programs\Git`. It brings Git Credential Manager, which
+   the Git for Windows release, run with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER
+   /ALLOWDOWNGRADE=1 /o:PathOption=Cmd`, and the script adds `/DIR=%LOCALAPPDATA%\Programs\Git`.
+   `/ALLOWDOWNGRADE=1` and `/SUPPRESSMSGBOXES` were added in bootstrap 1.4.0: when the registry
+   holds a newer Git than the pinned one (a machine-wide Git that is not on the `PATH`; the CI
+   runner image from 2026-11-23 on), the installer asks "Do you really want to downgrade?" in a
+   window nobody can see, and the step waited out its 1200 s limit. It brings Git Credential Manager, which
    PortableGit and MinGit do not wire up. The first CI runs showed why both options are needed: the
    installer reuses the folder of an earlier Git install it finds in the registry, so `/DIR` is
    always passed (and the report says where Git went if it still lands elsewhere); and, run
