@@ -20,7 +20,8 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   scripts, GraphQL and the schema, platform tokens, BlueStep Git and `b6p`, knowledge bases,
   schema apply, platform tools over MCP and GitSites, read the
   [Docs](https://gateway.bluestep.net/support/docs) before acting: start at the top README and
-  follow its links. Where a Docs page and a reference file disagree, the Docs win. Nothing was
+  follow its links, then open any reference file whose trigger matches. Where a Docs page and a
+  reference file disagree, the Docs win. Nothing was
   removed from the reference in this release; its pages move into the Docs in later ones.
   → `docs/decisions/docs-and-plugin-reference.md`
 - **A local copy of the Docs, kept fresh on Claude Code.** A new session-start hook
@@ -30,11 +31,15 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   - The session never waits: the hook returns at once and the refresh runs in the background. It
     asks the gateway for the Docs' current commit, at most once every 10 minutes, and downloads
     them only when the commit changed.
-  - It uses two public routes, with no token. Nothing about you or your project is sent.
-  - It is silent unless there is something the agent should know: no copy yet, a copy over 7 days
-    old whose last check failed, or no `node` on PATH. It never blocks and never fails a session.
+  - It uses two public routes, with no token, and sends nothing about your project. It runs at
+    the start of every Claude Code session, in any folder; the gateway sees what any web request
+    shows (the address it came from and the time). `BLUESTEP_DOCS_REFRESH=off` in the
+    environment turns it off.
+  - It is silent unless there is something the agent should know: no copy yet, a fetch that
+    keeps failing (it is tried again at most every 10 minutes), a copy over 7 days old whose last
+    check failed, or no `node` (18 or newer) on PATH. It never blocks and never fails a session.
   - With no local copy the skill has the agent fetch the page's address plus `.md` with
-    `curl`, which returns the exact text.
+    `curl` (`curl.exe` in PowerShell), which returns the exact text.
   - Cursor and Codex get the skill section, not the hook: there the agent reads a copy a Claude
     Code session made on the same machine, or fetches the `.md` address.
   - Not yet run on macOS or Linux.

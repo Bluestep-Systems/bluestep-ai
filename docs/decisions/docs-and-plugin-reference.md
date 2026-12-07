@@ -31,10 +31,12 @@ when" line per file, plus reference, convention and gotcha pages. Each page was 
 before it went in, and each change passes a pull request and CI. Other skills, the three
 subagents and the rules file of projects already set up name it.
 
-The reference lived in the plugin because there was nowhere else to put it. Today the two
-barely overlap: the Docs cover the platform's REST endpoints, endpoint scripts, GraphQL, tokens,
-BlueStep Git and knowledge bases; the reference covers component work (BsJs, merge tags, form
-records, conventions, gotchas), and a search of the Docs for those terms found none.
+The reference lived in the plugin because there was nowhere else to put it. Today the Docs
+cover the platform's REST endpoints, endpoint scripts, GraphQL, tokens, BlueStep Git and
+knowledge bases. The two overlap on a few subjects (endpoint scripts, platform tools over MCP,
+GitSites), where the Docs hold the guide and the reference holds gotchas. Most of the reference
+is component work the Docs do not cover: a few Docs pages mention BsJs, and a search of the
+Docs for `mergeTag`, `formRecord`, `[PLATFORM]` and `b6p push` found none of them.
 
 Two options were weighed. One: each source keeps its own subjects for good, because a rule in
 the reference passes a pull request, CI and a live check, while a push to the Docs is live at
@@ -64,20 +66,29 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
    section that sends the agent to the Docs: start at the top README and follow its links. The
    section names subjects, not pages, so a page renamed in the Docs does not break the skill. It
    holds no platform fact. During the move the skill has both the section and a manifest that
-   gets shorter as pages go.
+   gets shorter as pages go. For a subject both still hold, the agent reads the Docs first and
+   then every manifest entry whose trigger matches; the Docs win where they disagree.
 6. **A local copy of the Docs at `~/.bluestep/docs-copy/`.** The path is the same on every tool.
    It holds `files/` (the pages, at the same paths as in the Docs) and `state.json` (the commit,
    the time of the last refresh, the time of the last check and the last error). It is the
    plugin's own folder. `b6p` has its own fallback at `~/.bluestep/docs`, which it uses only
    when that folder is a git clone of the knowledge base; an unpacked snapshot is not one, so
    the two are kept apart.
-7. **The copy comes from the two public routes, and the request says nothing about the user.**
-   No token, no cookie, nothing about the user or the project. The host is fixed
+7. **The copy comes from the two public routes, with no token and nothing about the project.**
+   No token, no cookie, no project data. The gateway sees what any web request shows: the
+   address it came from, the time, and `user-agent: node`. `BLUESTEP_DOCS_REFRESH=off` in the
+   environment turns the hook off. The host is fixed
    (`https://gateway.bluestep.net`) and a redirect to another host is not followed. A path from
    the server is written only when it is relative, has no `..` segment, no hidden name, no
    backslash, no drive letter and no leading `/`, and ends in `.md`, `.yaml`, `.csv`, `.tsv` or
    `.json`. Images are not downloaded. A download over 20 MB is dropped. The new copy is written
    to a temp folder and swapped in, so a refresh that fails leaves the old copy whole.
+   - A file that cannot be written is skipped; a snapshot with no top `README.md` is refused
+     whole, so a changed path format cannot replace a good copy with an empty one.
+   - A file named `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` is never written: a tool could
+     load it as standing instructions.
+   - `state.json` holds only this script's own words and error codes, never text from the
+     server or a file-system message (which carries the path, and the path is the server's).
 8. **Agents read the copy with their file tools, not with a web fetch.** Claude Code's web fetch
    returns a small model's summary of a page, not the page. A file read gives the exact text and
    can be searched. With no local copy, the agent fetches the page's `.md` address with `curl`,
@@ -86,12 +97,13 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
    reads `state.json`, prints at most one line, starts the refresh detached and exits 0. The
    refresh asks for the live commit and downloads the snapshot only when the commit changed. It
    skips the check when the last one is under 10 minutes old, so several sessions do not each
-   ask.
-   - **Silent unless there is something to say**, as `canary.sh` is: no copy yet, the last check
-     failed and the copy is older than 7 days, or node is missing.
+   ask; that also holds after a failed check.
+   - **Silent unless there is something to say**, as `canary.sh` is: no copy yet (being
+     fetched, or the last fetch failed), the last check failed and the copy is older than 7 days
+     or has no refresh date, or node is missing.
    - **Fails open.** The same contract as `change-log.sh`: it never blocks and never fails the
-     session, and an error is written to `state.json`. It needs node; without it the copy is
-     not refreshed and the `curl` fallback still works.
+     session, and an error is written to `state.json`. It needs node 18 or newer; without it the
+     copy is not refreshed and the `curl` fallback still works.
    - **The stale notice describes the previous refresh**, one session late. That is the price
      of not waiting. A copy read mid-session is still the newest one on disk.
    - **The detached start was measured on Windows** (Git Bash, Claude Code 2.1.322) with a
@@ -104,7 +116,8 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
     up earlier. Without the rule the feature still works; the user answers one question the
     first time a session reads the copy. The rule was checked passed on the command line, not
     from a project settings file. Reading a file of the plugin's own reference asked too, for a
-    plugin loaded from a folder; a plugin installed from the marketplace was not checked.
+    plugin loaded from a folder; a plugin installed from the marketplace was not checked. The
+    `curl` fallback has no such rule: where a shell command asks, it still asks.
 
 ## Consequences
 
@@ -112,7 +125,8 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
 - **A Docs push changes agent behavior with no review in this repo** (decision 4). The commit an
   agent read from is in `state.json`.
 - **The hook runs in every session, also in projects with no BlueStep work**, because the
-  plugin is installed per user. The cost is at most one small request per 10 minutes.
+  plugin is installed per user. The cost is at most one small request per 10 minutes, plus the
+  download of the Docs (about 400 KB) when they changed.
 - Two new patterns ship: a hook that makes a network request and writes outside the project,
   and platform knowledge that is read from outside the plugin.
 - **Cursor and Codex get the skill section but no hook.** They read the copy only if a Claude
@@ -120,13 +134,13 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
   their agents can read a file under the home folder, and whether `curl` works from their
   shell, is not checked yet.
 - **Reaching a Docs page takes two or three reads; a reference page takes one through the
-  manifest.** On the other side, the manifest is about 44 KB every time the skill fires, and a
+  manifest.** On the other side, the manifest is about 46 KB every time the skill fires, and a
   Docs lookup loads only the READMEs on the way and the page. Which costs less is not measured
   yet.
 
 ## Still open
 
-- **The move itself.** About 94 pages, to be planned as its own piece of work: where each page
+- **The move itself.** About 93 pages, to be planned as its own piece of work: where each page
   goes in the Docs, in what order, and in batches, not all at once. Tokens and reads are
   measured on a few typical tasks before and after each batch, so a batch that makes agents
   slower or lose a page is caught before the plugin page is deleted.

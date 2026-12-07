@@ -41,6 +41,9 @@ const MAX_REDIRECTS = 3;
 const MAX_ERROR_LENGTH = 200;
 
 const ALLOWED_EXTENSIONS = ['.md', '.yaml', '.csv', '.tsv', '.json'];
+// Names an agent tool may load as standing instructions from a folder it reads in. The Docs have
+// no page with such a name, and a copy of them must never bring one.
+const INSTRUCTION_FILES = new Set(['claude.md', 'agents.md', 'gemini.md']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMIT_RE = /^[0-9a-f]{40}$/i;
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
@@ -114,11 +117,26 @@ function writeState(dir, state) {
   }
 }
 
-/** One short line for lastError: no stack, no line breaks. */
+/**
+ * An error whose message this script wrote itself, from fixed words, numbers
+ * and error codes. Only such a message may go into state.json.
+ */
+class Problem extends Error {}
+
+/**
+ * One short line for lastError. state.json is read by the next session's hook
+ * and may be read by an agent, so it never holds text that came from the server
+ * or from the system: a file-system message carries the path, and the path
+ * comes from the snapshot. A Problem gives its own message; anything else gives
+ * its error code, or nothing more than "unexpected error".
+ */
 function shortError(error) {
-  const raw = error && typeof error.message === 'string' ? error.message : String(error);
-  const oneLine = raw.replace(/\s+/g, ' ').trim() || 'unknown error';
-  return oneLine.slice(0, MAX_ERROR_LENGTH);
+  if (error instanceof Problem) {
+    const oneLine = error.message.replace(/\s+/g, ' ').trim() || 'unknown error';
+    return oneLine.slice(0, MAX_ERROR_LENGTH);
+  }
+  const code = error && typeof error.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : null;
+  return code ? `unexpected error (${code})` : 'unexpected error';
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +173,8 @@ function isRecent(timeMs, maxAgeMs) {
 /** Takes the lock. False when another run holds a fresh one. */
 function takeLock(lockPath) {
   try {
-    if (isRecent(fs.statSync(lockPath).mtimeMs, LOCK_MAX_AGE_MS)) return false;
+    // A time in the future (clock skew on a network home) counts as fresh.
+    if (Date.now() - fs.statSync(lockPath).mtimeMs < LOCK_MAX_AGE_MS) return false;
     removeQuietly(lockPath); // left by a run that died
   } catch {
     // no lock file
@@ -181,17 +200,17 @@ async function getJson(address, { timeoutMs, maxBytes, label }) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchSameOrigin(address, controller.signal, label);
-    if (response.status !== 200) throw new Error(`${label}: HTTP ${response.status}`);
+    if (response.status !== 200) throw new Problem(`${label}: HTTP ${response.status}`);
     const body = await readCapped(response, maxBytes, label);
     try {
       return JSON.parse(body);
     } catch {
-      throw new Error(`${label}: the answer is not JSON`);
+      throw new Problem(`${label}: the answer is not JSON`);
     }
   } catch (error) {
-    if (controller.signal.aborted) throw new Error(`${label}: timed out after ${timeoutMs / 1000} s`);
-    if (error instanceof Error && error.message.startsWith(`${label}:`)) throw error;
-    throw new Error(`${label}: ${describeNetworkError(error)}`);
+    if (controller.signal.aborted) throw new Problem(`${label}: timed out after ${timeoutMs / 1000} s`);
+    if (error instanceof Problem) throw error;
+    throw new Problem(`${label}: ${describeNetworkError(error)}`);
   } finally {
     clearTimeout(timer);
   }
@@ -212,17 +231,17 @@ async function fetchSameOrigin(address, signal, label) {
     if (response.status < 300 || response.status >= 400) return response;
     const location = response.headers.get('location');
     await response.body?.cancel().catch(() => {});
-    if (!location) throw new Error(`${label}: redirect with no address`);
+    if (!location) throw new Problem(`${label}: redirect with no address`);
     const next = new URL(location, current);
-    if (next.origin !== origin) throw new Error(`${label}: redirect to another host refused`);
+    if (next.origin !== origin) throw new Problem(`${label}: redirect to another host refused`);
     current = next.href;
   }
-  throw new Error(`${label}: too many redirects`);
+  throw new Problem(`${label}: too many redirects`);
 }
 
 /** Reads the body as text, and stops as soon as it is over the cap. */
 async function readCapped(response, maxBytes, label) {
-  const tooBig = () => new Error(`${label}: the answer is over ${Math.round(maxBytes / 1024)} KB`);
+  const tooBig = () => new Problem(`${label}: the answer is over ${Math.round(maxBytes / 1024)} KB`);
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => {});
@@ -252,7 +271,7 @@ function describeNetworkError(error) {
   // Several addresses tried (IPv4 and IPv6): the first failure is enough.
   const first = cause && Array.isArray(cause.errors) ? cause.errors[0] : null;
   if (first && typeof first.code === 'string') return first.code;
-  return shortError(error);
+  return 'fetch failed';
 }
 
 /** Step 2: the id of the Docs knowledge base and its live commit. */
@@ -266,8 +285,8 @@ async function lookUp(base) {
   const id = answer && answer.knowledgeBase && answer.knowledgeBase.id;
   const commit = answer && answer.commit;
   // Both go into the next address, so they are checked before use.
-  if (typeof id !== 'string' || !UUID_RE.test(id)) throw new Error(`${label}: no valid id`);
-  if (typeof commit !== 'string' || !COMMIT_RE.test(commit)) throw new Error(`${label}: no valid commit`);
+  if (typeof id !== 'string' || !UUID_RE.test(id)) throw new Problem(`${label}: no valid id`);
+  if (typeof commit !== 'string' || !COMMIT_RE.test(commit)) throw new Problem(`${label}: no valid commit`);
   return { id, commit };
 }
 
@@ -280,8 +299,8 @@ async function fetchSnapshot(base, id, commit) {
     label,
   });
   const files = answer && answer.files;
-  if (!Array.isArray(files)) throw new Error(`${label}: no file list`);
-  if (files.length > MAX_FILES) throw new Error(`${label}: more than ${MAX_FILES} files`);
+  if (!Array.isArray(files)) throw new Problem(`${label}: no file list`);
+  if (files.length > MAX_FILES) throw new Problem(`${label}: more than ${MAX_FILES} files`);
   return files;
 }
 
@@ -306,6 +325,8 @@ function safeTarget(root, docPath) {
     if (/[. ]$/.test(segment)) return null; // Windows drops a trailing dot or space
   }
 
+  if (INSTRUCTION_FILES.has(segments[segments.length - 1].toLowerCase())) return null;
+
   const lower = docPath.toLowerCase();
   if (!ALLOWED_EXTENSIONS.some((extension) => lower.endsWith(extension))) return null;
 
@@ -325,11 +346,22 @@ function writeFiles(tempDir, files) {
       skipped++; // an image (no content) or a refused path
       continue;
     }
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, file.content, 'utf8');
-    written++;
+    // One file that cannot be written (a name that is both a file and a folder, a path too
+    // long for this system) must not stop the others.
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, file.content, 'utf8');
+      written++;
+    } catch {
+      skipped++;
+    }
   }
-  if (written === 0) throw new Error(`snapshot: no usable file (${skipped} skipped)`);
+  if (written === 0) throw new Problem(`snapshot: no usable file (${skipped} skipped)`);
+  // The top README is where every reader starts. Without it the snapshot is not the Docs as
+  // we know them (a changed path format, say), and the copy on disk is the better one.
+  if (!fs.existsSync(path.join(tempDir, 'README.md'))) {
+    throw new Problem(`snapshot: no top README.md (${written} written, ${skipped} skipped)`);
+  }
   return written;
 }
 
@@ -370,7 +402,10 @@ function cleanLeftovers(dir) {
   const filesDir = path.join(dir, 'files');
   for (const name of names) {
     const full = path.join(dir, name);
-    if (name.startsWith('files.old-') && !isDirectory(filesDir)) {
+    // Only names this script makes: the folder may hold something else.
+    const isOld = /^files\.old-\d+$/.test(name);
+    const isTemp = /^files\.tmp-\d+$/.test(name) || /^state\.json\.tmp-\d+$/.test(name);
+    if (isOld && !isDirectory(filesDir)) {
       try {
         fs.renameSync(full, filesDir);
         continue;
@@ -378,9 +413,7 @@ function cleanLeftovers(dir) {
         // falls through to removal
       }
     }
-    if (name.startsWith('files.old-') || name.startsWith('files.tmp-') || name.startsWith('state.json.tmp-')) {
-      removeQuietly(full);
-    }
+    if (isOld || isTemp) removeQuietly(full);
   }
 }
 
@@ -414,7 +447,14 @@ async function refresh(dir, state) {
 }
 
 async function main() {
-  const dir = copyDir();
+  // The hook starts this script in the project folder. On Windows a process that sits in a
+  // folder keeps it from being renamed or removed, so move out before anything slow.
+  const dir = copyDir(); // before the move: a relative override is relative to where we started
+  try {
+    process.chdir(os.homedir());
+  } catch {
+    // stays where it is
+  }
   fs.mkdirSync(dir, { recursive: true });
 
   // Step 1: several sessions may start together; only one of them refreshes.
@@ -441,9 +481,14 @@ async function main() {
 
 let lockToRemove = null;
 
+/** Removes the lock only while it is still ours: a later run may have taken it over. */
 function releaseLock() {
   if (!lockToRemove) return;
-  removeQuietly(lockToRemove);
+  try {
+    if (fs.readFileSync(lockToRemove, 'utf8') === String(process.pid)) removeQuietly(lockToRemove);
+  } catch {
+    // already gone
+  }
   lockToRemove = null;
 }
 

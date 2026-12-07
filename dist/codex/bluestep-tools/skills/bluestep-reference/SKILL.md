@@ -11,7 +11,7 @@ Entries read: `path — what it covers. Load when <trigger>.` Match the trigger 
 
 ## Topics the BlueStep Docs own
 
-The public BlueStep Docs own these subjects:
+The public BlueStep Docs are the source for these subjects:
 
 - BlueStep's own REST endpoints: file upload, email, git repositories, knowledge bases, AI conversations
 - endpoint scripts, their security, and performance best practices for them
@@ -22,17 +22,17 @@ The public BlueStep Docs own these subjects:
 - platform tools over MCP
 - GitSites
 
-For these subjects, read the Docs before acting; do not work from memory. Start at the top `README.md` and follow its links: each link says when to read the page. The usual path is top README, then a section README, then the page.
+For these subjects, read the Docs before acting; do not work from memory. Then also open every entry in the manifest below whose trigger matches the task: the reference still holds gotchas the Docs do not have. Where a Docs page and a file in this reference disagree, the Docs win; tell the user about the difference so the reference file gets fixed or removed.
 
-Where to read, in this order:
+In the Docs, start at the top `README.md` and follow its links: each link says when to read the page. The usual path is top README, then a section README, then the page.
 
-1. **The local copy.** Open `~/.bluestep/docs-copy/files/README.md` with the file-reading tool; every page is under `~/.bluestep/docs-copy/files/`. `~/.bluestep/docs-copy/state.json` holds the commit and the time of the last refresh. On Claude Code a session-start hook keeps the copy fresh; if a hook line at session start said the copy is missing or stale, use step 2.
-2. **No local copy.** Fetch the page's address plus `.md` with the shell, which returns the exact text: `curl -fsS "https://gateway.bluestep.net/support/docs/README.md"`. Relative links resolve against that address; URL-encode a path with spaces (`%20`).
+Where to read the Docs, in this order:
+
+1. **The local copy.** Open `~/.bluestep/docs-copy/files/README.md` with the file-reading tool; every page is under `~/.bluestep/docs-copy/files/`. `~/.bluestep/docs-copy/state.json` holds the commit and `refreshedAt`, the time of the last refresh. On Claude Code a session-start hook keeps the copy fresh and says so at session start when it could not. Nothing refreshes the copy on Cursor or Codex, or tells a subagent, so check the date: use step 2 when the copy is missing, when a hook line said so, or when `refreshedAt` is more than 7 days old.
+2. **No usable local copy.** Fetch the page's address plus `.md` with the shell, which returns the exact text. Bash: `curl -fsS "https://gateway.bluestep.net/support/docs/README.md"`. PowerShell: `curl.exe -fsS "https://gateway.bluestep.net/support/docs/README.md"` (plain `curl` is an alias there and fails). Relative links resolve against that address; URL-encode a path with spaces (`%20`).
 3. **Last resort.** A web-fetch tool that summarizes the page, because it does not return the exact text.
 
-Where a Docs page and a file in this reference disagree, the Docs win; tell the user about the difference so the reference file gets fixed or removed.
-
-Everything else (components, BsJs, merge tags, form records, conventions, gotchas) is in the manifest below until the Docs cover it.
+Component work (BsJs, merge tags, form records, conventions and their gotchas) is in the manifest below; the Docs mention some of it but do not cover it yet.
 
 ## reference/ — single-topic platform and API detail
 

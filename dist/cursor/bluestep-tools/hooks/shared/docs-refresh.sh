@@ -8,21 +8,26 @@
 # Why at most one line: stdout of a SessionStart hook is added to the model's context, so the
 # normal case (a copy is there and the last check worked, or the copy is under 7 days old) prints
 # nothing and costs nothing. It speaks only when the agent should read the Docs another way:
-#   - there is no copy yet (first session, or the folder was removed);
-#   - the last check failed and the copy is over 7 days old;
+#   - there is no copy yet and it is being fetched (first session, or the folder was removed);
+#   - there is no copy and the last fetch failed (offline, a proxy node does not use, ...);
+#   - the last check failed and the copy is over 7 days old, or has no refresh date;
 #   - node is not on PATH, so nothing refreshes the copy.
-# The line about a stale copy describes the previous session's refresh: this one has only just
-# started.
+# The line about a failed check describes the previous session's refresh: this one has only just
+# started. After a failed check the refresh waits 10 minutes before it asks again.
 #
 # Why the refresh is detached: the lookup and the download take seconds, and a session must not
-# wait for them. Measured on Windows (Git Bash): the hook returns in about 0.1 s, and the child
-# outlives both the hook and the `claude` process. The child runs with stdin, stdout and stderr
-# closed; what went wrong goes to state.json, which the next session reads here.
+# wait for them. The form used below was measured on Windows (Git Bash) with a throwaway hook of
+# the same shape: it returned in about 0.1 s, and the child outlived both the hook and the
+# `claude` process. The child runs with stdin, stdout and stderr closed; what went wrong goes to
+# state.json, which the next session reads here.
 #
 # Not a guardrail: it never blocks and it fails open. Every path ends in `exit 0`, and nothing is
 # written to stderr. It reads no hook input, so it does not use lib/hook-input.sh (whose no-parser
 # path blocks). state.json is read with sed only: no jq, no python. A missing or broken state.json
 # means "unknown", and unknown prints nothing when a copy is there.
+#
+# To turn it off: BLUESTEP_DOCS_REFRESH=off in the environment. Nothing is printed, nothing is
+# started, and no request is made. The copy on disk stays as it is.
 #
 # Tests only:
 #   BLUESTEP_DOCS_COPY_DIR      the copy folder, in place of ~/.bluestep/docs-copy
@@ -42,6 +47,23 @@ state_value() {
     head -n 1 | LC_ALL=C tr -cd '\40-\176'
 }
 
+# Sets LAST_ERROR to the last error in state.json, ready to print, or to nothing. It sets a
+# variable so the caller needs no subshell, and the normal case (the last check worked) is
+# answered without a fork: each one is slow on Git Bash. The text comes from a file: printable
+# ASCII only (state_value), quotes unescaped, capped.
+last_error() {
+  local file="$1" state="" error apostrophe="'"
+  LAST_ERROR=""
+  [ -f "$file" ] || return 0
+  state=$(<"$file")
+  case "$state" in
+    *'"lastError": null'*) return 0 ;;
+  esac
+  error=$(state_value lastError "$file")
+  error=${error//'\"'/$apostrophe}
+  LAST_ERROR="${error:0:$MAX_ERROR_CHARS}"
+}
+
 # The day STALE_DAYS ago as YYYY-MM-DD (UTC), or nothing. GNU date first, then BSD date (macOS).
 cutoff_day() {
   local day
@@ -51,8 +73,22 @@ cutoff_day() {
   esac
 }
 
+# Sets HOME_DIR to the home folder as node sees it (os.homedir()), because docs-refresh.mjs
+# writes the copy there and the agent's file tool and the permission rule resolve ~ the same
+# way. On Windows that is USERPROFILE, which Git Bash's HOME can differ from (a network drive on
+# a domain machine).
+home_dir() {
+  if [ -n "${USERPROFILE:-}" ]; then
+    HOME_DIR="${USERPROFILE//\\//}"
+  else
+    HOME_DIR="${HOME:-}"
+  fi
+}
+
 main() {
-  local src dir copy has_node="" line="" error state day cutoff apostrophe="'"
+  local src dir copy has_node="" line="" error day cutoff
+  [ "${BLUESTEP_DOCS_REFRESH:-}" = "off" ] && return 0
+
   src="${BASH_SOURCE[0]}"
   case "$src" in
     */*) dir="${src%/*}" ;;
@@ -62,29 +98,24 @@ main() {
   command -v node >/dev/null 2>&1 && has_node=1
 
   copy="${BLUESTEP_DOCS_COPY_DIR:-}"
-  [ -z "$copy" ] && [ -n "$HOME" ] && copy="$HOME/.bluestep/docs-copy"
+  if [ -z "$copy" ]; then
+    home_dir
+    [ -n "$HOME_DIR" ] && copy="$HOME_DIR/.bluestep/docs-copy"
+  fi
 
-  # No folder to look in (no HOME): nothing to say; the refresh finds the home folder itself.
+  # No folder to look in (no home): nothing to say; the refresh finds the home folder itself.
   if [ -n "$copy" ]; then
+    last_error "$copy/state.json"
+    error="$LAST_ERROR"
     if [ ! -f "$copy/files/README.md" ]; then
-      if [ -n "$has_node" ]; then
-        line="there is no local copy of the BlueStep Docs yet; it is being fetched in the background. Until it is there, read a Docs page by fetching its address plus .md with the shell (start at $DOCS_TOP)."
-      else
+      if [ -z "$has_node" ]; then
         line="there is no local copy of the BlueStep Docs, and it cannot be fetched because node is not on PATH. Read a Docs page by fetching its address plus .md with the shell (start at $DOCS_TOP)."
+      elif [ -n "$error" ]; then
+        line="there is no local copy of the BlueStep Docs: the last fetch failed ($error) and is tried again at most every 10 minutes. Read a Docs page by fetching its address plus .md with the shell (start at $DOCS_TOP)."
+      else
+        line="there is no local copy of the BlueStep Docs yet; it is being fetched in the background. Until it is there, read a Docs page by fetching its address plus .md with the shell (start at $DOCS_TOP)."
       fi
     else
-      # The normal case, without a fork (each one is slow on Git Bash): the last check worked.
-      state=""
-      [ -f "$copy/state.json" ] && state=$(<"$copy/state.json")
-      case "$state" in
-        *'"lastError": null'*) error="" ;;
-        *)
-          # The text comes from a file: printable ASCII only (state_value), quotes unescaped, capped.
-          error=$(state_value lastError "$copy/state.json")
-          error=${error//'\"'/$apostrophe}
-          error="${error:0:$MAX_ERROR_CHARS}"
-          ;;
-      esac
       if [ -n "$error" ]; then
         day=$(state_value refreshedAt "$copy/state.json")
         day="${day:0:10}"

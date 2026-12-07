@@ -726,7 +726,8 @@ const GUARDRAIL_NOTES = {
   'canary.sh': "Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Codex",
   'docs-refresh.sh':
     'Claude Code-only `SessionStart` refresh of the local Docs copy; `shared/docs-refresh.sh` ships but nothing ' +
-    "runs it on Codex: the reference skill has the agent read the page's `.md` address instead",
+    "runs it on Codex: the reference skill has the agent read a copy a Claude Code session made on the same " +
+    "machine when it is under 7 days old, and the page's `.md` address otherwise",
   'compact-reminder.sh':
     'Claude Code-only reminder after a compaction; `shared/compact-reminder.sh` ships but nothing runs it on ' +
     "Codex (the Compaction section of the project's `AGENTS.md` carries the same advice)",

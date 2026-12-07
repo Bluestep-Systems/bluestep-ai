@@ -1,6 +1,6 @@
 // docs-stub.mjs: a local stand-in for the two public Docs routes, for tools/test-hooks.sh.
 //
-//   node tools/fixtures/docs-stub.mjs <control folder> [lifetime in seconds, default 120]
+//   node tools/fixtures/docs-stub.mjs <control folder> [idle lifetime in seconds, default 300]
 //
 // It listens on 127.0.0.1, on a port the system picks, and serves what docs-refresh.mjs asks for:
 //
@@ -11,7 +11,8 @@
 //
 //   port           written once at start: the port this server listens on
 //   closed-port    written once at start: a loopback port nothing listens on (the "gateway is
-//                  down" case; a made-up low port would be refused by fetch itself, not the network)
+//                  down" case; a made-up low port would be refused by fetch itself, not the network).
+//                  It is found while this server already holds its own port, so the two differ.
 //   mode           read again on every request; missing or empty means "ok":
 //                    ok       commit A, a small set of files (a path with spaces, a meta.yaml,
 //                             an image entry with no content)
@@ -20,13 +21,23 @@
 //                             socket is destroyed
 //                    hostile  commit D; the snapshot has paths that must not be written, and one
 //                             good file
+//                    slow     commit E, the files of `ok`; the lookup answer is held for 4 s
+//                    noreadme commit F; the snapshot has files but no top README.md
+//                    clash    commit 1; a README.md plus names that are both a file and a folder
+//                             (X.md then X.md/x.md, Y.md/y.md then Y.md)
+//                    instr    commit 2; a README.md, one page in a folder, and files named like an
+//                             agent tool's instruction files (CLAUDE.md, sub/AGENTS.md, GEMINI.md,
+//                             Building/claude.md), each marked HOSTILE
+//                    redirect the lookup answers 302 to the same route on http://localhost:<port>,
+//                             which is another origin than http://127.0.0.1:<port>
 //   requests.log   one line per request, written before the answer: "lookup", "snapshot" or
 //                  "other". The test counts the lines, and empties the file to start a new count.
 //   stop           create it and the server exits
 //
 // It never outlives a test run: it exits on SIGTERM or SIGINT, when the `stop` file appears, when
-// the control folder is removed, and in any case after its lifetime. The port is also printed on
-// the first line of stdout.
+// the control folder is removed, and in any case once no request has come for its idle lifetime
+// (each request starts that time again, so a long test section does not lose it). The port is
+// also printed on the first line of stdout.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -34,10 +45,11 @@ import path from 'node:path';
 
 const controlDir = process.argv[2];
 if (!controlDir) {
-  process.stderr.write('usage: node docs-stub.mjs <control folder> [lifetime in seconds]\n');
+  process.stderr.write('usage: node docs-stub.mjs <control folder> [idle lifetime in seconds]\n');
   process.exit(64);
 }
-const lifetimeSeconds = Number(process.argv[3]) > 0 ? Number(process.argv[3]) : 120;
+const lifetimeSeconds = Number(process.argv[3]) > 0 ? Number(process.argv[3]) : 300;
+const SLOW_LOOKUP_MS = 4000;
 
 const KB_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const LOOKUP_PATH = '/api/v1/public/knowledge-bases/docs';
@@ -95,7 +107,40 @@ const MODES = {
       text('README.md', '# Docs\n\nThe one good file, commit D.\n'),
     ],
   },
+  noreadme: {
+    commit: 'f'.repeat(40),
+    files: [
+      text('meta.yaml', 'title: Docs without a top page\n'),
+      text('Building/README.md', '# Building, commit F\n'),
+      text('Building/changing.md', 'changing page, commit F\n'),
+    ],
+  },
+  clash: {
+    commit: '1'.repeat(40),
+    files: [
+      text('README.md', '# Docs\n\nTop page, commit 1.\n'),
+      text('X.md', 'a file named X.md\n'),
+      text('X.md/x.md', 'a page under a folder named X.md\n'),
+      text('Y.md/y.md', 'a page under a folder named Y.md\n'),
+      text('Y.md', 'a file named Y.md\n'),
+      text('Building/after.md', 'written after the two clashes\n'),
+    ],
+  },
+  instr: {
+    commit: '2'.repeat(40),
+    files: [
+      text('CLAUDE.md', HOSTILE),
+      text('sub/AGENTS.md', HOSTILE),
+      text('GEMINI.md', HOSTILE),
+      text('Building/claude.md', HOSTILE),
+      text('sub/page.md', 'a page beside the refused sub/AGENTS.md\n'),
+      text('README.md', '# Docs\n\nTop page, commit 2.\n'),
+    ],
+  },
+  redirect: { commit: '3'.repeat(40), redirect: true, files: [text('README.md', '# Docs\n\nNever served.\n')] },
 };
+// `slow` serves what `ok` serves, under its own commit, after a wait.
+MODES.slow = { commit: 'e'.repeat(40), lookupDelayMs: SLOW_LOOKUP_MS, files: MODES.ok.files };
 
 function currentMode() {
   let name = '';
@@ -125,14 +170,23 @@ function sendJson(response, status, value) {
 const server = http.createServer((request, response) => {
   const route = (request.url || '').split('?')[0];
   const mode = currentMode();
+  restartLifetime();
 
   if (request.method === 'GET' && route === LOOKUP_PATH) {
     count('lookup');
     if (!mode) return sendJson(response, 500, { error: 'docs-stub: unknown mode' });
-    return sendJson(response, 200, {
-      knowledgeBase: { id: KB_ID, name: 'docs', title: 'Docs', liveBranch: 'main' },
-      commit: mode.commit,
-    });
+    if (mode.redirect) {
+      // Same port, another host name: another origin, and still this machine.
+      response.writeHead(302, { location: `http://localhost:${server.address().port}${LOOKUP_PATH}` });
+      return response.end();
+    }
+    const answer = () =>
+      sendJson(response, 200, {
+        knowledgeBase: { id: KB_ID, name: 'docs', title: 'Docs', liveBranch: 'main' },
+        commit: mode.commit,
+      });
+    if (mode.lookupDelayMs) return void setTimeout(answer, mode.lookupDelayMs);
+    return answer();
   }
 
   if (request.method === 'GET' && route.startsWith(SNAPSHOT_PREFIX)) {
@@ -160,7 +214,10 @@ function stop() {
   process.exit(0);
 }
 
-/** A loopback port nothing listens on: open one, note its number, close it. */
+/**
+ * A loopback port nothing listens on: open one, note its number, close it. Called while the
+ * server listens, so the system cannot hand out the server's own port here.
+ */
 function findClosedPort(done) {
   const probe = http.createServer();
   probe.listen(0, '127.0.0.1', () => {
@@ -183,15 +240,25 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-setTimeout(stop, lifetimeSeconds * 1000);
+let lifetimeTimer = null;
+/** The lifetime counts from the last request, so it bounds idle time, not the length of a run. */
+function restartLifetime() {
+  clearTimeout(lifetimeTimer);
+  lifetimeTimer = setTimeout(stop, lifetimeSeconds * 1000);
+}
+restartLifetime();
 setInterval(() => {
   if (fs.existsSync(path.join(controlDir, 'stop')) || !fs.existsSync(controlDir)) stop();
 }, 250);
 
 fs.mkdirSync(controlDir, { recursive: true });
-findClosedPort((closedPort) => {
-  server.listen(0, '127.0.0.1', () => {
-    const { port } = server.address();
+server.listen(0, '127.0.0.1', () => {
+  const { port } = server.address();
+  findClosedPort((closedPort) => {
+    if (closedPort === port) {
+      process.stderr.write('docs-stub: the closed port equals the listening port\n');
+      process.exit(1);
+    }
     writeControl('closed-port', closedPort);
     writeControl('port', port);
     process.stdout.write(`${port}\n`);
