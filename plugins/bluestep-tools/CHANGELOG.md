@@ -11,6 +11,42 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.53.0] — 2026-12-07
+
+### Added
+
+- **The agent reads the public BlueStep Docs for what they cover.** The `bluestep-reference`
+  skill has a new section, above its list of files: for BlueStep's REST endpoints, endpoint
+  scripts, GraphQL and the schema, platform tokens, BlueStep Git and `b6p`, knowledge bases,
+  schema apply, platform tools over MCP and GitSites, read the
+  [Docs](https://gateway.bluestep.net/support/docs) before acting: start at the top README and
+  follow its links. Where a Docs page and a reference file disagree, the Docs win. Nothing was
+  removed from the reference in this release; its pages move into the Docs in later ones.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **A local copy of the Docs, kept fresh on Claude Code.** A new session-start hook
+  (`docs-refresh.sh`) keeps the Docs at `~/.bluestep/docs-copy/` (`files/` and a
+  `state.json` with the commit), so the agent reads the exact page text with its file tools and
+  still has the Docs offline.
+  - The session never waits: the hook returns at once and the refresh runs in the background. It
+    asks the gateway for the Docs' current commit, at most once every 10 minutes, and downloads
+    them only when the commit changed.
+  - It uses two public routes, with no token. Nothing about you or your project is sent.
+  - It is silent unless there is something the agent should know: no copy yet, a copy over 7 days
+    old whose last check failed, or no `node` on PATH. It never blocks and never fails a session.
+  - With no local copy the skill has the agent fetch the page's address plus `.md` with
+    `curl`, which returns the exact text.
+  - Cursor and Codex get the skill section, not the hook: there the agent reads a copy a Claude
+    Code session made on the same machine, or fetches the `.md` address.
+  - Not yet run on macOS or Linux.
+- **`/b6p-setup` lets the agent read that copy without asking.** New projects get
+  `Read(~/.bluestep/docs-copy/**)` in the permission list of `.claude/settings.json`, and a
+  project set up earlier gets it the next time `/b6p-setup` runs. Without it Claude Code asks
+  once per session before reading a file outside the project.
+
+### Removed
+
+- `rule-audit.md` at the repo root, an old audit no file pointed at.
+
 ## [plugin 0.52.0] — 2026-12-07
 
 > **Hooks changed:** Codex users must re-trust the plugin's hooks after updating (a new

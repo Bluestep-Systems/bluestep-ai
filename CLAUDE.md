@@ -24,7 +24,7 @@ plugins/<name>/                   ← THE SOURCE OF TRUTH — author only here
 plugins/bluestep-tools/           ← crossTool true
   skills/                         ← one folder per skill, incl. bluestep-reference (the platform reference)
   agents/                         ← three subagents
-  hooks/                          ← hooks.json + block-generated-files, tab-guard, token-guard, canary, lib/hook-input.sh
+  hooks/                          ← hooks.json + block-generated-files, tab-guard, token-guard, canary, docs-refresh, lib/hook-input.sh
   .mcp.json                       ← bundles the bluestep-gateway MCP server (token from b6p via headersHelper)
   mcp/b6p-mcp-headers             ← the headersHelper launcher: finds b6p, runs `b6p auth mcp-headers`
 plugins/phi-guard/                ← crossTool true — hooks/phi-guard.sh + hooks/lib/{hook-input,phi-detect}.sh
@@ -61,9 +61,12 @@ conversationally.
   Hooks run in **whatever shell hosts the agent — Git Bash on Windows, not WSL** — so they must
   not assume `jq` or WSL tools; that assumption is why they silently allowed everything for 77
   days. Parser fallback is jq → python3 → python → node, and the guardrails **fail closed**.
-  The one exception is `change-log.sh` (`PostToolUse` and `PostToolUseFailure`, Claude Code only), which logs platform
-  writes for `/b6p-propagate`: it is not a guardrail, needs node, and **fails open** — it never
-  blocks and never prints → `change-propagation.md`.
+  Two hooks are the exception and **fail open**; neither is a guardrail and both need node.
+  `change-log.sh` (`PostToolUse` and `PostToolUseFailure`, Claude Code only) logs platform
+  writes for `/b6p-propagate`; it never blocks and never prints → `change-propagation.md`.
+  `docs-refresh.sh` (`SessionStart`, Claude Code only) keeps a local copy of the public BlueStep
+  Docs at `~/.bluestep/docs-copy/`, which agents read for what the Docs cover; it starts the refresh in the
+  background so the session never waits → `docs-and-plugin-reference.md`.
 - **Machine bootstrap.** `bootstrap/bootstrap.ps1` installs the tools per user at the versions and
   SHA-256 in `plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json`, the one file the
   skills also read minimums from. The user runs it; an agent hands it over, never runs it. A change
@@ -84,7 +87,9 @@ conversationally.
   `@`-imports → `instruction-tree-and-claude-only.md`. Delegated `/spec-execute` →
   `subagents-and-delegated-execution.md`. `/bspecs-feedback` intake and its close-email path →
   `feedback-intake-bluehq-endpoint.md`. Several plugins in one repo, phi-guard opt-in, phase order
-  → `tooling-repo-consolidation.md`.
+  → `tooling-repo-consolidation.md`. The public Docs as the one source of
+  platform knowledge, the local copy agents read, and the move of `bluestep-reference` into them
+  → `docs-and-plugin-reference.md`.
 
 ## Editing the plugins
 
@@ -109,7 +114,9 @@ conversationally.
 
 ## Running / testing
 
-No automated suite. By hand: add the in-repo marketplace, install the plugins into a scratch
+`npm run test:hooks` (the hook harness) and `npm run gen:check` (generator self-test and lint)
+run by hand and in CI's `cross-tool-drift` job, next to the drift diff; the `node-tests` job runs
+the `*.test.mjs` files under `plugins/*/hooks/` and `plugins/*/tools/`. By hand: add the in-repo marketplace, install the plugins into a scratch
 project, and confirm the skills appear, the Edit/Write guardrail hooks fire, and
 `bluestep-reference` serves files on demand; then `/b6p-setup` in a scratch dir writes the root
 files and a plugin-enabling `.claude/settings.json` with no hooks block.

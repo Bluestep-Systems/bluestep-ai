@@ -1120,6 +1120,209 @@ if [ $((after - before)) = 2 ] && "$PY" -c 'import json,sys; [json.loads(l) for 
 else echo "  FAIL  concurrent appends: $((after - before)) new line(s), or a broken line"; fail=$((fail+1)); fi
 rm -rf "$CL" "$NOCFG"
 
+echo "=== docs-refresh.sh (never blocks; prints at most one line; refreshes the local Docs copy) ==="
+# Every run below gets its copy folder and its gateway address from the test, so the real
+# ~/.bluestep/docs-copy/ and the real gateway are never touched. tools/fixtures/docs-stub.mjs
+# stands in for the gateway on 127.0.0.1; the test drives it through files in $DCTL: `mode` picks
+# what it serves, `requests.log` has one line per request it got. Except for the speed cases the
+# hook runs with BLUESTEP_DOCS_REFRESH_SYNC=1 (the refresh in the foreground), so nothing sleeps.
+# Each case also asserts exit 0 and an empty stderr (dfin).
+DSTUB_PID=""; DT=""; DCTL=""
+docs_stub_stop() { # safe to call twice; the stub also exits by itself (stop file, folder gone, 120 s)
+  [ -n "$DSTUB_PID" ] || return 0
+  : 2>/dev/null > "$DCTL/stop"
+  kill "$DSTUB_PID" 2>/dev/null; wait "$DSTUB_PID" 2>/dev/null
+  DSTUB_PID=""
+}
+trap docs_stub_stop EXIT
+if [ -z "$NODE_BIN" ]; then
+  echo "  SKIP  docs-refresh.sh (no node on PATH: the stub and the refresh both need it)"
+else
+  DT=$(mktemp -d); DCTL="$DT/ctl"; mkdir -p "$DCTL"
+  node "$(natpath "$ROOT/tools/fixtures/docs-stub.mjs")" "$(natpath "$DCTL")" >/dev/null 2>&1 &
+  DSTUB_PID=$!
+  i=0; while [ ! -s "$DCTL/port" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  DPORT=$(tr -cd '0-9' < "$DCTL/port" 2>/dev/null); DCLOSED=$(tr -cd '0-9' < "$DCTL/closed-port" 2>/dev/null)
+  D1="$DT/home/docs-copy"   # the copy folder most cases share
+  if [ -z "$DPORT" ] || [ -z "$DCLOSED" ]; then
+    echo "  FAIL  the Docs stub did not start (tools/fixtures/docs-stub.mjs)"; fail=$((fail+1))
+  elif [ -z "$DT" ] || [ -z "$(natpath "$D1")" ]; then
+    echo "  FAIL  the test copy folder is empty: nothing was run, since the hook would use the real ~/.bluestep/docs-copy"; fail=$((fail+1))
+  else
+    DBASE="http://127.0.0.1:$DPORT"; DDOWN="http://127.0.0.1:$DCLOSED"
+    DCA=$(printf '%040d' 0 | tr 0 a); DCB=$(printf '%040d' 0 | tr 0 b); DCD=$(printf '%040d' 0 | tr 0 d)
+    why=""
+    dr() { # copy-folder gateway-address sync(1 or "") [PATH override] -> DR_OUT, DR_ERR, DR_RC
+      local copy=""
+      DR_OUT=""; DR_ERR="not run"; DR_RC=99
+      [ -n "$1" ] && copy=$(natpath "$1")
+      if [ -z "$copy" ] || [ -z "$2" ]; then
+        echo "  FAIL  docs-refresh test bug: empty copy folder or gateway address; the hook was not run"; fail=$((fail+1)); return 1
+      fi
+      if [ -n "$4" ]; then DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" PATH="$4" "$BASH_BIN" "$H/docs-refresh.sh" 2>"$DT/stderr" </dev/null); DR_RC=$?
+      else DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" bash "$H/docs-refresh.sh" 2>"$DT/stderr" </dev/null); DR_RC=$?; fi
+      DR_ERR=$(cat "$DT/stderr")
+    }
+    need() { "${@:2}" || why="$why; $1"; }   # what-is-wrong command... : notes it when the command fails
+    has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+    one_line() { [ "$(printf '%s\n' "$1" | grep -c .)" = 1 ] && has "$1" "bluestep-tools: "; }
+    dfin() { # name -> PASS when the hook exited 0, wrote nothing to stderr, and every `need` held
+      if [ "$DR_RC" = 0 ] && [ -z "$DR_ERR" ] && [ -z "$why" ]; then echo "  PASS  $1"; pass=$((pass+1))
+      else echo "  FAIL  $1 — exit $DR_RC, stderr '${DR_ERR:0:80}', stdout '${DR_OUT:0:80}'$why"; fail=$((fail+1)); fi
+      why=""
+    }
+    dmode() { printf '%s' "$1" > "$DCTL/mode"; : > "$DCTL/requests.log"; }   # sets the mode, restarts the count
+    dreqs() { local l s; l=$(grep -c '^lookup$' "$DCTL/requests.log" 2>/dev/null); s=$(grep -c '^snapshot$' "$DCTL/requests.log" 2>/dev/null); echo "lookup=${l:-0} snapshot=${s:-0}"; }
+    dstate() { grep -q "$2" "$1/state.json" 2>/dev/null; }   # copy-folder pattern
+    dexpire() { # copy-folder: makes the last check older than the 10-minute window
+      sed 's/"lastCheckAt": *"[^"]*"/"lastCheckAt": "2020-01-01T00:00:00.000Z"/' "$1/state.json" > "$1/state.json.new" && mv "$1/state.json.new" "$1/state.json"
+    }
+    dsig() { (cd "$1" 2>/dev/null && find . -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done); }
+    dleft() { ls -d "$1"/files.tmp-* "$1"/files.old-* "$1"/state.json.tmp-* "$1"/refresh.lock 2>/dev/null | grep -c .; }
+    # Milliseconds. Bash before 5.0 has no EPOCHREALTIME: whole seconds then, which can only read high.
+    dnow() { if [ -n "$EPOCHREALTIME" ]; then local t="${EPOCHREALTIME/[.,]/}"; echo "${t:0:${#t}-3}"; else echo "$((SECONDS * 1000))"; fi; }
+    dfirst() { # copy-folder name: no copy yet, stub `ok` -> the notice, then the copy is there
+      dmode ok
+      dr "$1" "$DBASE" 1
+      need "stdout is not the 'no local copy' line" has "$DR_OUT" "no local copy"
+      need "stdout is not exactly one line" one_line "$DR_OUT"
+      need "files/README.md is missing" [ -f "$1/files/README.md" ]
+      need "files/Building/AI Dev Kit/README.md is missing" [ -f "$1/files/Building/AI Dev Kit/README.md" ]
+      need "files/meta.yaml is missing" [ -f "$1/files/meta.yaml" ]
+      need "the image entry was written" [ ! -e "$1/files/images" ]
+      need "state.json has no commit A" dstate "$1" "\"commit\": \"$DCA\""
+      need "lastError is not null" dstate "$1" '"lastError": null'
+      need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=1" ]
+      need "a temp folder or the lock is left" [ "$(dleft "$1")" = 0 ]
+      dfin "$2"
+    }
+
+    dfirst "$D1" "no copy yet → one 'no local copy' line; the copy is written (a path with spaces, no image), state has the commit"
+
+    dmode ok
+    dr "$D1" "$DBASE" 1
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "requests were made: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
+    dfin "copy current, checked under 10 minutes ago → silent, no request"
+
+    dmode ok; dexpire "$D1"
+    dr "$D1" "$DBASE" 1
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=0" ]
+    need "state.json lost commit A" dstate "$D1" "\"commit\": \"$DCA\""
+    dfin "copy current, window expired, same commit → silent, one lookup, no snapshot"
+
+    dmode ok2; dexpire "$D1"
+    dr "$D1" "$DBASE" 1
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "state.json has no commit B" dstate "$D1" "\"commit\": \"$DCB\""
+    need "lastError is not null" dstate "$D1" '"lastError": null'
+    need "the changed file has the old content" grep -q 'commit B' "$D1/files/Building/changing.md"
+    need "the removed file is still there" [ ! -e "$D1/files/Building/old-page.md" ]
+    need "the added file is missing" [ -f "$D1/files/Building/new-page.md" ]
+    need "the path with spaces is missing" [ -f "$D1/files/Building/AI Dev Kit/README.md" ]
+    need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=1" ]
+    need "a temp folder or the lock is left" [ "$(dleft "$D1")" = 0 ]
+    dfin "new commit, window expired → silent; the copy is replaced (changed, removed, added), nothing left over"
+
+    dmode ok2; dexpire "$D1"; sig=$(dsig "$D1/files")
+    dr "$D1" "$DDOWN" 1
+    need "stdout is not empty (the copy is recent)" [ -z "$DR_OUT" ]
+    need "state.json lost commit B" dstate "$D1" "\"commit\": \"$DCB\""
+    need "lastError is null" dstate "$D1" '"lastError": "'
+    need "the files changed" [ "$(dsig "$D1/files")" = "$sig" ]
+    need "the stub got a request: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
+    need "a temp folder or the lock is left" [ "$(dleft "$D1")" = 0 ]
+    dfin "gateway unreachable, window expired → silent, the copy and its commit stay, lastError is set"
+
+    dmode ok2; dexpire "$D1"
+    dr "$D1" "$DBASE" 1
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "lastError is not null again" dstate "$D1" '"lastError": null'
+    need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=0" ]
+    dfin "gateway back, same commit → silent, lastError cleared, lookup only"
+
+    # The notice reads state.json only: a copy whose last check failed and that is 30 days old.
+    D6="$DT/stale/docs-copy"; mkdir -p "$D6/files"; echo '# Docs' > "$D6/files/README.md"
+    "$PY" -c 'import datetime as d
+n = d.datetime.now(d.timezone.utc); f = "%Y-%m-%dT%H:%M:%S.000Z"
+print("{\n  \"commit\": \"" + "b" * 40 + "\",\n  \"refreshedAt\": \"" + (n - d.timedelta(days=30)).strftime(f) + "\",\n  \"lastCheckAt\": \"" + n.strftime(f) + "\",\n  \"lastError\": \"lookup: ECONNREFUSED\"\n}")' > "$D6/state.json"
+    dmode ok
+    dr "$D6" "$DBASE" 1
+    need "stdout is not the 'may be stale' line" has "$DR_OUT" "may be stale"
+    need "stdout is not exactly one line" one_line "$DR_OUT"
+    need "requests were made: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
+    dfin "last check failed and the copy is 30 days old → one 'may be stale' line"
+
+    dmode cut; dexpire "$D1"; sig=$(dsig "$D1/files")
+    dr "$D1" "$DBASE" 1
+    need "stdout is not empty (the copy is recent)" [ -z "$DR_OUT" ]
+    need "state.json lost commit B" dstate "$D1" "\"commit\": \"$DCB\""
+    need "lastError is null" dstate "$D1" '"lastError": "'
+    need "the files changed" [ "$(dsig "$D1/files")" = "$sig" ]
+    need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=1" ]
+    need "a temp folder or the lock is left" [ "$(dleft "$D1")" = 0 ]
+    dfin "download cut short → exit 0, the copy and its commit stay, lastError is set, no temp folder"
+
+    # Paths in a snapshot are data from a server. The stub marks every entry that must be refused
+    # with the word HOSTILE, so a file it caused is told apart from one that was already there.
+    D8="$DT/hostile/deep/docs-copy"
+    dmode hostile
+    dr "$D8" "$DBASE" 1
+    need "stdout is not one 'no local copy' line" one_line "$DR_OUT"
+    need "files/ is not exactly README.md: $(cd "$D8/files" 2>/dev/null && find . -type f | tr '\n' ' ')" [ "$(cd "$D8/files" 2>/dev/null && find . -type f)" = "./README.md" ]
+    need "state.json has no commit D" dstate "$D8" "\"commit\": \"$DCD\""
+    need "requests were $(dreqs)" [ "$(dreqs)" = "lookup=1 snapshot=1" ]
+    need "a refused path was written: $(find "$DT" \( -name 'escape.md' -o -name 'abs.md' -o -name 'x.md' -o -name '*b.md' -o -name '.hidden' -o -name 'x.exe' \) | tr '\n' ' ')" \
+      [ -z "$(find "$DT" \( -name 'escape.md' -o -name 'abs.md' -o -name 'x.md' -o -name '*b.md' -o -name '.hidden' -o -name 'x.exe' \))" ]
+    need "a refused entry's content is on disk: $(grep -rl HOSTILE "$DT" 2>/dev/null | tr '\n' ' ')" [ -z "$(grep -rl HOSTILE "$DT" 2>/dev/null)" ]
+    need "an absolute path was written at a drive or file-system root" [ -z "$(grep -ls HOSTILE /abs.md /x.md /c/abs.md /c/x.md 2>/dev/null)" ]
+    need "a temp folder or the lock is left" [ "$(dleft "$D8")" = 0 ]
+    dfin "hostile snapshot (.., absolute, drive letter, backslash, hidden, .exe) → only the good file is written"
+
+    # A home folder with a space and, where the shell hands it to node unharmed, a non-ASCII letter.
+    D9="$DT/ho me é/docs-copy"; d9name="a space and a non-ASCII letter"
+    mkdir -p "$DT/ho me é" 2>/dev/null
+    if ! DPROBE="$(natpath "$DT/ho me é")" node -e 'process.exit(require("fs").existsSync(process.env.DPROBE) ? 0 : 1)' 2>/dev/null; then
+      D9="$DT/ho me/docs-copy"; d9name="a space (this shell does not hand node a non-ASCII path)"
+    fi
+    dfirst "$D9" "copy folder with $d9name in its path → the same first fetch works there"
+
+    if [ -x "$TOOLD/node" ] || [ -x "$TOOLD/node.exe" ]; then
+      echo "  SKIP  node not on PATH (the tool folder holds node)"
+    else
+      dmode ok; sig=$(dsig "$D1")
+      dr "$D1" "$DBASE" 1 "$TOOLD"
+      need "stdout is not the 'node is not on PATH' line" has "$DR_OUT" "node is not on PATH"
+      need "stdout is not exactly one line" one_line "$DR_OUT"
+      need "the copy folder changed" [ "$(dsig "$D1")" = "$sig" ]
+      need "requests were made: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
+      dfin "node not on PATH, a copy is there → one 'node is not on PATH' line, exit 0"
+    fi
+
+    # Speed guard, the hook as a session runs it (the refresh detached). 2 s is generous: it only
+    # catches a hook that waits on the network. $D9 is current and was checked a moment ago.
+    dmode ok
+    t0=$(dnow); dr "$D9" "$DBASE" ""; ms=$(( $(dnow) - t0 ))
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "it took $ms ms" [ "$ms" -lt 2000 ]
+    dfin "copy current, refresh detached → silent and back in under 2 s"
+
+    # $D8 has no failed check yet, so lastError can only come from the detached run below.
+    dmode ok; dexpire "$D8"
+    t0=$(dnow); dr "$D8" "$DDOWN" ""; ms=$(( $(dnow) - t0 ))
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "it took $ms ms" [ "$ms" -lt 2000 ]
+    dfin "gateway address is a closed port, refresh detached → the hook does not wait: silent, under 2 s"
+    i=0; while { ! dstate "$D8" '"lastError": "' || [ "$(dleft "$D8")" != 0 ]; } && [ "$i" -lt 200 ]; do sleep 0.1; i=$((i+1)); done
+    if dstate "$D8" '"lastError": "' && [ "$(dleft "$D8")" = 0 ] && dstate "$D8" "\"commit\": \"$DCD\"" && [ -f "$D8/files/README.md" ]; then
+      echo "  PASS  the detached refresh outlives the hook: it records the failed check and leaves the copy"; pass=$((pass+1))
+    else echo "  FAIL  the detached refresh left no lastError within 20 s, or left a lock or temp folder: $(tr '\n' ' ' < "$D8/state.json" 2>/dev/null | cut -c1-160)"; fail=$((fail+1)); fi
+  fi
+  docs_stub_stop
+  rm -rf "$DT" 2>/dev/null
+fi
+
 echo
 echo "passed=$pass failed=$fail"
 [ "$fail" = 0 ]

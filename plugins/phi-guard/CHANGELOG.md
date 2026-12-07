@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 — 2026-12-07
+
+**No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of
+every plugin changed for bluestep-tools 0.53.0 (it names a new Claude Code-only hook in the hook
+notes it writes), and every cross-tool plugin is released with it. phi-guard's hook and its
+Cursor and Codex output are the same as in 0.1.4. Nothing to do but update.
+
 ## 0.1.4 — 2026-12-07
 
 **No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of

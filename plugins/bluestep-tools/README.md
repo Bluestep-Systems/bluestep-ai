@@ -113,7 +113,7 @@ drift.
 - **Subagents** — `b6p-task-implementer` (isolated task execution), `b6p-commenter` (component README), `b6p-code-review` (report-only review).
 - **Guardrail hooks** — block hand-edits to platform-generated files (`declarations/`, `B.d.ts`, …), and on Claude Code ask before a browser script changes data on an org; on Claude Code and Codex, block a shell command that would print the platform token into the conversation (`b6p auth mcp-headers`, `b6p auth git-credential`). Claude Code blocks; Cursor is wired to block too (`preToolUse`, not yet confirmed on a live seat, and not on Windows); Codex runs them only once trusted. On Claude Code a session canary warns once if no JSON parser is on PATH, offers setup in a folder that holds components but no rules file, and says so when a project runs the git client-data check but `phi-guard` is not installed.
 - **Client-data check in git** — `/b6p-setup` copies `pre-commit` and `pre-push` hooks into the project's `scripts/hooks/` (committed, so they work in every tool and for hand edits), and can turn on an optional model review of each push. How it works and what to do when it blocks: `bluestep-reference` → `conventions/client-data.md`. The check on an agent's writes as they happen is the separate, opt-in [`phi-guard`](../phi-guard/README.md) plugin.
-- **On-demand reference** — `bluestep-reference`, a BsJs/RelateScript/platform reference the agent reads one file at a time, only when a task calls for it.
+- **On-demand reference** — `bluestep-reference`, a BsJs/RelateScript/platform reference the agent reads one file at a time, only when a task calls for it. For REST, GraphQL, tokens, BlueStep Git and knowledge bases it sends the agent to the public [BlueStep Docs](https://gateway.bluestep.net/support/docs); on Claude Code a session-start hook keeps a local copy of them at `~/.bluestep/docs-copy/`, so the agent reads the exact text and still has it offline.
 - **Feedback** — `/task-comment` (ClickUp implementation comment), `/bspecs-feedback` (propose a plugin change upstream; you get an email when it is closed).
 - **Answers that fit the reader** — the project's `AGENTS.md` tells every tool to lead with the answer, match your level (technical detail when you write technically or ask for it, plain words otherwise), ask only what is yours to decide and only when it can't go on without your answer (with the question tool on Claude Code), and list what it did not check. On Claude Code you can also turn on the **Plain answers** output style for shorter, plainer answers: `/b6p-setup` offers it once per project, with an example of each choice, and saves it for you only, in `.claude/settings.local.json` (`"outputStyle": "bluestep-tools:Plain answers"`, the exact value). `/b6p-preferences` shows and changes it later.
 
@@ -190,8 +190,9 @@ with the token stored in `b6p` the plugin page shows `bluestep-gateway` connecte
   platform reference).
 - `agents/` — the three BlueStep subagents.
 - `hooks/` — `block-generated-files.sh`, `tab-guard.sh` (Claude Code only), `token-guard.sh`
-  (Claude Code and Codex), the session `canary.sh` and the after-compaction `compact-reminder.sh`
-  (both Claude Code only), wired in `hooks.json`.
+  (Claude Code and Codex), the session `canary.sh`, the after-compaction `compact-reminder.sh` and
+  `docs-refresh.sh` with its `docs-refresh.mjs` (the local copy of the BlueStep Docs; all Claude
+  Code only), wired in `hooks.json`.
 - `output-styles/` — `plain-answers.md`, the opt-in Claude Code output style `/b6p-setup` offers.
 - `.mcp.json` — bundles the `bluestep-gateway` MCP server.
 - `mcp/` — `b6p-mcp-headers` (and a `.cmd` twin for Windows), the gateway's header helper on

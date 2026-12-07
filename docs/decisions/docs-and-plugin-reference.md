@@ -1,0 +1,136 @@
+# ADR: The BlueStep Docs are the one source of platform knowledge; the plugin reference moves into them
+
+**Status:** Accepted (2026-12-07). The first release adds a section to the `bluestep-reference`
+skill, the `docs-refresh` hook (Claude Code only) and one read rule in the project settings; it
+removes nothing from the reference. The move of the reference pages is later work (see **Still
+open**).
+
+**Date:** 2026-12-07
+
+**Relates to:** [`plugin-context-delivery-model.md`](plugin-context-delivery-model.md) (the
+on-demand reference this moves),
+[`instruction-tree-and-claude-only.md`](instruction-tree-and-claude-only.md) (skills point at a
+source, they do not restate it), [`change-propagation.md`](change-propagation.md) (the fail-open
+hook contract reused here), [`cross-tool-plugin-output.md`](cross-tool-plugin-output.md) (a hook
+event Cursor and Codex do not get), [`per-project-migrations.md`](per-project-migrations.md) (how
+a project already set up gets the new read rule),
+[`content-sanitization-for-public-tooling.md`](content-sanitization-for-public-tooling.md)
+(nothing project-specific is added, here or in the Docs).
+
+## Context
+
+BlueStep now has public Docs with a track for developers and their AI tools. They are a
+knowledge base served by the gateway, and every page has a raw Markdown form at its address plus
+`.md`, readable signed out. Two public routes need no token: one gives the knowledge base's id
+and its latest commit, the other gives every text file of a commit as JSON. The Docs are small
+(93 text files, 397 KB) and are indexed by READMEs: one at the top, one per section, then the
+page.
+
+The plugin has its own reference, the `bluestep-reference` skill: a manifest with one "load
+when" line per file, plus reference, convention and gotcha pages. Each page was checked live
+before it went in, and each change passes a pull request and CI. Other skills, the three
+subagents and the rules file of projects already set up name it.
+
+The reference lived in the plugin because there was nowhere else to put it. Today the two
+barely overlap: the Docs cover the platform's REST endpoints, endpoint scripts, GraphQL, tokens,
+BlueStep Git and knowledge bases; the reference covers component work (BsJs, merge tags, form
+records, conventions, gotchas), and a search of the Docs for those terms found none.
+
+Two options were weighed. One: each source keeps its own subjects for good, because a rule in
+the reference passes a pull request, CI and a live check, while a push to the Docs is live at
+once. Two: everything moves to the Docs. The second was chosen, with the Docs' owner.
+
+## Decisions
+
+1. **The Docs are the one source of truth for platform knowledge, component work included.**
+   The plugin's reference pages move into the Docs. The plugin ends up with a skill that sends
+   the agent to the Docs, hooks, and the workflow skills.
+2. **Why one source.**
+   - Two copies drift, and the Docs win when they disagree, so a plugin copy is a note waiting
+     to go stale.
+   - The Docs reach everyone who builds on BlueStep, not only people who installed the plugin.
+   - The knowledge base is plain Markdown, built to be read by agents as well as people.
+   - At this team's size there is no dedicated docs owner. One copy that everyone fixes when
+     they hit a problem beats two copies with different owners.
+   - Where a fact depends on a version, the Docs page says so.
+3. **Move, then delete.** A plugin page is deleted only once the Docs hold what it says. Until
+   then it stays, with its manifest line. Where a plugin page and a Docs page disagree, the
+   Docs win and the difference is fixed in the Docs.
+4. **What is given up, stated plainly.** A push to the Docs is live at once, with no review
+   step. Once a rule has moved, a change to it no longer passes this repo's pull request and CI.
+   The practice of checking a platform claim live before writing it down is a habit of the
+   people who write, not a gate; it has to carry over to the Docs.
+5. **One skill, not two.** `bluestep-reference` keeps its name and its trigger. It gains a short
+   section that sends the agent to the Docs: start at the top README and follow its links. The
+   section names subjects, not pages, so a page renamed in the Docs does not break the skill. It
+   holds no platform fact. During the move the skill has both the section and a manifest that
+   gets shorter as pages go.
+6. **A local copy of the Docs at `~/.bluestep/docs-copy/`.** The path is the same on every tool.
+   It holds `files/` (the pages, at the same paths as in the Docs) and `state.json` (the commit,
+   the time of the last refresh, the time of the last check and the last error). It is the
+   plugin's own folder. `b6p` has its own fallback at `~/.bluestep/docs`, which it uses only
+   when that folder is a git clone of the knowledge base; an unpacked snapshot is not one, so
+   the two are kept apart.
+7. **The copy comes from the two public routes, and the request says nothing about the user.**
+   No token, no cookie, nothing about the user or the project. The host is fixed
+   (`https://gateway.bluestep.net`) and a redirect to another host is not followed. A path from
+   the server is written only when it is relative, has no `..` segment, no hidden name, no
+   backslash, no drive letter and no leading `/`, and ends in `.md`, `.yaml`, `.csv`, `.tsv` or
+   `.json`. Images are not downloaded. A download over 20 MB is dropped. The new copy is written
+   to a temp folder and swapped in, so a refresh that fails leaves the old copy whole.
+8. **Agents read the copy with their file tools, not with a web fetch.** Claude Code's web fetch
+   returns a small model's summary of a page, not the page. A file read gives the exact text and
+   can be searched. With no local copy, the agent fetches the page's `.md` address with `curl`,
+   which also returns the exact text. A fetch tool that summarizes is the last resort.
+9. **A `SessionStart` hook keeps the copy fresh, and the session never waits for it.** The hook
+   reads `state.json`, prints at most one line, starts the refresh detached and exits 0. The
+   refresh asks for the live commit and downloads the snapshot only when the commit changed. It
+   skips the check when the last one is under 10 minutes old, so several sessions do not each
+   ask.
+   - **Silent unless there is something to say**, as `canary.sh` is: no copy yet, the last check
+     failed and the copy is older than 7 days, or node is missing.
+   - **Fails open.** The same contract as `change-log.sh`: it never blocks and never fails the
+     session, and an error is written to `state.json`. It needs node; without it the copy is
+     not refreshed and the `curl` fallback still works.
+   - **The stale notice describes the previous refresh**, one session late. That is the price
+     of not waiting. A copy read mid-session is still the newest one on disk.
+   - **The detached start was measured on Windows** (Git Bash, Claude Code 2.1.322) with a
+     throwaway hook of the same shape: it took 0.08 s inside Claude Code, the session did not
+     wait for the child, and the child outlived both the hook and the `claude` process. **Not
+     run on macOS or Linux.**
+10. **`/b6p-setup` allows the read.** In Claude Code a read outside the project asks the user,
+    and a shell `cat` asks too. `/b6p-setup` writes `Read(~/.bluestep/docs-copy/**)` into the
+    project's allow list, and the existing `project-settings` migration adds it to projects set
+    up earlier. Without the rule the feature still works; the user answers one question the
+    first time a session reads the copy. The rule was checked passed on the command line, not
+    from a project settings file. Reading a file of the plugin's own reference asked too, for a
+    plugin loaded from a folder; a plugin installed from the marketplace was not checked.
+
+## Consequences
+
+- A fix in the Docs reaches every agent without a plugin release.
+- **A Docs push changes agent behavior with no review in this repo** (decision 4). The commit an
+  agent read from is in `state.json`.
+- **The hook runs in every session, also in projects with no BlueStep work**, because the
+  plugin is installed per user. The cost is at most one small request per 10 minutes.
+- Two new patterns ship: a hook that makes a network request and writes outside the project,
+  and platform knowledge that is read from outside the plugin.
+- **Cursor and Codex get the skill section but no hook.** They read the copy only if a Claude
+  Code session on the same machine made one; otherwise they fetch the `.md` address. Whether
+  their agents can read a file under the home folder, and whether `curl` works from their
+  shell, is not checked yet.
+- **Reaching a Docs page takes two or three reads; a reference page takes one through the
+  manifest.** On the other side, the manifest is about 44 KB every time the skill fires, and a
+  Docs lookup loads only the READMEs on the way and the page. Which costs less is not measured
+  yet.
+
+## Still open
+
+- **The move itself.** About 94 pages, to be planned as its own piece of work: where each page
+  goes in the Docs, in what order, and in batches, not all at once. Tokens and reads are
+  measured on a few typical tasks before and after each batch, so a batch that makes agents
+  slower or lose a page is caught before the plugin page is deleted.
+- **The rules text `/b6p-setup` writes.** It stays in the plugin for now, as a separate task:
+  the per-project migrations key on its marker and setup works offline today.
+- **macOS, Linux, Cursor and Codex** are not run yet (decisions 9 and 10, and the consequences
+  above).
