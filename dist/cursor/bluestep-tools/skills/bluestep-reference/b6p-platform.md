@@ -107,7 +107,7 @@ The diagnostic cleanly separates the two failure modes:
 | `403` | existing alias, no permission — fix the grants above |
 | `500` Error | unknown alias — wrong path, the endpoint was never reached |
 
-For the unauthenticated-fallback *behavior* on an endpoint (clean `401` vs a JSON-breaking `302`
+For the unauthenticated-fallback *behavior* on an endpoint (clean `401` vs a JSON-breaking `303`
 login redirect via "Request HTTP authentication"), see `reference/session-cookie-forwarding.md` —
 that setting is adjacent to, but distinct from, the grants themselves.
 

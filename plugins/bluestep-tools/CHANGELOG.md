@@ -11,6 +11,65 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.56.0] — 2026-12-08
+
+### Changed
+
+- **Endpoint scripts moved to the BlueStep Docs.** This is the second set of
+  `bluestep-reference` pages to leave the plugin. Four files are now in two pages of the
+  [Docs](https://gateway.bluestep.net/support/docs), section "REST (script)":
+  - **"Write an endpoint script"** holds `reference/endpoint-method-call.md`,
+    `reference/endpoint-output-channel.md` and the endpoint part of
+    `conventions/top-level-const-tdz.md`, in a new section "Put constants above the code that
+    runs".
+  - **"Call another endpoint or an outside service"**, a new page, holds
+    `reference/http-requester.md`, under "Call an outside service". How to read a request's body
+    was already on "Write an endpoint script" and stays there.
+
+  The section was checked on a live run before the pages went in, so it says two things the old
+  files did not: the script itself is the entry point and the platform calls no function in it
+  (a script that only declares one answers 200 with an empty body), and a new endpoint starts
+  with `GET`, `PUT` and `POST` allowed.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **The `bluestep-reference` skill sends the agent there.** The endpoint line of "Topics the
+  BlueStep Docs own" now names the section and the words the old lines were found by: the HTTP
+  method, `B.net.response.out()` and `B.out`, a blank `Error` page, `DELETE`, `ReferenceError: …
+  is not defined`, `B.net.httpRequester`.
+- **The merge report half of `conventions/top-level-const-tdz.md` stays in the plugin.** Its
+  three facts about a merge report's `static/script.ts` (a `const` below the code that runs as
+  the file loads throws `ReferenceError`, the report never draws, move the constant up) are now
+  in `conventions/single-script.md`, and that page's manifest line names the case.
+- **Thirteen mentions of the deleted files, in seven reference pages, now name the Docs
+  section**: `bsjs-development.md`, `conventions/single-script.md`, `reference/ai-services.md`,
+  `reference/api-patterns.md`, `reference/dpn-dashboard-framework.md`,
+  `reference/internal-loopback-fetch.md` and `reference/relationship-field-set.md`.
+- **Six endpoint pages stay in the plugin for now**, each with its manifest line, because some of
+  their facts are not proven or not in the Docs yet: `reference/endpoint-urls.md`,
+  `reference/internal-loopback-fetch.md`, `reference/session-cookie-forwarding.md`,
+  `gotchas/fetched-resource-code.md`, `gotchas/recordquery-session-unit.md` and
+  `conventions/public-facing-api.md`.
+
+### Removed
+
+- The four files above and their lines in the `bluestep-reference` manifest. The two Docs pages
+  replace them.
+- `reference/endpoint-no-delete-method.md`, with no page in its place. A live check showed that
+  `DELETE` reaches the script once it is ticked in the endpoint's allowed methods; the page had
+  described what a new endpoint starts with, not a limit. The Docs say which methods can be
+  allowed, on the page "Secure and call an endpoint".
+- `conventions/endpoint-approach.md`, with no page in its place. It was advice on how to go
+  about the work, not platform knowledge.
+
+### Fixed
+
+Lines in pages that stay, which the live run for the Docs pages proved wrong:
+
+- `reference/session-cookie-forwarding.md` and `b6p-platform.md`: an endpoint set to send
+  callers to the login screen answers `303`, not `302`.
+- `reference/api-patterns.md`: its note on endpoints no longer says there is a rule against
+  `DELETE`. It says `DELETE` reaches the script once it is checked in the endpoint's **Allowed
+  HTTP Methods**.
+
 ## [plugin 0.55.0] — 2026-12-08
 
 ### Changed

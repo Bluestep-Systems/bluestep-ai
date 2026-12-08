@@ -296,12 +296,13 @@ Every member is a **method**: there are no settable properties, and the setters 
 (`status(400).contentType("text/plain")`). **Set `contentType` before writing the body. Use exactly
 one output method per request** (`out`, `stream`, or `redirect`). The output-channel rules — `B.out`
 vs `response.out()`, and why `status()`/`contentType()` belong in try/catch (they throw
-`IllegalStateException` once the response is committed) — live in
-`reference/endpoint-output-channel.md`; `request.method()` is a call, not a property
-(`reference/endpoint-method-call.md`).
+`IllegalStateException` once the response is committed) — are in the BlueStep Docs, REST
+(script) (writing the response); `request.method()` is a call, not a property (the same
+section, reading the request).
 
 `scripts/app.ts` runs top-down when the request comes in: no `run()` wrapper, and keep every
-`const`/`let` above the code that uses it (`conventions/top-level-const-tdz.md`).
+`const`/`let` above the code that uses it (BlueStep Docs, REST (script): constants above the
+code that runs).
 
 Pin every query's unit on each request (`gotchas/recordquery-session-unit.md`): a query runs in the
 caller's session unit, so a "This Unit Only" query called from a session in another unit returns
@@ -323,7 +324,7 @@ function listAll(): void {
 
 function badRequest(): void {
   // fluent — methods, not properties. Safe here (nothing written yet); once output may have
-  // started, wrap status()/contentType() in try/catch — see endpoint-output-channel.md.
+  // started, wrap status()/contentType() in try/catch (BlueStep Docs, REST (script)).
   B.net.response.status(400).contentType("text/plain");
   B.net.response.out("Unknown action");
 }

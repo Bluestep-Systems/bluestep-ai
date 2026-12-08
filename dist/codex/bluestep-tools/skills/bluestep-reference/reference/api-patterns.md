@@ -410,7 +410,7 @@ response.contentType('application/json; charset=UTF-8');
 response.out(JSON.stringify({ success: true }));
 ```
 
-(For the full request/response method surface and an action-based router, see [code-patterns](code-patterns.md). For the no-`delete`-method endpoint rule and output channel, see [endpoint-method-call](endpoint-method-call.md) and [endpoint-output-channel](endpoint-output-channel.md).)
+(For the full request/response method surface and an action-based router, see [code-patterns](code-patterns.md). For the output channel, `method()` as a call, and which HTTP methods reach the script (`DELETE` does once it is checked in the endpoint's **Allowed HTTP Methods**), see the BlueStep Docs, REST (script).)
 
 ## Merge Report Client-Side Integration
 

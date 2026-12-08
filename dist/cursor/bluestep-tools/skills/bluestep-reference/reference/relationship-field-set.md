@@ -45,4 +45,4 @@ a live endpoint.)
 
 - See the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids (the id of a new entry) — must `B.commit()` before reading a new entry's `shortId()`, including before using it as a relationship target.
 - See the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids (writing a DateTimeField) — different field, a related overload problem: `.dateTimeVal(zonedDateTime)` throws "Multiple applicable overloads found"; `.val(zonedDateTime)` is the setter.
-- See [top level const tdz](../conventions/top-level-const-tdz.md) — another class of silent-termination bug (TDZ on top-level const).
+- See the BlueStep Docs, REST (script) (constants above the code that runs) — another class of silent-termination bug (TDZ on top-level const).

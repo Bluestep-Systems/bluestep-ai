@@ -162,6 +162,6 @@ No first-class web search or citations, and no image generation on this surface 
 date. If a feature needs one of those, it is not a `B.ai` call today — raise it rather than
 improvising.
 
-Related: [endpoint output channel](endpoint-output-channel.md), [internal loopback fetch](internal-loopback-fetch.md),
-[http requester](http-requester.md) — `httpRequester` is for genuinely third-party services, **not** for
-reaching a model.
+Related: [internal loopback fetch](internal-loopback-fetch.md), and in the BlueStep Docs, REST
+(script): writing an endpoint's response, and calling an outside service — `httpRequester` is for
+genuinely third-party services, **not** for reaching a model.
