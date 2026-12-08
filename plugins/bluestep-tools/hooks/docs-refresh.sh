@@ -5,6 +5,11 @@
 # What it does: reads ~/.bluestep/docs-copy/state.json, prints at most one line, starts
 # docs-refresh.mjs (the refresh itself) in the background, and exits 0.
 #
+# Where the refresh is: skills/bluestep-reference/scripts/docs-refresh.mjs. It lives in the skill,
+# not beside this hook, because a skill's files ship to every tool as they are, so the same file
+# can be run on any of them; there is one copy. This hook finds it from its own folder
+# (refresh_script below).
+#
 # Why at most one line: stdout of a SessionStart hook is added to the model's context, so the
 # normal case (a copy is there and the last check worked, or the copy is under 7 days old) prints
 # nothing and costs nothing. It speaks only when the agent should read the Docs another way:
@@ -85,6 +90,21 @@ home_dir() {
   fi
 }
 
+# Sets SCRIPT to the refresh script, or to nothing when it is not in this plugin tree. The path is
+# worked out from this hook's own folder, so it needs no environment variable. This file sits in
+# hooks/ in the Claude Code plugin (the skill is one folder up) and in hooks/shared/ in the
+# generated Cursor and Codex trees (two folders up); the first that exists wins.
+refresh_script() {
+  local up
+  SCRIPT=""
+  for up in "$1/.." "$1/../.."; do
+    if [ -f "$up/skills/bluestep-reference/scripts/docs-refresh.mjs" ]; then
+      SCRIPT="$up/skills/bluestep-reference/scripts/docs-refresh.mjs"
+      return 0
+    fi
+  done
+}
+
 main() {
   local src dir copy has_node="" line="" error day cutoff
   [ "${BLUESTEP_DOCS_REFRESH:-}" = "off" ] && return 0
@@ -94,6 +114,11 @@ main() {
     */*) dir="${src%/*}" ;;
     *) dir="." ;;
   esac
+
+  # No refresh script (this hook was copied out of its plugin): there is nothing to start, and
+  # every line below would promise a refresh that cannot run. Say nothing.
+  refresh_script "$dir"
+  [ -n "$SCRIPT" ] || return 0
 
   command -v node >/dev/null 2>&1 && has_node=1
 
@@ -144,11 +169,11 @@ main() {
 
   [ -n "$has_node" ] || return 0
   if [ "${BLUESTEP_DOCS_REFRESH_SYNC:-}" = "1" ]; then
-    node "$dir/docs-refresh.mjs" </dev/null >/dev/null 2>&1
+    node "$SCRIPT" </dev/null >/dev/null 2>&1
   else
     # The subshell and the closed stdio are what let the child outlive this hook without the
     # session waiting on it. Keep the form as it is: it is the one that was measured.
-    ( node "$dir/docs-refresh.mjs" </dev/null >/dev/null 2>&1 & )
+    ( node "$SCRIPT" </dev/null >/dev/null 2>&1 & )
   fi
   return 0
 }
