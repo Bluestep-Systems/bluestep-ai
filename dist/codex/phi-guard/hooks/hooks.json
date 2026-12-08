@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c '\"$PLUGIN_ROOT\"/hooks/phi-guard-codex.sh'"
+            "command": "exec sh \"$PLUGIN_ROOT/hooks/phi-guard-codex.sh\"; cmd /d /c \"$env:PLUGIN_ROOT\\hooks\\phi-guard-codex.cmd\""
           }
         ]
       }

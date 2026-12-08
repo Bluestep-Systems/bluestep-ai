@@ -858,6 +858,76 @@ else
   esac
 fi
 
+echo "=== Codex edit wrapper (generated; apply_patch, fails closed on an edit, no jq needed) ==="
+CE="$ROOT/dist/codex/bluestep-tools/hooks/block-generated-files-codex.sh"
+# pj tool key value -> a hook payload; a literal \n in the value becomes a newline (patch text).
+pj() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":sys.argv[1],"tool_input":{sys.argv[2]:sys.argv[3].replace("\\n","\n")}}))' "$1" "$2" "$3"; }
+ce() { PLUGIN_ROOT="$CR" sh "$CE" | dec; }
+if [ ! -f "$CE" ]; then
+  echo "  FAIL  $CE missing — run npm run gen"; fail=$((fail+1))
+else
+  c "apply_patch Add File declarations/ → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/demo.d.ts\n+export type Demo = 1;\n*** End Patch' | ce)"
+  c "apply_patch Update File src/ → allow" allow "$(pj apply_patch command '*** Begin Patch\n*** Update File: src/app.ts\n@@\n const a = 1;\n+// two\n*** End Patch' | ce)"
+  c "apply_patch, second of two files is generated → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Update File: src/app.ts\n@@\n+x\n*** Update File: U1/Comp/declarations/B.d.ts\n@@\n+y\n*** End Patch' | ce)"
+  c "apply_patch Delete File B.d.ts → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Delete File: U1/Comp/B.d.ts\n*** End Patch' | ce)"
+  c "apply_patch Move to declarations/ → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Update File: src/a.ts\n*** Move to: declarations/a.ts\n@@\n+y\n*** End Patch' | ce)"
+  c "apply_patch with quotes, backslashes and a tab in the text → allow (payload stays valid JSON)" allow "$(pj apply_patch command "$(printf '*** Begin Patch\\n*** Add File: src/q.ts\\n+const s = "a\\\\b\tc";\\n*** End Patch')" | ce)"
+  c "apply_patch with the patch under input (not command) → deny" deny "$(pj apply_patch input '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | ce)"
+  c "apply_patch with no file header → deny" deny "$(pj apply_patch command 'not a patch' | ce)"
+  c "truncated apply_patch JSON → deny" deny "$(printf '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin' | ce)"
+  c "Write declarations (backslashes) → deny" deny "$(pj Write file_path 'C:\p\U1\Comp\declarations\B.d.ts' | ce)"
+  c "Write app.ts → allow" allow "$(pj Write file_path 'src/app.ts' | ce)"
+  c "Bash call → allow (not an edit)" allow "$(pj Bash command 'echo "Write" declarations/B.d.ts' | ce)"
+  c "empty stdin → allow (not known to be an edit)" allow "$(: | ce)"
+  WT=$(mktemp -d); mkdir -p "$WT/hooks"; cp "$CE" "$WT/hooks/"
+  c "shared script missing, an edit → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | PLUGIN_ROOT="$WT" sh "$WT/hooks/block-generated-files-codex.sh" | dec)"
+  c "shared script missing, not an edit → allow" allow "$(pj Bash command 'ls' | PLUGIN_ROOT="$WT" sh "$WT/hooks/block-generated-files-codex.sh" | dec)"
+  rm -rf "$WT"
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) echo "  SKIP  no-parser cases (Git Bash copies on ln -s)" ;;
+    *)
+      NJ=$(mktemp -d)
+      for tool in bash sh cat tr sed awk dirname node; do p=$(type -P "$tool") && ln -s "$p" "$NJ/$tool"; done
+      if [ -e "$NJ/node" ]; then
+        c "no jq on PATH, node there → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      else echo "  SKIP  no-jq case (no node on this machine)"; fi
+      rm -f "$NJ/node"
+      c "no jq, python or node, an edit → deny (not allow)" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      c "no jq, python or node, not an edit → allow" allow "$(pj Bash command 'ls' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      rm -rf "$NJ" ;;
+  esac
+  PGW="$ROOT/dist/codex/phi-guard/hooks/phi-guard-codex.sh"
+  NB=$(mktemp -d)
+  c "phi-guard wrapper: apply_patch outside a B6P project → allow" allow "$(cd "$NB" && pj apply_patch command '*** Begin Patch\n*** Add File: notes.md\n+hello\n*** End Patch' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGW" | dec)"
+  rmdir "$NB" 2>/dev/null
+fi
+
+echo "=== Codex hooks.json commands (generated; one string for sh and for PowerShell) ==="
+# The command strings exactly as Codex gets them. A POSIX shell runs them with sh -c; Codex on
+# Windows runs them with powershell.exe -NoProfile -Command, where "sh" is not on PATH.
+hcmd() { "$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["PreToolUse"][int(sys.argv[2])]["hooks"][0]["command"])' "$CR/hooks/hooks.json" "$1"; }
+EDIT_CMD=$(hcmd 0); SHELL_CMD=$(hcmd 1)
+c "sh: token-guard command, b6p auth mcp-headers → deny" deny "$(cj 'b6p auth mcp-headers' | PLUGIN_ROOT="$CR" sh -c "$SHELL_CMD" 2>/dev/null | dec)"
+c "sh: token-guard command, ls → allow" allow "$(cj 'ls -la' | PLUGIN_ROOT="$CR" sh -c "$SHELL_CMD" 2>/dev/null | dec)"
+c "sh: edit command, apply_patch declarations/ → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/demo.d.ts\n+x\n*** End Patch' | PLUGIN_ROOT="$CR" sh -c "$EDIT_CMD" 2>/dev/null | dec)"
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    if command -v powershell.exe >/dev/null 2>&1; then
+      # PATH without Git's usr/bin, as Codex gives it to a hook: the .cmd launcher must find sh.exe.
+      PSPATH="$(dirname "$(command -v powershell.exe)"):/c/WINDOWS/system32:/c/WINDOWS"
+      for tool in node python; do p=$(command -v "$tool" 2>/dev/null) && PSPATH="$PSPATH:$(dirname "$p")"; done
+      CRW=$(cygpath -w "$CR")
+      psrun() { PATH="$PSPATH" PLUGIN_ROOT="$CRW" powershell.exe -NoProfile -Command "$1" 2>/dev/null | dec; }
+      c "PowerShell: token-guard command, b6p auth mcp-headers → deny" deny "$(cj 'b6p auth mcp-headers' | psrun "$SHELL_CMD")"
+      c "PowerShell: token-guard command, ls → allow" allow "$(cj 'ls -la' | psrun "$SHELL_CMD")"
+      c "PowerShell: edit command, apply_patch declarations/ → deny" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/demo.d.ts\n+x\n*** End Patch' | psrun "$EDIT_CMD")"
+      c "PowerShell: edit command, apply_patch src/ → allow" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | psrun "$EDIT_CMD")"
+      out=$(cj 'ls' | PATH="$PSPATH" PLUGIN_ROOT="$CRW" powershell.exe -NoProfile -Command "sh -c 'true'" 2>/dev/null); rc=$?
+      c "PowerShell: a bare sh command fails there (why the launcher exists)" 1 "$rc"
+    else echo "  SKIP  PowerShell cases (no powershell.exe)"; fi ;;
+  *) echo "  SKIP  PowerShell cases (not Windows)" ;;
+esac
+
 echo "=== canary.sh (SessionStart) ==="
 NUDGE=$(mktemp -d); mkdir -p "$NUDGE/U123456"
 out=$(cd "$NUDGE" && printf '{"hook_event_name":"SessionStart","source":"startup"}' | bash "$H/canary.sh" 2>/dev/null); rc=$?
