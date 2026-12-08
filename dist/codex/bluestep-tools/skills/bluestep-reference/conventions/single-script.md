@@ -31,7 +31,8 @@ Symptom when you get this wrong: silent 404s on every subdirectory `.build/*.js`
 
 **Gotcha — module-level `const` + top-level dispatcher = temporal dead zone (TDZ) errors:**
 
-- If `scripts/app.ts` starts with a top-level `try { ... switch(action) { case "x": handleX(); } }` and `handleX` references a `const` declared *later* in the same file, Graal.js throws `ReferenceError: X is not defined` at runtime. Function declarations hoist; `const` bindings do NOT. See [top level const tdz](top-level-const-tdz.md).
+- If `scripts/app.ts` starts with a top-level `try { ... switch(action) { case "x": handleX(); } }` and `handleX` references a `const` declared *later* in the same file, Graal.js throws `ReferenceError: X is not defined` at runtime. Function declarations hoist; `const` bindings do NOT. See the BlueStep Docs, REST (script) (constants above the code that runs).
 - Fix: put all module-level constants ABOVE the top-level dispatcher block. Seen in practice with constants like `MAX_PAGE_SIZE`, `OPS_BY_TYPE`, etc.
+- **Merge-report client-bundle variant:** The same trap applies in `static/script.ts` because the file initializes `let state = createEmptyState();` at top level. `createEmptyState` is a function declaration (hoisted), but anything its body reads must already be initialized. Putting the constants it references far below the state initializer breaks the whole merge report — the script throws `ReferenceError` at module load, the app `<div>` is never mounted, and the raw JSON memo field shows through underneath. Fix: move any `const` referenced by `createEmptyState` (or anything else that runs at module load) ABOVE the `let state = createEmptyState()` line.
 
 If the architecture is genuinely too big for one file, concatenate at author time (source section comments, clear banners) rather than relying on module resolution — BlueStep's compiler does not do it for you.
