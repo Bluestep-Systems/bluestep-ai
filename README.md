@@ -12,13 +12,14 @@ On Windows, start here. Open **Windows PowerShell** (normally, not as administra
 line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.4.0/bootstrap/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.5.0/bootstrap/bootstrap.ps1 | iex
 ```
 
 It installs, for your user only and without admin rights, the tools the plugins need (Git,
 Node.js, the GitHub CLI, the `b6p` CLI, and the Claude Code CLI if you use Claude), at tested
-versions with checked hashes. It signs you in to GitHub, saves your platform token in `b6p` (you paste
-it once, hidden), installs the plugins for the AI apps it finds, and ends with a summary. Run it
+versions with checked hashes. It signs you in to GitHub and to BlueStep in your browser (`b6p`
+keeps the platform token; on a computer with no browser you paste one, hidden), installs the
+plugins for the AI apps it finds, and ends with a summary. Run it
 yourself, in your own terminal; an AI agent hands it over but never runs it.
 [`bootstrap/README.md`](bootstrap/README.md) has the "download, check the hash, read, run" form,
 the options, and how to undo it. macOS and Linux are coming; until then, use the steps below.

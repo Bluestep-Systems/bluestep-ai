@@ -30,10 +30,14 @@
   it is doing and prints "still working... N s" every 10 seconds.
     5. Platform token: kept by b6p, which the gateway MCP gets it from. Keeps a token b6p
        already holds when the gateway accepts it ("b6p auth status --check"). Otherwise moves an
-       older B6PT_TOKEN user variable into b6p when the gateway accepts it, or asks for a token
-       with hidden input, checks it against the gateway, and stores it in b6p ("b6p auth set",
-       token on its stdin). No environment variable is written; an existing B6PT_TOKEN is left
-       alone (Cursor still reads it) and the summary says it can be removed.
+       older B6PT_TOKEN user variable into b6p when the gateway accepts it. Otherwise offers the
+       browser sign-in: "b6p auth login" runs in this console (b6p shows a one-time code, you
+       allow the sign-in in the browser, and b6p stores a token of its own; its questions are
+       yours to answer), then "b6p auth status --check" confirms the gateway takes it. The second
+       choice, for a computer with no browser (or when the sign-in does not finish): asks for a
+       token with hidden input, checks it against the gateway, and stores it in b6p ("b6p auth
+       set", token on its stdin). No environment variable is written; an existing B6PT_TOKEN is
+       left alone (Cursor still reads it) and the summary says it can be removed.
     6. Plugins, for each agent tool found:
        - Claude Code (CLI and desktop app, which share ~\.claude): reads the "bluestep"
          marketplace registration first. Absent -> "claude plugin marketplace add" (user scope).
@@ -154,7 +158,8 @@ function Invoke-BlueStepBootstrap {
     )
 
     # Keep in step with bootstrap/version.json (the script cannot read that file under iex).
-    $ScriptVersion = '1.4.0'
+    $ScriptVersion = '1.5.0'
+    $TokenDocsUrl = 'https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
     $RepoSlug = 'Bluestep-Systems/bluestep-ai'
     $VersionsPathInRepo = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
     $GatewayUrl = 'https://gateway.bluestep.net/mcp'
@@ -1192,9 +1197,8 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         $lines = @(
             # No token prefix plus a character after it here: Hide-Secret would redact it as a token shape.
             'Paste your BlueStep platform token (it starts with b6p_g_ or b6p_t_ and has no spaces).',
-            'No token yet? In BlueStep: Tools -> Organization Admin -> Super -> Global Users ->',
-            '  your user -> Access Tokens -> Create New Token (give it an expiry date).',
-            '  No Super tab? You cannot create one yourself: ask BlueStep for a token.',
+            'No token yet? This page says how to create one (pick the "b6p CLI" scopes):',
+            "  $TokenDocsUrl",
             'What you paste does NOT show on screen. That is normal: paste it once',
             '(right-click, or Ctrl+V) and press Enter. Enter alone skips this for now.'
         )
@@ -1233,12 +1237,92 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return [pscustomobject]@{ Token = $null; Why = 'three entries did not look like a platform token' }
     }
 
+    function Test-B6pHasLogin([string]$B6p) {
+        # Read only: does this b6p have "auth login" (b6p 1.8.0 and newer)? Its own --help says so.
+        $r = Invoke-Captured $B6p @('auth', 'login', '--help') 30
+        return ($r.ExitCode -eq 0 -and ((($r.Output, $r.Error) -join "`n") -match 'Usage:\s+\S+\s+auth\s+login\b'))
+    }
+
+    function Read-SignInChoice {
+        # How to give b6p its token: browser (Enter) | token (T) | skip (S) | noinput (this
+        # terminal cannot read an answer). Asked with plain input, so the block never says
+        # "paste": a token typed here would show on screen. One that is typed anyway is
+        # registered for redaction and not used.
+        $lines = @(
+            'b6p signs you in to BlueStep through your browser. There is no token to create.',
+            '  - Press Enter to sign in through the browser (the usual way).',
+            '  - No browser on this computer? Type T and press Enter: the next question takes a',
+            '    platform token you created.',
+            '  - Type S and press Enter to skip this for now.'
+        )
+        for ($try = 1; $try -le 3; $try++) {
+            Show-TurnBlock 'token' 'BlueStep sign-in' $lines
+            try {
+                $answer = [string](Read-TurnAnswer 'BlueStep sign-in' 'Press Enter for the browser sign-in (or type T or S)')
+            } catch {
+                return 'noinput'
+            }
+            $answer = $answer.Trim()
+            if ($answer -eq '') { Write-TurnEcho 'BlueStep sign-in: through the browser'; return 'browser' }
+            if ($answer -ieq 't') { Write-TurnEcho 'BlueStep sign-in: a platform token, asked for next'; return 'token' }
+            if ($answer -ieq 's') { Write-TurnEcho 'BlueStep sign-in: skipped (run this script again to add it)'; return 'skip' }
+            Register-Secret $answer
+            $answer = $null
+            Say '    Type only T or S here, or press Enter alone. A token goes in the next question (type T), where it stays hidden.' 'warn'
+        }
+        Write-TurnEcho 'BlueStep sign-in: skipped (no answer this script understands)'
+        return 'skip'
+    }
+
+    function Invoke-B6pBrowserLogin([string]$B6p, [bool]$HoldsToken) {
+        # "b6p auth login" on this console, the way step 4 runs gh: b6p shows a one-time code,
+        # waits for Enter, opens the gateway's sign-in page, and stores a token of its own (90
+        # days, renewed while b6p is used). It prints no token. Its questions are the user's to
+        # answer (b6p 1.8.0, src/loginRun.ts): whether to replace a token it already holds, and
+        # whether to set git up (b6p auth setup-git, which adds b6p as git's credential helper
+        # for BlueStep's hosts only). The global --yes would answer both and skip the Enter
+        # pause, but it replaces a sign-in without asking, so it is not used.
+        # Returns Started and ExitCode; the caller checks the result with Get-B6pCheck.
+        $lines = @('b6p signs you in now. Do this, in order:')
+        if ($HoldsToken) { $lines += '  0. If it first asks whether to sign in again or to replace the token it holds, choose Yes.' }
+        $lines += '  1. It shows a one-time code and says "Press Enter": press Enter HERE (in this window).'
+        $lines += '  2. A browser opens: enter the code there and allow the sign-in.'
+        $lines += '  3. Come back to this window. If it asks "Set up git to use this token", choose Yes.'
+        $lines += 'If the browser cannot open, b6p prints the address: open it on any device and enter the code.'
+        Show-TurnBlock 'token' 'BlueStep sign-in' $lines
+        Write-Host ''
+        $file = $B6p
+        $loginArgs = @('auth', 'login')
+        $ext = [IO.Path]::GetExtension($B6p).ToLowerInvariant()
+        if ($ext -eq '.cmd' -or $ext -eq '.bat') {
+            # An npm-installed b6p is a .cmd shim: run it through cmd.exe, as Invoke-Captured does.
+            $file = $env:ComSpec
+            $loginArgs = @('/d', '/s', '/c', ('"' + (ConvertTo-ArgString $B6p) + ' auth login"'))
+        }
+        Write-Log "running: b6p auth login ($B6p)"
+        $old = Enter-TurnWait 'BlueStep sign-in'
+        try {
+            # Start-Process -NoNewWindow keeps b6p on this console (its prompts need a terminal)
+            # and out of this function's output.
+            $p = Start-Process -FilePath $file -ArgumentList $loginArgs -NoNewWindow -Wait -PassThru
+            $code = $p.ExitCode
+        } catch {
+            Write-Log "could not start b6p auth login: $($_.Exception.Message)" 'warn'
+            return [pscustomobject]@{ Started = $false; ExitCode = -1; Detail = $_.Exception.Message }
+        } finally {
+            Exit-TurnWait $old
+        }
+        Write-Log "b6p auth login: exit $code"
+        return [pscustomobject]@{ Started = $true; ExitCode = $code; Detail = '' }
+    }
+
     function Invoke-TokenStep {
         # The token b6p signs in with, which the gateway MCP gets from b6p (bluestep-tools 0.52.0,
         # b6p 1.8.0). b6p's store is the only place it is kept: no environment variable is
-        # written. A new token is checked against the gateway first; only then is it stored in
-        # b6p (b6p auth set, token on stdin). Never on a command line, never on screen, never in
-        # the log.
+        # written. First choice: b6p's own browser sign-in (b6p auth login), where no token
+        # passes through this script at all. Second choice: a pasted token, checked against the
+        # gateway first and only then stored in b6p (b6p auth set, token on stdin). Never on a
+        # command line, never on screen, never in the log.
         $item = 'platform token'
         Say '[platform token]' 'step'
         $userTok = Get-UserTokenValue
@@ -1253,7 +1337,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         if ($DryRun) {
             $oldText = if ($old) { '; a B6PT_TOKEN variable is set (would be moved into b6p if b6p has none)' } else { '' }
             if ($store.Exists) { Add-Result $item 'ok' "$storeText; gateway not checked (dry run)$oldText" }
-            else { Add-Result $item 'would install' "$storeText; would ask for a token$oldText" }
+            else { Add-Result $item 'would install' "$storeText; would offer the browser sign-in (would run: b6p auth login, then b6p auth status --check), or ask for a token and store it with b6p auth set$oldText" }
             $old = $null; $userTok = $null; $procTok = $null
             return
         }
@@ -1299,7 +1383,43 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 if ($g.Status -eq 'refused') { Say "    the B6PT_TOKEN variable holds a token the gateway refuses ($($g.Message))." 'warn'; $refused = $true }
             }
 
-            # 3. Ask for one (Read-PlatformToken says where to create it).
+            # 3. The browser sign-in, when someone can answer and this b6p has it (1.8.0+). b6p
+            #    stores the token itself; "b6p auth status --check" (which prints no token) then
+            #    says whether the gateway takes it. T at the question, a terminal that cannot
+            #    read an answer, or a sign-in that did not finish all go on to the pasted token.
+            $b6pCmd = Get-Command b6p -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($b6pCmd -and (Test-ConsoleInteractive) -and (Test-B6pHasLogin $b6pCmd.Source)) {
+                $choice = Read-SignInChoice
+                if ($choice -eq 'skip') {
+                    $state = if ($refused) { 'the gateway refused the stored token' } else { 'no token stored' }
+                    Add-Result $item 'needs you' "$state (sign-in skipped); run this script again, or run b6p auth login in your own terminal$note"
+                    return
+                }
+                if ($choice -eq 'browser') {
+                    $login = Invoke-B6pBrowserLogin $b6pCmd.Source $store.Exists
+                    if ($login.Started) {
+                        $c = Get-B6pCheck
+                        if ($c.Ran -and $c.Mcp -eq $true) {
+                            Write-TurnEcho 'BlueStep: signed in'
+                            Add-Result $item 'installed' "signed in through the browser (b6p auth login); b6p holds a token the gateway accepts$note"
+                            return
+                        }
+                        if ($login.ExitCode -eq 0 -and (-not $c.Ran -or $null -eq $c.Mcp) -and (Get-B6pStoreState).Exists) {
+                            Write-TurnEcho 'BlueStep: signed in (not checked yet)'
+                            Add-Result $item 'needs you' "b6p auth login finished and b6p holds a token, but it could not be checked ($($c.Detail)); run b6p auth status --check later$note"
+                            return
+                        }
+                        Write-TurnEcho 'BlueStep: not signed in'
+                        Say "    The browser sign-in did not leave b6p with a token the gateway accepts (b6p auth login exit $($login.ExitCode); check: $($c.Detail))." 'warn'
+                    } else {
+                        Write-TurnEcho 'BlueStep: not signed in (b6p did not start)'
+                        Say "    Could not start b6p auth login: $($login.Detail)" 'warn'
+                    }
+                    Say '    Next: paste a platform token instead, or press Enter there to skip and run this script again later.' 'warn'
+                }
+            }
+
+            # 4. Ask for a token (Read-PlatformToken says where to create one).
             for ($round = 1; $round -le 2; $round++) {
                 $read = Read-PlatformToken
                 $plain = $read.Token
@@ -1307,10 +1427,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 $read = $null
                 if (-not $plain) {
                     $state = if ($refused) { 'the gateway refused the stored token' } else { 'no token stored' }
-                    Add-Result $item 'needs you' "$state ($why); create a token and run this script again$note"
+                    Add-Result $item 'needs you' "$state ($why); run this script again, or run b6p auth login in your own terminal$note"
                     return
                 }
-                # 4. Does the gateway accept it? Checked before anything is stored, so a refused
+                # 5. Does the gateway accept it? Checked before anything is stored, so a refused
                 #    token never replaces the one already saved.
                 $g = Test-GatewayToken $plain
                 if ($g.Status -eq 'refused') {
@@ -1323,7 +1443,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                     Add-Result $item 'needs you' "the gateway refused the token ($($g.Message)); nothing was saved; create a new one and run this script again$note"
                     return
                 }
-                # 5. Accepted, or the gateway could not be reached (the token cannot be judged, so it
+                # 6. Accepted, or the gateway could not be reached (the token cannot be judged, so it
                 #    is kept rather than lost): store it in b6p.
                 $b = Set-B6pLogin $plain
                 if ($g.Status -eq 'ok') {
@@ -1362,7 +1482,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             $g = Test-GatewayToken $userTok
             if ($g.Status -eq 'ok') { Add-Result $item 'ok' 'B6PT_TOKEN is set for Cursor and the gateway accepts it'; return }
             if ($g.Status -eq 'refused') {
-                Add-Result $item 'needs you' "the B6PT_TOKEN user variable Cursor reads holds a token the gateway refuses ($($g.Message)): expired, revoked or replaced; put the token b6p holds there instead: $steps"
+                Add-Result $item 'needs you' "the B6PT_TOKEN user variable Cursor reads holds a token the gateway refuses ($($g.Message)): expired, revoked or replaced; put a token you created there instead (the browser sign-in's token stays inside b6p): $steps"
                 return
             }
             Add-Result $item 'needs you' "could not reach the gateway ($GatewayUrl, $($g.Message)) to check the B6PT_TOKEN variable Cursor reads; run this script again later"
