@@ -43,6 +43,6 @@ a live endpoint.)
 
 ## Related
 
-- See [new entry id](new-entry-id.md) — must `B.commit()` before reading a new entry's `shortId()`, including before using it as a relationship target.
-- See [datetime field write](datetime-field-write.md) — different field, same Graal-overload-ambiguity failure mode (silent abort, no JS catch).
+- See the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids (the id of a new entry) — must `B.commit()` before reading a new entry's `shortId()`, including before using it as a relationship target.
+- See the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids (writing a DateTimeField) — different field, a related overload problem: `.dateTimeVal(zonedDateTime)` throws "Multiple applicable overloads found"; `.val(zonedDateTime)` is the setter.
 - See [top level const tdz](../conventions/top-level-const-tdz.md) — another class of silent-termination bug (TDZ on top-level const).

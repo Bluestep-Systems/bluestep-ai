@@ -379,7 +379,7 @@ entry.fields.completedAt.val(B.time.ZonedDateTime.now());
 entry.fields.completedAt.val(B.time.Instant.now().toEpochMilli());
 ```
 
-(For setting search values against date fields in MEF queries, that format differs — see [date-format](../conventions/date-format.md). For the `.val()` vs `.dateTimeVal()` overload trap, see [datetime-field-write](datetime-field-write.md).)
+(For setting search values against date fields in MEF queries, that format differs — see the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids. The same section says why `.dateTimeVal(zonedDateTime)` throws, and how to write a DateTimeField from a string (`.dateTimeVal(string)`, never `.val(string)`).)
 
 ## Committing Writes and Formula Triggers
 

@@ -66,7 +66,7 @@ formula run context (on-demand/trigger), `meetsCriteria()` on a **unit-scoped** 
 false even for matching records — gate on the record's own form entries there instead:
 [gotchas/meetscriteria-formula-context.md](../gotchas/meetscriteria-formula-context.md).
 
-**API facts used:** `B.optUser` is `Optional<User>` (use `isPresent()`/`get()`, NOT `orElse(null)` — null isn't assignable to `User`). `user.isGlobalSuper()`, `user.primaryId()` (BaseRecord id, falls back to user id), `user.fullName()`. RecordQuery `meetsCriteria(id)` + `optById(id): Optional<Record>`. SingleSelectField `.opt(): Optional<OptionItem>`, `OptionItem.displayName()` = label text. See also [singleselect null copy](singleselect-null-copy.md), [id full vs short](id-full-vs-short.md).
+**API facts used:** `B.optUser` is `Optional<User>` (use `isPresent()`/`get()`, NOT `orElse(null)` — null isn't assignable to `User`). `user.isGlobalSuper()`, `user.primaryId()` (BaseRecord id, falls back to user id), `user.fullName()`. RecordQuery `meetsCriteria(id)` + `optById(id): Optional<Record>`. SingleSelectField `.opt(): Optional<OptionItem>`, `OptionItem.displayName()` = label text. See also [singleselect null copy](singleselect-null-copy.md), and for full vs short ids the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.
 
 ## Authoring side — creating the permission query
 

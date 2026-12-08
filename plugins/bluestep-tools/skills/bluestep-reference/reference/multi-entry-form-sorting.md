@@ -59,7 +59,7 @@ A **hidden plain-date companion field** removes both frictions — grouping beco
 and date searches become plain date searches. Add the companion at build time; retrofitting means
 backfilling every existing entry. (For the write-side mechanics of the DateTime field itself, see
 [writing date and datetime fields](api-patterns.md#writing-date-and-datetime-fields) and
-[datetime-field-write](datetime-field-write.md).)
+the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.)
 
 ## Default order, and the exception
 
