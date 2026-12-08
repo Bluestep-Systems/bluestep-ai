@@ -152,10 +152,21 @@ Locked by the task-1 live prove-out (`prove-out.md` has the full failure ladders
 - **Script resolution via `PLUGIN_ROOT`**: Codex runs hook commands from the session cwd, so
   scripts are referenced via the `PLUGIN_ROOT` env var (`CLAUDE_PLUGIN_ROOT` is set too, for
   compat) — never manifest-relative paths.
+- **Codex on Windows runs a hook command with PowerShell** (`powershell.exe -NoProfile -Command
+  "<command>"`, measured on Codex CLI 0.167, 2026-12-08), where no `sh` is on PATH and
+  `$PLUGIN_ROOT` is empty. The `sh -c '…'` command shipped up to bluestep-tools 0.52.0 ended
+  "'sh' is not recognized", exit 1, on every call, and Codex went on: the guardrails were off on
+  Windows. Each command is now one string for a POSIX shell and PowerShell (`exec sh "<wrapper>";
+  cmd /d /c "<launcher>.cmd"`), and a generated `.cmd` launcher finds Git for Windows' `sh.exe`.
+- **Codex edits arrive as `apply_patch` with the patch text in `tool_input.command`** (same
+  measurement). The edit wrappers split the patch per file and run the shared script on each
+  path with its added lines; they read the call with jq, python3, python or node.
 - **Blocking on Windows Codex is JSON-deny, not exit codes**: the Windows harness collapses hook
   exit codes to 0/1 (exit 2 is unreachable), and extra top-level JSON keys are rejected — the
-  wrappers emit exactly the `hookSpecificOutput` permission-deny with exit 0. Hooks **fail open**
-  on error, so shipped scripts must be defensive.
+  wrappers emit exactly the `hookSpecificOutput` permission-deny with exit 0. Codex **goes on with
+  the call** when a hook errors, so the wrappers turn their own problems into a deny: the shell
+  wrapper on every call, an edit wrapper on a file edit (it runs on every tool call, so anything
+  that is not an edit passes untouched).
 - **Codex agents ship via enablement, not the plugin**: bundled agent files are cached but never
   registered, so the TOML agents are delivered by the enablement step; Codex agent names allow
   only lowercase/digits/underscores (`b6p_task_implementer`, …).

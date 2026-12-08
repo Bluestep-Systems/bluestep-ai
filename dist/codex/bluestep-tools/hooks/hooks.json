@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c '\"$PLUGIN_ROOT\"/hooks/block-generated-files-codex.sh'"
+            "command": "exec sh \"$PLUGIN_ROOT/hooks/block-generated-files-codex.sh\"; cmd /d /c \"$env:PLUGIN_ROOT\\hooks\\block-generated-files-codex.cmd\""
           }
         ]
       },
@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c '\"$PLUGIN_ROOT\"/hooks/token-guard-codex.sh'"
+            "command": "exec sh \"$PLUGIN_ROOT/hooks/token-guard-codex.sh\"; cmd /d /c \"$env:PLUGIN_ROOT\\hooks\\token-guard-codex.cmd\""
           }
         ]
       }
