@@ -74,6 +74,7 @@ sed).
 | canary | *(not wired)* | Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Codex |
 | change-log | *(not wired)* | Claude Code-only `PostToolUse` log of platform writes for `/b6p-propagate`; never blocks. `shared/change-log.sh` ships but nothing runs it on Codex: the skill has the agent append the entry itself |
 | compact-reminder | *(not wired)* | Claude Code-only reminder after a compaction; `shared/compact-reminder.sh` ships but nothing runs it on Codex (the Compaction section of the project's `AGENTS.md` carries the same advice) |
+| docs-refresh | *(not wired)* | Claude Code-only `SessionStart` refresh of the local Docs copy; `shared/docs-refresh.sh` ships but nothing runs it on Codex: the reference skill has the agent read a copy a Claude Code session made on the same machine when it is under 7 days old, and the page's `.md` address otherwise |
 | tab-guard | *(not wired)* | Guards Claude Code's own browser tools, which Codex does not have; `shared/tab-guard.sh` ships but nothing runs it on Codex |
 
 The edit guardrail is matcher-less on purpose. Codex edits files

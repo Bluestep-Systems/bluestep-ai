@@ -1,6 +1,6 @@
 ---
 name: bluestep-reference
-description: On-demand BlueStep (B6P) platform reference — BsJs/RelateScript patterns, conventions, and gotchas. Consult when implementing, reviewing, or documenting a BlueStep component. This file is the manifest of single-topic instruction files (reference/, conventions/, gotchas/) with a one-line "load when" trigger for each; read it first to pick the right file.
+description: On-demand BlueStep (B6P) platform reference — BsJs/RelateScript patterns, conventions, and gotchas — and where to read the BlueStep Docs for REST, GraphQL, tokens and knowledge bases. Consult when implementing, reviewing, or documenting a BlueStep component. This file is the manifest of single-topic instruction files (reference/, conventions/, gotchas/) with a one-line "load when" trigger for each; read it first to pick the right file.
 ---
 
 # BlueStep Instruction Index
@@ -8,6 +8,31 @@ description: On-demand BlueStep (B6P) platform reference — BsJs/RelateScript p
 This is the navigation hub for the on-demand BlueStep rules. It is read when needed, not auto-loaded — Tier-1 critical rules stay in `AGENTS.md`, and the Tier-2 overviews (`b6p-platform.md`, `bsjs-development.md`) cover the high-frequency platform and BsJs material. Consult an entry below when a task needs deeper, single-topic detail; each file is self-contained and is reached in one hop from here.
 
 Entries read: `path — what it covers. Load when <trigger>.` Match the trigger keywords to the task at hand, then open that one file.
+
+## Topics the BlueStep Docs own
+
+The public BlueStep Docs are the source for these subjects:
+
+- BlueStep's own REST endpoints: file upload, email, git repositories, knowledge bases, AI conversations
+- endpoint scripts, their security, and performance best practices for them
+- GraphQL and the schema; schema apply
+- platform tokens and authentication
+- BlueStep Git and the `b6p` command line
+- knowledge bases
+- platform tools over MCP
+- GitSites
+
+For these subjects, read the Docs before acting; do not work from memory. Then also open every entry in the manifest below whose trigger matches the task: the reference still holds gotchas the Docs do not have. Where a Docs page and a file in this reference disagree, the Docs win; tell the user about the difference so the reference file gets fixed or removed.
+
+In the Docs, start at the top `README.md` and follow its links: each link says when to read the page. The usual path is top README, then a section README, then the page.
+
+Where to read the Docs, in this order:
+
+1. **The local copy.** Open `~/.bluestep/docs-copy/files/README.md` with the file-reading tool; every page is under `~/.bluestep/docs-copy/files/`. `~/.bluestep/docs-copy/state.json` holds the commit and `refreshedAt`, the time of the last refresh. On Claude Code a session-start hook keeps the copy fresh and says so at session start when it could not. Nothing refreshes the copy on Cursor or Codex, or tells a subagent, so check the date: use step 2 when the copy is missing, when a hook line said so, or when `refreshedAt` is more than 7 days old.
+2. **No usable local copy.** Fetch the page's address plus `.md` with the shell, which returns the exact text. Bash: `curl -fsS "https://gateway.bluestep.net/support/docs/README.md"`. PowerShell: `curl.exe -fsS "https://gateway.bluestep.net/support/docs/README.md"` (plain `curl` is an alias there and fails). Relative links resolve against that address; URL-encode a path with spaces (`%20`).
+3. **Last resort.** A web-fetch tool that summarizes the page, because it does not return the exact text.
+
+Component work (BsJs, merge tags, form records, conventions and their gotchas) is in the manifest below; the Docs mention some of it but do not cover it yet.
 
 ## reference/ — single-topic platform and API detail
 

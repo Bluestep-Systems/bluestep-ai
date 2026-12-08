@@ -169,8 +169,9 @@ function readHookWiring(plugin) {
   for (const [event, groups] of Object.entries(config.hooks ?? {})) {
     // SessionStart carries hooks/canary.sh, a Claude Code-only environment check (it reports a
     // missing JSON parser once per session), and hooks/compact-reminder.sh (matcher "compact",
-    // after a Claude Code compaction). Not wired here on purpose: Cursor hooks are a different
-    // surface, and both report through Claude Code's SessionStart output handling.
+    // after a Claude Code compaction), and hooks/docs-refresh.sh (matcher "startup", refreshes the
+    // local Docs copy). Not wired here on purpose: Cursor hooks are a different surface, and all
+    // three are Claude Code SessionStart hooks.
     if (event === 'SessionStart') continue;
     // PostToolUse and PostToolUseFailure carry only hooks/change-log.sh, which records platform writes for
     // /b6p-propagate and never blocks. Claude Code only for now: on Cursor the skill has the
@@ -305,6 +306,10 @@ const GUARDRAIL_NOTES = {
     "The project root is the hook's working directory, since Cursor sets no `CLAUDE_PROJECT_DIR`; if that is " +
     'not the project, the hook stays silent and the git `pre-commit` check is the gate',
   'canary.sh': "Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Cursor",
+  'docs-refresh.sh':
+    'Claude Code-only `SessionStart` refresh of the local Docs copy; `shared/docs-refresh.sh` ships but nothing ' +
+    "runs it on Cursor: the reference skill has the agent read a copy a Claude Code session made on the same " +
+    "machine when it is under 7 days old, and the page's `.md` address otherwise",
   'compact-reminder.sh':
     'Claude Code-only reminder after a compaction; `shared/compact-reminder.sh` ships but nothing runs it on ' +
     "Cursor (the Compaction section of the project's `AGENTS.md` carries the same advice)",

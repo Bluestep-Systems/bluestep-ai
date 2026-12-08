@@ -7,7 +7,8 @@
 **Relates to:** [`plugin-distribution.md`](plugin-distribution.md) (the delivery decision this
 verifies the context-mechanics of), [`instruction-tree-and-claude-only.md`](instruction-tree-and-claude-only.md)
 (the on-demand read pattern preserved), [`path-scoped-rules-evaluation.md`](path-scoped-rules-evaluation.md)
-(premises partially superseded — see G5).
+(premises partially superseded — see G5), [`docs-and-plugin-reference.md`](docs-and-plugin-reference.md)
+(later: the public BlueStep Docs become the one source, and `bluestep-reference` moves into them).
 
 ## Context
 
