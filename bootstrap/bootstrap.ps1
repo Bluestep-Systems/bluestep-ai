@@ -1303,8 +1303,13 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         $old = Enter-TurnWait 'BlueStep sign-in'
         try {
             # Start-Process -NoNewWindow keeps b6p on this console (its prompts need a terminal)
-            # and out of this function's output.
-            $p = Start-Process -FilePath $file -ArgumentList $loginArgs -NoNewWindow -Wait -PassThru
+            # and out of this function's output. No -Wait: it also waits for every process b6p
+            # started, and the browser b6p opens outlives it (first VM run: b6p had exited and
+            # the script waited on Edge's background processes for good). WaitForExit waits for
+            # b6p alone. The handle is read first so ExitCode is there afterwards.
+            $p = Start-Process -FilePath $file -ArgumentList $loginArgs -NoNewWindow -PassThru
+            $null = $p.Handle
+            $p.WaitForExit()
             $code = $p.ExitCode
         } catch {
             Write-Log "could not start b6p auth login: $($_.Exception.Message)" 'warn'

@@ -215,8 +215,13 @@ IT"; 1 when an item failed or the run stopped early.
     decision 4, where Enter skips. The offer is made only when a person can answer (input not
     redirected) and this `b6p` has the command (`b6p auth login --help`, read-only); otherwise
     the pasted token is asked for as before. The paste block points at the Docs page on creating
-    a token instead of naming menu paths. Read from `b6p` 1.8.0's source (`src/loginRun.ts`), not
-    run: the full run is on the VM test list for this release.
+    a token instead of naming menu paths. What `b6p` asks was read from `b6p` 1.8.0's source
+    (`src/loginRun.ts`). The script waits for `b6p` alone (`WaitForExit`), not with
+    `Start-Process -Wait`, which also waits for every process `b6p` started: on the first VM run
+    (2026-12-08) the sign-in finished, `b6p` exited, and the script waited on the background
+    processes of the browser `b6p` had opened until they were stopped by hand. That run then
+    reported `installed`, with a token carrying `mcp`, `kb:read`, `kb:push`, `registry:read` and
+    `tokens:self`.
 
 ## Consequences
 
