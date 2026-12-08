@@ -19,9 +19,13 @@
 # Codex sets for plugin hooks; CLAUDE_PLUGIN_ROOT is its documented compat alias
 # and held the identical value live. A $0-based guess is the last resort.
 #
-# Defensive by design: hooks fail open, so every error path here exits 0
-# silently. A crashing wrapper is a silently dead guardrail, and a wrapper bug
-# must never hard-block the user.
+# This wrapper has no matcher, so it runs on EVERY tool call and decides here
+# whether the call is a file edit. A call that is not an edit passes untouched,
+# whatever else is wrong: a wrapper problem must never block every tool. A file
+# edit it cannot check (no parser, no shared script, a patch it cannot read, a
+# shared script that crashes) is a deny: it FAILS CLOSED. It needs no jq: the
+# tool name and the patch are read with jq, python3, python or node, whichever
+# runs.
 
 # The deny JSON, message escaped with tr + sed (no parser needed), exit 0.
 deny() {
@@ -33,50 +37,125 @@ deny() {
 
 INPUT=$(cat 2>/dev/null) || exit 0
 [ -n "$INPUT" ] || exit 0
-command -v jq >/dev/null 2>&1 || exit 0
+
+# rd <parser> <name|patch> -> the call's tool_name, or the patch text of an
+# apply_patch call, read with <parser>. Codex sends the patch as ONE string in
+# tool_input.command (LIVE, Codex CLI 0.167, 2026-12-08:
+# {"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: a/b.ts\n+…"}});
+# input and patch are read too, in case a later Codex renames it.
+rd() {
+  case "$1" in
+    jq)
+      if [ "$2" = name ]; then
+        printf '%s' "$INPUT" | jq -r '.tool_name | strings' 2>/dev/null
+      else
+        printf '%s' "$INPUT" | jq -r '.tool_input | (.command // .input // .patch // empty) | strings' 2>/dev/null
+      fi
+      ;;
+    python3 | python)
+      printf '%s' "$INPUT" | "$1" -I -c '
+import json, sys
+d = json.load(sys.stdin.buffer)
+t = d.get("tool_input") or {}
+v = d.get("tool_name") if sys.argv[1] == "name" else (t.get("command") or t.get("input") or t.get("patch"))
+if isinstance(v, str):
+    sys.stdout.buffer.write(v.encode("utf-8"))
+' "$2" 2>/dev/null
+      ;;
+    node)
+      printf '%s' "$INPUT" | node -e '
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  let d;
+  try { d = JSON.parse(s); } catch (e) { process.exit(1); }
+  const t = (d && d.tool_input) || {};
+  const v = process.argv[1] === "name" ? d && d.tool_name : t.command || t.input || t.patch;
+  if (typeof v === "string") process.stdout.write(v);
+});
+' "$2" 2>/dev/null
+      ;;
+  esac
+}
+
+# Pick the parser by running it on the real input, not with command -v alone:
+# on Windows python3.exe and python.exe can be Store aliases that only print
+# "Python was not found" (the #243 case).
+TOOL=""
+PARSER=""
+for c in jq python3 python node; do
+  command -v "$c" >/dev/null 2>&1 || continue
+  TOOL=$(rd "$c" name) && [ -n "$TOOL" ] && { PARSER=$c; break; }
+  TOOL=""
+done
+
+if [ -z "$PARSER" ]; then
+  # Nothing could read the call. If the raw text names a file-edit tool, block;
+  # otherwise it is not ours to judge.
+  case "$INPUT" in
+    *'"apply_patch"'* | *'"Edit"'* | *'"Write"'* | *'"MultiEdit"'* | *'"NotebookEdit"'*)
+      deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) cannot read its input (none of jq, python3, python or node read it), so it cannot tell whether this edit is safe. Install Node, Python or jq, or report this if one of them is installed."
+      ;;
+  esac
+  exit 0
+fi
+
+#   * Edit / Write / MultiEdit / NotebookEdit — the Claude Code-compatible tool
+#     names, whose stdin the shared script already understands: passed through
+#     UNCHANGED.
+#   * apply_patch — how Codex edits files. The patch is split per file below.
+#   * anything else — not an edit, nothing to check.
+case "$TOOL" in
+  Edit | Write | MultiEdit | NotebookEdit | apply_patch) ;;
+  *) exit 0 ;;
+esac
 
 ROOT="${PLUGIN_ROOT:-}"
 [ -n "$ROOT" ] || ROOT="${CLAUDE_PLUGIN_ROOT:-}"
 if [ -z "$ROOT" ]; then
-  ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || exit 0
+  ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) cannot find its plugin folder, so it cannot tell whether this edit is safe. Reinstall or update the bluestep-tools plugin."
 fi
 SHARED="$ROOT/hooks/shared/block-generated-files.sh"
-[ -f "$SHARED" ] || exit 0
+[ -f "$SHARED" ] || deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) cannot find its script, so it cannot tell whether this edit is safe. Reinstall or update the bluestep-tools plugin."
 
-# No matcher in hooks.json for the edit hooks, so this fires on every
-# PreToolUse and filters here.
-#   * Edit / Write / MultiEdit / NotebookEdit — the Claude Code-compatible tool
-#     names, whose stdin the shared script already understands: passed through
-#     UNCHANGED.
-#   * apply_patch — Codex's documented file-edit interception point, but its
-#     tool_input shape is UNVERIFIED (see hooks/README.md). Best effort: pull a
-#     file path and the incoming text out of the fields that plausibly carry
-#     them; if the shape is unrecognizable, fail open rather than guess.
-#   * anything else — not an edit, nothing to check.
-TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null) || exit 0
-case "$TOOL" in
-  Edit|Write|MultiEdit|NotebookEdit)
-    PAYLOAD="$INPUT"
-    ;;
-  apply_patch)
-    PAYLOAD=$(printf '%s' "$INPUT" | jq -c '
-      (.tool_input // {}) as $ti
-      | (($ti.file_path // $ti.path // $ti.filename
-          // (($ti.changes // {}) | if type == "object" then (keys | first) else null end)) // "") as $path
-      | (($ti.content // $ti.new_content // $ti.new_string // $ti.patch // $ti.input // "")) as $text
-      | if ($path | type) == "string" and $path != "" and ($text | type) == "string"
-        then {tool_name: "Write", tool_input: {file_path: $path, content: $text}}
-        else empty
-        end' 2>/dev/null) || exit 0
-    [ -n "$PAYLOAD" ] || exit 0
-    ;;
-  *)
-    exit 0
-    ;;
-esac
+# check <payload> -> returns when the shared script allows this one Claude
+# Code-shaped payload; denies (and exits) when it blocks or does not run.
+check() {
+  MSG=$(printf '%s' "$1" | bash "$SHARED" 2>&1 >/dev/null)
+  STATUS=$?
+  case "$STATUS" in
+    0) return 0 ;;
+    2) deny "$MSG" ;;
+    *) deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) failed to run (exit $STATUS), so it cannot tell whether this edit is safe. Reinstall or update the bluestep-tools plugin." ;;
+  esac
+}
 
-MSG=$(printf '%s' "$PAYLOAD" | "$SHARED" 2>&1 >/dev/null)
-STATUS=$?
-[ "$STATUS" -eq 2 ] || exit 0
+if [ "$TOOL" != apply_patch ]; then
+  check "$INPUT"
+  exit 0
+fi
 
-deny "$MSG"
+# One Write-shaped payload per file the patch touches, one per line: the path
+# from its "*** Add File: / Update File: / Delete File:" header (and the target
+# of a "*** Move to:"), the content its added ("+") lines. Removed and context
+# lines are left out: a patch that takes text out must not be blocked for it.
+# tr and sed do the JSON escaping before awk sees the text (tabs become spaces,
+# other control characters go), so awk only joins lines.
+PATCH=$(rd "$PARSER" patch)
+PAYLOADS=$(printf '%s\n' "$PATCH" | tr '\t' ' ' | tr -d '\000-\010\013-\037' | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '
+function out(p, b) { printf "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"%s\",\"content\":\"%s\"}}\n", p, b }
+function flush() { if (path != "") out(path, body); path = ""; body = "" }
+/^\*\*\* (Add|Update|Delete) File: / { flush(); path = $0; sub(/^\*\*\* [A-Za-z]+ File: /, "", path); next }
+/^\*\*\* Move to: / { dest = $0; sub(/^\*\*\* Move to: /, "", dest); if (dest != "") out(dest, ""); next }
+/^\*\*\* / { next }
+/^\+/ { if (path != "") body = body substr($0, 2) "\\n" }
+END { flush() }
+' 2>/dev/null)
+
+[ -n "$PAYLOADS" ] || deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) could not read the files this patch touches, so it cannot tell whether this edit is safe. Reinstall or update the bluestep-tools plugin."
+
+while IFS= read -r ONE; do
+  [ -z "$ONE" ] || check "$ONE"
+done <<EOF
+$PAYLOADS
+EOF
+exit 0

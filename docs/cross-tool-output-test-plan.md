@@ -277,7 +277,9 @@ tooling.
         `block-inline-frontend` from post-hoc advisory to blocking on Cursor (and update
         `dist/cursor/bluestep-tools/hooks/README.md`'s degradation table).
       - Content absent → the advisory degradation stands; mark the register row LIVE.
-- [ ] **5.3 Codex `apply_patch` stdin capture (WSL).** On WSL Codex CLI with the probe
+- [ ] **5.3 Codex `apply_patch` stdin capture (WSL).** *(Measured on Windows, Codex CLI 0.167,
+      2026-12-08: the patch is one string in `tool_input.command`; the wrappers read that since
+      bluestep-tools 0.52.1. What is left here is the same capture on WSL/POSIX.)* On WSL Codex CLI with the probe
       plugin installed, perform a file edit so it goes through `apply_patch`, and capture
       the raw PreToolUse stdin from the probe log. **Paste the JSON verbatim into
       `prove-out.md`.** Compare the field names against what the shipped wrappers accept
