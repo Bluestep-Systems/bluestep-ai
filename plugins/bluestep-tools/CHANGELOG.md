@@ -11,6 +11,64 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.54.0] — 2026-12-08
+
+### Changed
+
+- **Dates, times and ids in scripts moved to the BlueStep Docs.** This is the first set of
+  `bluestep-reference` pages to leave the plugin. Eight files became three pages in the
+  [Docs](https://gateway.bluestep.net/support/docs), under "BlueStep.js (BSJS)" → "Dates, times
+  and ids":
+  - **"Dates in scripts"** holds `reference/localdate-parse.md`, `reference/chronounit-months.md`,
+    `reference/user-zone-id.md` and the date-search part of `conventions/date-format.md`.
+  - **"Date and time fields"** holds `reference/datetime-field-write.md`,
+    `reference/timefield-vs-datetimefield.md` and the part of `conventions/date-format.md` about
+    writing a date-time field from a string.
+  - **"Ids"** holds `reference/id-full-vs-short.md` and `reference/new-entry-id.md`.
+
+  The pages were rewritten and checked on a live run before they went in, so they say a few things
+  the old files did not: the form of a record's and an entry's full id, where a short id finds
+  nothing, and that a date-time string goes through `dateTimeVal(string)`.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" gains
+  the subject, with the words the eight old lines were found by (`LocalDate`, month difference,
+  `userZoneId`, an `addSearch` date filter, `dateTimeVal`, `TimeField`, full and short ids, a new
+  entry's id).
+- **For script work the agent starts at `Building/BSJS/README.md`.** For a formula, an endpoint
+  script or a merge report the skill now names that page as the first one to open in the Docs,
+  in place of the top README: it lists the script subjects the Docs hold.
+- **On Claude Code the agent no longer opens `state.json` first.** The session-start hook keeps
+  the local copy of the Docs fresh and says so when it could not, so with no such line the agent
+  reads the pages straight away. On Cursor and Codex, where nothing refreshes the copy, the skill
+  still has the agent check the date in `state.json`.
+- **Twelve mentions of the eight files, in six reference pages, now name the Docs section**:
+  `bsjs-development.md`, `reference/api-patterns.md`, `reference/dpn-dashboard-framework.md`,
+  `reference/multi-entry-form-sorting.md`, `reference/relationship-field-set.md` and
+  `reference/staff-query-permission-gating.md`.
+
+### Removed
+
+- The eight files above and their eight lines in the `bluestep-reference` manifest. The
+  three Docs pages replace them.
+
+### Fixed
+
+Four lines in pages that stay, which the live run for the Docs pages proved wrong:
+
+- `bsjs-development.md`: a date-time field is written from a string with `.dateTimeVal(string)`,
+  in the form `M/D/YYYY h:mmAM` (a leading zero is optional), and an ISO 8601 string fails with a
+  `FieldValidationException`. `.val(string)` throws a `ClassCastException` on any string. The
+  page used to say `.dateTimeVal(isoString)` was a way around the format.
+- `reference/api-patterns.md`: its note on writing date fields now says that
+  `.dateTimeVal(zonedDateTime)` throws and that a string goes through `.dateTimeVal(string)`,
+  never `.val(string)`.
+- `reference/relationship-field-set.md`: `.dateTimeVal(zonedDateTime)` throws "Multiple
+  applicable overloads found"; the page used to call it a silent abort. `.val(zonedDateTime)` is
+  the setter.
+- `reference/dpn-dashboard-framework.md`: the endpoint takes the full id. A short id finds
+  nothing through a query's `optById` (an empty Optional, no error); the page used to say either
+  id works.
+
 ## [plugin 0.53.0] — 2026-12-07
 
 ### Added
