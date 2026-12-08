@@ -11,6 +11,15 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.56.1] — 2026-12-08
+
+### Changed
+
+- **`/b6p-setup` hands over bootstrap 1.5.0.** The one-line command in step 1 now names
+  `bootstrap-v1.5.0`, and the sentence that says what the script does matches it: the script
+  signs the user in to BlueStep in their browser (`b6p auth login`) and takes a pasted platform
+  token only on a machine with no browser.
+
 ## [plugin 0.56.0] — 2026-12-08
 
 ### Changed
