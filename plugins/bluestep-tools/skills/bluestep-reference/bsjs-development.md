@@ -118,25 +118,26 @@ in [gotchas/common-gotchas.md](gotchas/common-gotchas.md).
 
 Three silent-failure facts — wrong output, not an error:
 
-- **Writing a date/datetime field BY STRING accepts `M/D/YYYY h:mmAM`; an ISO 8601 string is
-  rejected by a validation regex.** The ISO `parse("2026-05-15")` example above primes
-  exactly the wrong instinct — parse formats and string-write formats are different things. The
-  verified accepted form is non-padded month/day/hour, no seconds, no space before the meridiem
-  (e.g. `7/30/2026 2:05PM`); padded or seconds-bearing variants are unconfirmed. Scope this
-  correctly: string writes are a **different path** from the typed `.val(zonedDateTime)` setter
-  and the `.dateTimeVal(isoString)` overload (`reference/datetime-field-write.md` — those are not
-  subject to this regex), and also a different path from `addSearch` query values
-  (`conventions/date-format.md`).
+- **Writing a date-time field BY STRING goes through `.dateTimeVal(string)` and takes
+  `M/D/YYYY h:mmAM`; an ISO 8601 string fails with a `FieldValidationException`.** The ISO
+  `parse("2026-05-15")` example above primes exactly the wrong instinct — parse formats and
+  string-write formats are different things. The accepted form has slashes, a four-digit year
+  and an optional 12-hour time with no seconds and no space before the meridiem (e.g.
+  `7/30/2026 2:05PM`); the pattern makes a leading zero optional. `.val(string)` is not a way
+  in: `.val()` takes a `ZonedDateTime` and throws a `ClassCastException` on any string.
+  `addSearch` query values follow their own rules. (All of it: BlueStep Docs, BlueStep.js
+  (BSJS) → Dates, times and ids.)
 - **Raw serialized date values use a 0-indexed month** — `6` = July in stored/serialized form
   (e.g. the XMLEncoder `xml` blobs `formRows` returns; see
   `reference/mcp-read-multi-entry-forms.md`). This does **not** apply to `B.time`/`java.time`
-  values — `getMonthValue()` is 1-indexed (`reference/chronounit-months.md`). A one-month misread
+  values — `getMonthValue()` is 1-indexed (BlueStep Docs, BlueStep.js (BSJS) → Dates, times and
+  ids). A one-month misread
   survives review; know which surface you're reading.
 - **`ZonedDateTime.toString()` is NOT valid ISO 8601** — it appends the zone id in brackets
   (`2026-07-30T12:00:00-06:00[US/Mountain]`), and a browser `new Date(...)` on that returns
   `Invalid Date`. Rule: **emit `.toInstant().toString()` for any browser consumer.** The
   server-side value looks correct in a log; the failure only surfaces in the browser. (Zone
-  handling: `reference/user-zone-id.md`.)
+  handling: BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.)
 
 ### `B.queries` — query objects
 
@@ -207,7 +208,7 @@ formulas). A post-save's `B` is a `CurrentRecordB`, which has none.
 const newEntry = someForm.newEntry();
 newEntry.fields.name.val("test");
 B.commit();
-const id = newEntry.id().shortId();   // the real id only after commit; "0" before (reference/new-entry-id.md)
+const id = newEntry.id().shortId();   // the real id only after commit; "0" before (BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids)
 ```
 
 `B.commit(messagesConsumer)` (in an endpoint, reported 2026-11 from a live run): on a successful

@@ -9,8 +9,8 @@ A reference architecture for a dashboard that pulls per-entity, per-date-range d
 ## Endpoint: parameterized data service
 `scripts/app.ts` reads a few URL params and returns JSON. The point of the pattern: **one endpoint, many shapes of data via params.**
 
-- `entityid` — which entity (accept short id OR full `Class___Short`; resolve via the query's `optById(id)`).
-- `startdate` / `enddate` — ISO `YYYY-MM-DD` window. Per-entry filtering can use a plain string compare (`dateStr < startDate || dateStr > endDate`) since ISO sorts lexically. A top-level query instead uses `addSearch(<form>,<field>,'>=', MM/dd/yyyy)` — note the **format flip to MM/dd/yyyy** for `addSearch` (see [date format](../conventions/date-format.md)), wrapped in try/finally with `clearSearchAndSort()`.
+- `entityid` — which entity (take the full `Class___Short` id and resolve it via the query's `optById(id)`; a short id finds nothing on a query — an empty Optional, no error).
+- `startdate` / `enddate` — ISO `YYYY-MM-DD` window. Per-entry filtering can use a plain string compare (`dateStr < startDate || dateStr > endDate`) since ISO sorts lexically. A top-level query instead uses `addSearch(<form>,<field>,'>=', MM/dd/yyyy)` — note the **format flip to MM/dd/yyyy** for `addSearch` (see the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids), wrapped in try/finally with `clearSearchAndSort()`.
 - `action` — the response-mode discriminator: e.g. `daily` (default; per-day buckets), `weekly` (aggregated week rows), or `full` (daily buckets + weeks). One endpoint, several payload shapes.
 
 Response envelope is always `{ success, ...keys, ... }` with `sendError(status, msg)` emitting `{ success:false, error }`. Missing params → 400 with a list of which were missing. Whole body in try/catch → 500. Reads via a query/field manifest (each query lists the exact fields to load). `config.json`: `transactionReadonly:false`, a generous `transactionTimeout`, and a small `sandbox`. Output via `response.out(JSON.stringify(...))` (see [endpoint output channel](endpoint-output-channel.md)).
