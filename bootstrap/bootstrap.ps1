@@ -1351,6 +1351,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         try {
             # 1. b6p holds a token: keep it if the gateway takes it.
             $refused = $false
+            $holdsToken = $store.Exists
             if ($store.Exists) {
                 $c = Get-B6pCheck
                 if ($c.Ran -and $c.Mcp -eq $true) {
@@ -1364,8 +1365,15 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                     Add-Result $item 'needs you' "b6p holds a token, but it could not be checked ($($c.Detail)); run b6p auth status --check later$note"
                     return
                 }
-                Say "    b6p's token was refused ($($c.Detail)): it is expired, revoked, or lacks the mcp scope. A new one is needed." 'warn'
-                $refused = $true
+                if ($c.Reason -eq 'token-missing') {
+                    # The login file outlives "b6p auth clear" and "b6p auth logout" (seen in the
+                    # VM): the file is there, the token is not. That is "no token", not a refusal.
+                    Say '    b6p has a login file but no token in it (signed out or cleared).'
+                    $holdsToken = $false
+                } else {
+                    Say "    b6p's token was refused ($($c.Detail)): it is expired, revoked, or lacks the mcp scope. A new one is needed." 'warn'
+                    $refused = $true
+                }
             }
 
             # 2. No usable token in b6p, but an earlier setup left one in B6PT_TOKEN: move it into
@@ -1378,7 +1386,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                     else { Add-Result $item 'failed' "the gateway accepted the token from B6PT_TOKEN, but $($b.Detail)" }
                     return
                 }
-                if ($g.Status -ne 'refused' -and -not $store.Exists) {
+                if ($g.Status -ne 'refused' -and -not $holdsToken) {
                     # Cannot judge it, and b6p has nothing: store it rather than lose it.
                     $b = Set-B6pLogin $old
                     $bText = if ($b.Ok) { 'stored it in b6p unchecked' } else { $b.Detail }
@@ -1401,7 +1409,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                     return
                 }
                 if ($choice -eq 'browser') {
-                    $login = Invoke-B6pBrowserLogin $b6pCmd.Source $store.Exists
+                    $login = Invoke-B6pBrowserLogin $b6pCmd.Source $holdsToken
                     if ($login.Started) {
                         $c = Get-B6pCheck
                         if ($c.Ran -and $c.Mcp -eq $true) {

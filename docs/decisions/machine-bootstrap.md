@@ -221,7 +221,14 @@ IT"; 1 when an item failed or the run stopped early.
     (2026-12-08) the sign-in finished, `b6p` exited, and the script waited on the background
     processes of the browser `b6p` had opened until they were stopped by hand. That run then
     reported `installed`, with a token carrying `mcp`, `kb:read`, `kb:push`, `registry:read` and
-    `tokens:self`.
+    `tokens:self`. `b6p auth clear` leaves the login file in place with no token in it, and the
+    check then answers `token-missing`: the script treats that as "no token", not as a refused
+    one. Measured the same day in the test VM (clean checkpoint, standard user, Windows
+    PowerShell 5.1) with the fixed script: a new machine with a browser (the sign-in took about
+    a minute and the script went on by itself), a second run (`ok`, 10 s, no question),
+    `-SkipToken`, `-DryRun`, `T` with a pasted token, `S`, an answer that is none of the three
+    (asked again), and an old `B6PT_TOKEN` moved into `b6p`. Not run: a sign-in that does not
+    finish, a refused token in `b6p`, and the Cursor and Codex lines with the final script.
 
 ## Consequences
 
