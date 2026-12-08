@@ -1232,14 +1232,15 @@ else
     DFETCHING="it is being fetched in the background"; DFAILED="the last fetch failed ("
     why=""
     dr() { # copy-folder gateway-address sync(1 or "") [PATH override] -> DR_OUT, DR_ERR, DR_RC
-      local copy=""
+      # DR_HOOK, when set, is the copy of the hook to run in place of the plugin's own.
+      local copy="" hook="${DR_HOOK:-$H/docs-refresh.sh}"
       DR_OUT=""; DR_ERR="not run"; DR_RC=99
       [ -n "$1" ] && copy=$(natpath "$1")
       if [ -z "$copy" ] || [ -z "$2" ]; then
         echo "  FAIL  docs-refresh test bug: empty copy folder or gateway address; the hook was not run"; fail=$((fail+1)); return 1
       fi
-      if [ -n "$4" ]; then DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" PATH="$4" "$BASH_BIN" "$H/docs-refresh.sh" 2>"$DT/stderr" </dev/null); DR_RC=$?
-      else DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" bash "$H/docs-refresh.sh" 2>"$DT/stderr" </dev/null); DR_RC=$?; fi
+      if [ -n "$4" ]; then DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" PATH="$4" "$BASH_BIN" "$hook" 2>"$DT/stderr" </dev/null); DR_RC=$?
+      else DR_OUT=$(BLUESTEP_DOCS_COPY_DIR="$copy" BLUESTEP_DOCS_BASE="$2" BLUESTEP_DOCS_REFRESH_SYNC="$3" bash "$hook" 2>"$DT/stderr" </dev/null); DR_RC=$?; fi
       DR_ERR=$(cat "$DT/stderr")
     }
     need() { "${@:2}" || why="$why; $1"; }   # what-is-wrong command... : notes it when the command fails
@@ -1593,6 +1594,31 @@ print("{\n  \"commit\": \"" + "b" * 40 + "\",\n  \"refreshedAt\": \"" + (n - d.t
     need "stdout is not exactly one line" one_line "$DR_OUT"
     need "requests were made: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
     dfin "last check failed, a copy with no refreshedAt → one 'has no recorded refresh date' line"
+
+    # Where the refresh script is. It lives in the reference skill, one copy, and the hook finds it
+    # from its own folder: one folder up from hooks/ in the plugin, two up from hooks/shared/ in
+    # the generated trees. Each generated tree must carry the script unchanged, or the hook copy
+    # there would point at nothing.
+    DRS="skills/bluestep-reference/scripts/docs-refresh.mjs"
+    if [ -f "$ROOT/plugins/bluestep-tools/$DRS" ] && [ ! -e "$H/docs-refresh.mjs" ]; then
+      echo "  PASS  the refresh script is in the reference skill, and no second copy is beside the hook"; pass=$((pass+1))
+    else echo "  FAIL  the refresh script is not at plugins/bluestep-tools/$DRS, or a copy is still in hooks/"; fail=$((fail+1)); fi
+    for dtool in cursor codex; do
+      DTREE="$ROOT/dist/$dtool/bluestep-tools"
+      if cmp -s "$ROOT/plugins/bluestep-tools/$DRS" "$DTREE/$DRS"; then
+        echo "  PASS  dist/$dtool carries the refresh script, byte-identical to the source"; pass=$((pass+1))
+      else echo "  FAIL  dist/$dtool/bluestep-tools/$DRS is missing or differs from the source (run npm run gen)"; fail=$((fail+1)); fi
+      DR_HOOK="$DTREE/hooks/shared/docs-refresh.sh" dfirst "$DT/dist-$dtool/docs-copy" "the hook copy in dist/$dtool (hooks/shared/) finds the script two folders up → the same first fetch works"
+    done
+
+    # The hook alone in a folder, with no plugin tree around it: nothing to start, so nothing is said.
+    DAL="$DT/alone/docs-copy"; mkdir -p "$DT/alone/hooks"; cp "$H/docs-refresh.sh" "$DT/alone/hooks/docs-refresh.sh"
+    dmode ok
+    DR_HOOK="$DT/alone/hooks/docs-refresh.sh" dr "$DAL" "$DBASE" 1
+    need "stdout is not empty" [ -z "$DR_OUT" ]
+    need "requests were made: $(dreqs)" [ "$(grep -c . "$DCTL/requests.log")" = 0 ]
+    need "the copy folder was created" [ ! -e "$DAL" ]
+    dfin "the hook with no refresh script in reach → empty output, no request, nothing created"
   fi
   docs_cleanup
 fi

@@ -2,8 +2,8 @@
 
 **Status:** Accepted (2026-12-07). The first release adds a section to the `bluestep-reference`
 skill, the `docs-refresh` hook (Claude Code only) and one read rule in the project settings; it
-removes nothing from the reference. The move of the reference pages is later work (see **Still
-open**).
+removes nothing from the reference. The reference pages then move in batches (see **The move**);
+the measured result is written here when the last batch is done.
 
 **Date:** 2026-12-07
 
@@ -119,6 +119,69 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
     plugin loaded from a folder; a plugin installed from the marketplace was not checked. The
     `curl` fallback has no such rule: where a shell command asks, it still asks.
 
+## The move
+
+How the reference pages get into the Docs. Decisions 1 to 10 stand; these carry out decision 3.
+
+11. **What stays in the plugin.** Three files are steps of the plugin's own skills and hooks, not
+    platform knowledge, and keep their paths: `conventions/close-out.md`,
+    `conventions/client-data.md`, and the procedure part of
+    `conventions/mcp-platform-authoring.md` (its platform facts move). Text for the older `b6p`
+    (0.8.x, WebDAV, deploy-lib) stays too, beside `skills/b6p-push/references/legacy-082.md`,
+    until no org needs it; it does not go to the Docs. Notes about the older gateway tool set are
+    dropped. The rules text `/b6p-setup` writes stays; only its pointers change.
+12. **Batches, each behind a measured gate.** A batch is: write the Docs pages, check them, push,
+    measure, delete from the plugin, release. A few typical tasks run three times each on Claude
+    Code, before and after. Each run records whether the right page was opened, the reads until
+    it was open, and the tokens loaded for reference (estimated as characters ÷ 4, the same on
+    both sides). A batch's pages are deleted from the plugin only when all three hold:
+    - **Found.** Every task that found its page before finds it in all three runs.
+    - **Reads.** The middle value is at most two more than before.
+    - **Tokens.** The middle value is at most 3,000 more than before. The margin is there
+      because, during the move, the agent loads both the manifest and the Docs READMEs; going to
+      the Docs costs about 2,000 by itself.
+
+    The fourth rule is for the end: with the manifest gone, tokens are lower than before the move
+    on every task. If they are not, this record says so. A batch that fails stays in both places,
+    and the Docs page is the one that gets edited.
+13. **A stub at four old paths.** The rules file of a project already set up names four reference
+    files that move: `reference/import-scope.md`, `conventions/separate-files.md`,
+    `bsjs-development.md` and `b6p-platform.md`. Each leaves a stub: a few lines that say the
+    page moved to the Docs and that the skill says where to read. A stub holds no platform fact.
+    The four go last, in the same release as a new rules template whose pointers name the Docs,
+    so `/b6p-setup` updates a project already set up
+    ([`per-project-migrations.md`](per-project-migrations.md)). A project that never runs it
+    again lands on a stub. The stubs come out in a later release.
+14. **Who pushes.** Only BlueStep staff can push to the Docs, and there is still no review step
+    there (decision 4). So one maintainer of this plugin reads each batch's diff and the results
+    of its checks (links, page metadata, a scan for content that is not category-level, and a
+    list of each page's facts ticked against the new text), then pushes. An agent writes the
+    pages in a local clone; it never pushes and never runs a command that prints a token. After a
+    push the live pages are read back, and a short update lists the pages added and the existing
+    pages changed. A mistake that is already live is fixed with a new commit. The plugin half of
+    a batch (deletions and pointers) goes through a pull request and CI here, as always.
+15. **One page is named.** Decision 5 says the skill section names subjects, not pages. There is
+    one exception: it names `Building/BSJS/README.md`, the start page of the section the moved
+    script pages go to. From there any page is three reads away: that README, a sub-folder's
+    README, the page. Without it the agent would look for the section again on every script
+    task. A check before each push confirms the path still exists, so a rename is caught there.
+16. **The refresh script lives in the skill folder**, at
+    `skills/bluestep-reference/scripts/docs-refresh.mjs`, in one copy. A skill's files are
+    emitted to Cursor and Codex as they are; the script was not when it sat beside the hook, so
+    those tools had nothing to run. The `SessionStart` hook (still Claude Code only) finds the
+    script from its own folder and stays silent when it is not there. Cursor and Codex have no
+    such hook, so for them: `/b6p-setup` runs the script once, on every tool, and the skill tells
+    the agent to run it before reading when `state.json` shows no copy or one older than 7 days.
+    On Windows a Cursor agent ran the script and got the copy. A Codex agent in its default
+    sandbox (no network, writing only in the project) ran it too, got exit 0 and no copy: the
+    script is silent by design, and `curl` is blocked the same way. So neither text trusts the
+    exit code: the agent reads `state.json` again, and with still no fresh copy it gives the user
+    the command to run in their own terminal. Reading a copy that is already there works on
+    both.
+17. **No copy of the Docs is packaged in the plugin.** A packaged copy would be a second source
+    that goes stale between releases, which is what decision 2 removes. What that costs is in the
+    consequences.
+
 ## Consequences
 
 - A fix in the Docs reaches every agent without a plugin release.
@@ -129,10 +192,13 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
   download of the Docs (about 400 KB) when they changed.
 - Two new patterns ship: a hook that makes a network request and writes outside the project,
   and platform knowledge that is read from outside the plugin.
-- **Cursor and Codex get the skill section but no hook.** They read the copy only if a Claude
-  Code session on the same machine made one; otherwise they fetch the `.md` address. Whether
-  their agents can read a file under the home folder, and whether `curl` works from their
-  shell, is not checked yet.
+- **With no local copy and no network, an agent has no platform reference** (decision 17). It
+  says so in one line and states no platform fact from memory. Before the move the plugin's pages
+  could be read offline; after it, only what decision 11 keeps is on disk. This is accepted.
+- **Cursor and Codex get the skill section but no hook.** They have the copy when a Claude Code
+  session on the same machine made one, or through decision 16; otherwise they fetch the `.md`
+  address, which needs the network their sandbox may block. On Windows both read the copy under
+  the home folder in the first batch's runs.
 - **Reaching a Docs page takes two or three reads; a reference page takes one through the
   manifest.** On the other side, the manifest is about 46 KB every time the skill fires, and a
   Docs lookup loads only the READMEs on the way and the page. Which costs less is not measured
@@ -140,10 +206,10 @@ once. Two: everything moves to the Docs. The second was chosen, with the Docs' o
 
 ## Still open
 
-- **The move itself.** About 93 pages, to be planned as its own piece of work: where each page
-  goes in the Docs, in what order, and in batches, not all at once. Tokens and reads are
-  measured on a few typical tasks before and after each batch, so a batch that makes agents
-  slower or lose a page is caught before the plugin page is deleted.
+- **The move's result.** About 93 pages, one batch at a time (decision 12). The measured result,
+  batch by batch, and whether tokens ended lower are written here when the last batch is done.
+- **The new skill and setup text on Cursor and Codex** (decision 16) has not been run by an agent
+  yet; only the script was. A Codex session with a wider sandbox was not run either.
 - **The rules text `/b6p-setup` writes.** It stays in the plugin for now, as a separate task:
   the per-project migrations key on its marker and setup works offline today.
 - **macOS, Linux, Cursor and Codex** are not run yet (decisions 9 and 10, and the consequences

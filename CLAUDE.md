@@ -66,8 +66,10 @@ conversationally.
   writes for `/b6p-propagate`; it never blocks and never prints → `change-propagation.md`.
   `docs-refresh.sh` (`SessionStart`, Claude Code only) keeps a local copy of the public BlueStep
   Docs at `~/.bluestep/docs-copy/`, which agents read for what the Docs cover; it starts the refresh in the
-  background so the session never waits; `BLUESTEP_DOCS_REFRESH=off` turns it off →
-  `docs-and-plugin-reference.md`.
+  background so the session never waits; `BLUESTEP_DOCS_REFRESH=off` turns it off. The refresh
+  itself is `skills/bluestep-reference/scripts/docs-refresh.mjs`, one copy that ships to all three
+  tools; `/b6p-setup` and the skill run it where there is no hook, and neither trusts its exit
+  code (it is silent and exits 0) → `docs-and-plugin-reference.md`.
 - **Machine bootstrap.** `bootstrap/bootstrap.ps1` installs the tools per user at the versions and
   SHA-256 in `plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json`, the one file the
   skills also read minimums from. The user runs it; an agent hands it over, never runs it. A change

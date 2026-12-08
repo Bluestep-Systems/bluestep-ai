@@ -54,6 +54,9 @@ and business context wrapped around it leaks.
    Do not paste the originating component's org/ID, the client's domain specifics, or "X asked for
    this" attribution into shared instruction content.
 
+5. **The same rule covers what this repo's maintainers write into the public BlueStep Docs**
+   ([`docs-and-plugin-reference.md`](docs-and-plugin-reference.md)).
+
 ## Consequences
 
 - The instruction tree keeps its engineering value while shedding customer-identifying provenance;

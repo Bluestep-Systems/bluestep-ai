@@ -191,8 +191,8 @@ with the token stored in `b6p` the plugin page shows `bluestep-gateway` connecte
 - `agents/` — the three BlueStep subagents.
 - `hooks/` — `block-generated-files.sh`, `tab-guard.sh` (Claude Code only), `token-guard.sh`
   (Claude Code and Codex), the session `canary.sh`, the after-compaction `compact-reminder.sh` and
-  `docs-refresh.sh` with its `docs-refresh.mjs` (the local copy of the BlueStep Docs; all Claude
-  Code only), wired in `hooks.json`.
+  `docs-refresh.sh` (the local copy of the BlueStep Docs; it starts
+  `skills/bluestep-reference/scripts/docs-refresh.mjs`; all Claude Code only), wired in `hooks.json`.
 - `output-styles/` — `plain-answers.md`, the opt-in Claude Code output style `/b6p-setup` offers.
 - `.mcp.json` — bundles the `bluestep-gateway` MCP server.
 - `mcp/` — `b6p-mcp-headers` (and a `.cmd` twin for Windows), the gateway's header helper on

@@ -11,6 +11,38 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.54.0] — 2026-12-08
+
+### Added
+
+- **`/b6p-setup` fetches the local copy of the BlueStep Docs, on every tool.** Its machine step
+  runs the refresh once and puts one line in the report: the Docs commit and date, the stored
+  error, or that nothing was written, with the command to run in your own terminal. It never
+  fails or holds up setup. `BLUESTEP_DOCS_REFRESH=off` skips it.
+- **Cursor, Codex and subagents refresh the copy themselves.** Where no hook keeps the copy
+  fresh, the `bluestep-reference` skill tells the agent to run the refresh when the copy is
+  missing or over 7 days old, and to read `state.json` again afterwards. With no copy and no
+  network the agent says so in one line and states no platform fact from memory.
+
+### Changed
+
+- **The refresh script moved into the skill:** `hooks/docs-refresh.mjs` is now
+  `skills/bluestep-reference/scripts/docs-refresh.mjs`, one copy. Skill files ship to Cursor and
+  Codex as they are, so those tools now have the script; before, they had only the hook that
+  started it. The Claude Code hook finds the script from its own folder and says nothing when it
+  is not there.
+
+### Known limits
+
+- **A sandbox can stop the refresh without an error.** The script prints nothing and exits 0
+  whatever happened. On Windows a Cursor agent ran it and got the copy; a Codex agent in its
+  default sandbox (no network, writing only in the project) got exit 0 and no copy. That is why
+  both texts check `state.json` and hand you the command when nothing was written. Reading a copy
+  that is already there works on both.
+- No agent has run the new setup and skill text on Cursor or Codex yet; only the script was run.
+
+→ `docs/decisions/docs-and-plugin-reference.md` (decisions 11 to 17)
+
 ## [plugin 0.53.0] — 2026-12-08
 
 ### Added
