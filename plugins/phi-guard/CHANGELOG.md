@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5 — 2026-12-08
+
+> **Hooks changed:** Codex users must re-trust the plugin's hook after updating.
+
+**The hook now runs on Codex for Windows, and it reads Codex's file edits.** Codex starts a hook
+command there with PowerShell, which has no `sh` on PATH, so the hook failed with exit 1 on every
+tool call and Codex went on without it. The command is now one string for both shells, with a
+generated launcher (`hooks/phi-guard-codex.cmd`) that finds Git for Windows' `sh.exe`. Codex sends
+an edit as `apply_patch` with the whole patch in one string; the wrapper now splits it per file and
+checks each file's added lines, and it no longer needs `jq`. A file edit the wrapper cannot read is
+blocked; any other call passes untouched. Nothing changes on Claude Code or Cursor. The detector
+is the same. Checked live on Codex only through bluestep-tools' two hooks (same wrapper); this
+hook's own block on Codex is covered by the hook tests, not by a live run.
+
 ## 0.1.4 — 2026-12-07
 
 **No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of

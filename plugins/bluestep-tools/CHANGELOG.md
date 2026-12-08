@@ -11,6 +11,37 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.52.1] — 2026-12-08
+
+> **Hooks changed:** Codex users must re-trust the plugin's hooks after updating, or the
+> guardrails silently stop running.
+
+### Fixed
+
+- **The two guardrail hooks now run on Codex for Windows.** Codex starts a hook command there with
+  PowerShell (`powershell.exe -NoProfile -Command "<command>"`, measured on Codex CLI 0.167), which
+  has no `sh` on PATH. The command the plugin shipped, `sh -c '…'`, ended "'sh' is not recognized"
+  with exit 1 on every tool call; Codex showed "Hook failed" and ran the call anyway, so
+  `block-generated-files` and `token-guard` were off. Each command is now one string that works in
+  both shells: macOS and Linux run the wrapper with `sh` as before, and PowerShell runs a new
+  generated launcher (`hooks/<name>-codex.cmd`) that finds Git for Windows' `sh.exe` (the per-user
+  folder the machine bootstrap installs to, Program Files, or the Git on PATH) and runs the same
+  wrapper. Without Git for Windows the launcher cannot check anything: `token-guard` then blocks
+  every shell command, and the edit guardrail blocks file edits and lets other calls through.
+- **`block-generated-files` reads Codex's file edits.** Codex edits files with `apply_patch` and
+  sends the whole patch as one string in `tool_input.command`; the wrapper looked for field names
+  Codex does not use, so an edit was never checked. It now splits the patch per file (`*** Add
+  File:` / `*** Update File:` / `*** Delete File:` and the target of `*** Move to:`) and checks each
+  path.
+- **The edit guardrail no longer needs `jq` on Codex.** The wrapper allowed every call when `jq`
+  was missing (the machine bootstrap installs Node, not jq). It reads the call with jq, python3,
+  python or node, whichever runs, and blocks a file edit it cannot read. A call that is not a file
+  edit still passes untouched.
+
+Checked live on Windows with Codex CLI 0.167: an `apply_patch` that adds `declarations/demo.d.ts`
+is blocked with the hook's message, `git credential fill` is blocked, and a normal edit and
+`echo hello` go through. Not checked on macOS or Linux Codex.
+
 ## [plugin 0.52.0] — 2026-12-07
 
 > **Hooks changed:** Codex users must re-trust the plugin's hooks after updating (a new
