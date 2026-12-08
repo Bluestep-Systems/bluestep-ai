@@ -1,9 +1,10 @@
 # ADR: A machine bootstrap script the user runs, with pinned and hashed tools
 
 **Status:** Accepted (2026-11-05). The Windows script (`bootstrap/bootstrap.ps1`) is bootstrap
-1.4.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
+1.5.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
 2026-11-17: b6p 1.0 and `b6p-legacy`; 1.3.0: decision 12; 1.4.0, 2026-12-05: decision 4 amended, the
-token is stored in `b6p` only and the `B6PT_TOKEN` variable is no longer written). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
+token is stored in `b6p` only and the `B6PT_TOKEN` variable is no longer written; 1.5.0,
+2026-12-08: decision 13, the browser sign-in comes first and the pasted token second). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
 macOS and Linux parts below are the plan for it.
 
 **Date:** 2026-11-05
@@ -35,8 +36,9 @@ skill can do from inside a session:
 it must never ask for a credential in chat or download a binary. But it makes every missing piece a
 round trip through the user.
 
-What only a person can do: sign in to GitHub in a browser, paste the platform token, click in a
-GUI that has no command (Cursor), and quit and reopen the app.
+What only a person can do: sign in to GitHub in a browser, paste the platform token (since
+bootstrap 1.5.0, sign in to BlueStep in a browser; decision 13), click in a GUI that has no
+command (Cursor), and quit and reopen the app.
 
 ## Decision
 
@@ -71,7 +73,8 @@ GUI that has no command (Cursor), and quit and reopen the app.
    (other entries it needs, installed before it); CI checks that every id is `<name>@<marketplace>`,
    that `requires` names other entries, and that a `min` for a plugin this repo serves is not above
    its released version.
-4. **The token never touches a command line.** It is read once with hidden input from the
+4. **The token never touches a command line.** (Since bootstrap 1.5.0 this is the second choice,
+   for a machine with no browser; the browser sign-in of decision 13 comes first.) It is read once with hidden input from the
    terminal, checked against the gateway with a header built in the process, and only then stored.
    A refused token is never saved; when the gateway cannot be reached, the token is kept, unchecked,
    and the item says so. No `setx`, no `Start-Transcript`, and the log never holds it. Where it is
@@ -103,7 +106,10 @@ GUI that has no command (Cursor), and quit and reopen the app.
    form sits next to it. CI fails a change under `bootstrap/**` or to `tool-versions.json` without a
    `bootstrap/version.json` bump that is not tagged yet, and fails when the script's own
    `$ScriptVersion` differs from `version.json` (the script cannot read that file when it runs
-   through `iex`).
+   through `iex`). One step is by hand: after each bootstrap tag, its note goes into the AI Dev
+   Kit release notes, because the Support page "BlueStep machine setup" takes the version it
+   shows from the newest bootstrap note there (reported by the BlueStep Docs owner on 2026-12-08;
+   not checked by us).
 6. **Git on Windows: the per-user installer, with two fixed options.** `Git-<v>-64-bit.exe` from
    the Git for Windows release, run with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER
    /ALLOWDOWNGRADE=1 /o:PathOption=Cmd`, and the script adds `/DIR=%LOCALAPPDATA%\Programs\Git`.
@@ -192,11 +198,42 @@ IT"; 1 when an item failed or the run stopped early.
     later); nothing is ever guessed. Git config rather than `b6p config set author`, because
     b6p 1.0 has no command that reads its own value back, so no check could confirm it. A run
     with redirected input (CI) reports the step as skipped and never waits.
+13. **The browser sign-in first, the pasted token second (1.5.0).** The BlueStep Docs lead with
+    `b6p auth login` (b6p 1.8.0, the pinned minimum), and until 1.5.0 they told Windows users to
+    skip the script's token question and run it afterwards. When `b6p` has no token the gateway
+    accepts and there is no older `B6PT_TOKEN` to move, the script asks one question: Enter for
+    the browser sign-in, `T` to paste a token (a machine with no browser), `S` to skip. The
+    sign-in is `b6p auth login` run on the user's console, the way step 4 runs `gh auth login`:
+    `b6p` shows a one-time code, waits for Enter, opens the gateway's sign-in page and stores a
+    token of its own (90 days, renewed while `b6p` is used), so no token passes through the
+    script. `b6p`'s own questions stay the user's: whether to replace a token it already holds,
+    and whether to set git up (`b6p auth setup-git`; the block says to choose Yes, as the Docs
+    do). The global `--yes` is not passed: it would answer both, and it replaces a sign-in
+    without asking. Afterwards `b6p --json auth status --check`, which prints no token, says
+    whether the gateway takes it: yes → `installed`; `b6p` holds a token that could not be
+    checked → `needs you`; anything else → the script says so and goes on to the pasted token of
+    decision 4, where Enter skips. The offer is made only when a person can answer (input not
+    redirected) and this `b6p` has the command (`b6p auth login --help`, read-only); otherwise
+    the pasted token is asked for as before. The paste block points at the Docs page on creating
+    a token instead of naming menu paths. What `b6p` asks was read from `b6p` 1.8.0's source
+    (`src/loginRun.ts`). The script waits for `b6p` alone (`WaitForExit`), not with
+    `Start-Process -Wait`, which also waits for every process `b6p` started: on the first VM run
+    (2026-12-08) the sign-in finished, `b6p` exited, and the script waited on the background
+    processes of the browser `b6p` had opened until they were stopped by hand. That run then
+    reported `installed`, with a token carrying `mcp`, `kb:read`, `kb:push`, `registry:read` and
+    `tokens:self`. `b6p auth clear` leaves the login file in place with no token in it, and the
+    check then answers `token-missing`: the script treats that as "no token", not as a refused
+    one. Measured the same day in the test VM (clean checkpoint, standard user, Windows
+    PowerShell 5.1) with the fixed script: a new machine with a browser (the sign-in took about
+    a minute and the script went on by itself), a second run (`ok`, 10 s, no question),
+    `-SkipToken`, `-DryRun`, `T` with a pasted token, `S`, an answer that is none of the three
+    (asked again), and an old `B6PT_TOKEN` moved into `b6p`. Not run: a sign-in that does not
+    finish, a refused token in `b6p`, and the Cursor and Codex lines with the final script.
 
 ## Consequences
 
-**Good.** One command, at most two answers that are the user's (the GitHub sign-in and the token)
-plus the opt-in choices, and no admin password. Measured on a clean Windows 11 account without
+**Good.** One command, at most two answers that are the user's (the GitHub sign-in and the
+BlueStep sign-in, or the token) plus the opt-in choices, and no admin password. Measured on a clean Windows 11 account without
 admin rights (`.claude/specs/machine-bootstrap/tasks.md`, task 7): about seven and a half minutes,
 three of them the GitHub sign-in; no UAC prompt; every tool at its pinned version; the token in no
 process command line, log or history; after a full app restart, all plugins loaded and `/b6p-setup`
