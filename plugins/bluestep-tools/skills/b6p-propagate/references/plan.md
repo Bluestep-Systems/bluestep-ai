@@ -119,8 +119,9 @@ tools, and an org can change line between two sessions.
 **Each step has two parts.** One line in plain words, then the concrete call: org, tool,
 arguments, and the `expectedVersion` read in this move for a write on an existing object.
 
-- **A query, view or MEFR is created complete**, criteria and display columns included. No tool can
-  change those afterwards (`conventions/mcp-platform-authoring.md`, create-time rules).
+- **A query, view or MEFR is created complete**, criteria and display columns included. Plan no
+  column change afterwards, and a criterion change only one at a time with `update_view_criterion`
+  (`conventions/mcp-platform-authoring.md`, create-time rules).
 - **A create with no undo through the gateway** is marked so. Removing it is a step for a person
   in the platform UI.
 - **Units, and anything with no tool,** are steps for a person, in their place in the order. Every

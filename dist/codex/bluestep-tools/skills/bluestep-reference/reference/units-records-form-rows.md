@@ -1,70 +1,35 @@
 ---
-description: "Creating units, records and form rows (seed or test data) over GraphQL — no gateway tool writes them. createUnit needs organizationEmail; deleteUnit moves the unit's records, sub-units and users to its parent, so dry-run it and confirm on its own; createRecord needs parents and fills the base-form entry from fieldValues; createFormRow refuses a bad value by field label and saves nothing. Sub-units have classId 111000, so a children query with 111111 returns none. On the older platform release units and records stay a UI hand-back."
+description: "What the BlueStep Docs do not have yet about creating units, records and form rows over GraphQL: the user's yes before each mutation and a separate yes for a unit delete, the deleteUnit signature, organizationEmail being required, fieldValues passed as a variable, and the older-release note (units and records as a UI hand-back)"
 ---
 
 # Units, records and form rows
 
-No gateway tool creates a unit, a record or a form row. They go through GraphQL mutations, run by
-the route in [gql-in-a-tab.md](gql-in-a-tab.md). Each one is a platform write: echo it and get the
+> This page holds only what the BlueStep Docs do not have yet: the yes each mutation needs, the `deleteUnit` signature, two small rules for the mutations, and a note for an org on the older tool set. The mutations themselves are in the BlueStep Docs, Agent user manual: "Build a data model" (`createUnit` and its inputs, listing sub-units with `children`, `deleteUnit` with `dryRun: true` and the counts it answers) and "GraphQL" (`createRecord` with a base record type and `parents`, `createFormRow` with `fieldValues` keyed by field id and a record id variable typed `TopId!`, a bad value refusing the whole entry, `deleteRemoteObject` to delete an entry). Where this page and the Docs disagree, the Docs win.
+
+## Every mutation is a platform write
+
+No gateway tool creates a unit, a record or a form row, so they go through GraphQL from a signed-in
+tab ([gql-in-a-tab.md](gql-in-a-tab.md)). Each one is a platform write: echo it and get the
 user's yes first, as for any other op in
 [conventions/mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md) (step 5).
 
-## Check the org's platform release first
-
-What follows holds on the **newer** platform release (verified 2026-11). `list_org_tools(org)` shows
-which release an org is on: the newer one serves `batch_fields`, `option_list` and `read_log`.
-
-On an org on the **older** release, treat units and records as a **UI hand-back**. There, in 2026-08,
-`createUnit` made units that could not hold records and could not be deleted except in the UI, and
-`createRecord` failed with an opaque `INTERNAL`. Create them in the platform UI.
-
 ## Units
 
-```graphql
-mutation($i: [CreateUnitInput!]!) { createUnit(inputs: $i) { id displayName } }
-# $i = [{ name, displayName, organizationEmail, parents: [{ topId: "<parent unit id>" }] }]
-```
-
-`organizationEmail` is required. Records can be created in the new unit.
-
-**Listing sub-units: they have classId 111000.** `children(parentId: "<top unit id>", classId: 111111)`
-returns `[]` even when the org has sub-units. Never conclude an org is flat from that: query with
-`classId: 111000`, or leave `classId` out. (reported 2026-09 from production, not re-run here)
-
-**Deleting a unit is destructive.** `deleteUnit(unitId, dryRun, moveContentsTo, expectedVersion)`
-moves the unit's records, sub-units and users to the parent unit (or to `moveContentsTo`), which
-changes who can reach them. Run it with `dryRun: true` first, show the user the counts it returns
-(`recordCount`, `subUnitCount`, `userCount`, `movedContentsTo`), and run the real delete only on a
-separate, explicit yes.
-
-## Records
-
-```graphql
-mutation($i: [CreateRecordInput!]!) { createRecord(inputs: $i) { id displayName } }
-# $i = [{ entityType: "<record type id>", parents: [{ topId: "<unit id>" }],
-#         displayName: "...", fieldValues: { "<fieldId>": "<value>" } }]
-```
-
-- `parents` is required. A unit's id works: the record is placed in that unit's Entities container.
-- `fieldValues` fills the record's base-form entry, so a record is never created empty.
-- A new base record type also needs its Display and Summary fields set — see the record-type bullet
-  under Schema authoring in the authoring page.
+- `organizationEmail` is required on `createUnit` (non-null in the schema).
+- Records can be created in the new unit (verified 2026-11).
+- **Deleting a unit is destructive.** The signature is
+  `deleteUnit(unitId, dryRun, moveContentsTo, expectedVersion)`; `dryRun` defaults to `false`. Run
+  it with `dryRun: true` first, show the user the counts it returns, and run the real delete only
+  on a separate, explicit yes.
 
 ## Form rows
 
-```graphql
-mutation($r: String!, $v: JSON) {
-  createFormRow(formId: "<form id>", recordId: $r, fieldValues: $v) { id }
-}
-```
+Pass `fieldValues` as a variable (a JSON literal in the query text is a syntax error).
 
-Pass `fieldValues` as a variable (a JSON literal in the query text is a syntax error). A value a field
-cannot take is refused with the field's label and the formats it accepts (code `PRECONDITION`), and
-no row is saved, so a corrected retry does not leave a duplicate.
+## An org on the older tool set
 
-## Deleting rows and records
-
-The newer release's schema has no mutation that deletes a single form row or record. Before relying
-on one (`deleteFormRow` exists on some orgs), check that the org's `Mutation` type has it:
-`{ __type(name: "Mutation") { fields { name } } }`. Otherwise removing test data is a UI step: tell
-the user what to delete.
+`list_org_tools(org)` shows which tool set an org serves: the newer one has `batch_fields`,
+`option_list` and `read_log`. On an org on the **older** one, treat units and records as a **UI
+hand-back**. There, in 2026-08, `createUnit` made units that could not hold records and could not be
+deleted except in the UI, and `createRecord` failed with an opaque `INTERNAL`. Whether any org still
+serves the older set was not checked here.

@@ -32,7 +32,8 @@ the formula. Verified live while porting a RelateScript formula to BSJS (2026-08
 Relevant during RelateScript → BSJS migration work, where reading the legacy source is the first
 step. When you extend a RelateScript formula instead, it needs no per-field imports — see
 "RelateScript formulas need no per-field imports" in
-[reference/import-scope.md](../reference/import-scope.md). The MCP tool set itself is catalogued in
+[reference/import-scope.md](../reference/import-scope.md). The MCP tool set itself is listed in the
+BlueStep Docs, Agent user manual → "Platform tools over MCP"; how the plugin runs a tool is in
 [conventions/mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md).
 
 ## Legacy RelateScript merge reports

@@ -96,9 +96,9 @@ nothing.
 
 **A new script checks the visitor's reads as well.** An endpoint created since web 26.11.09 has
 `legacyPermissions: false` and applies the anonymous visitor's permissions to what it reads and
-writes: a query over the form where Everyone is Relate Author was refused as depending on a field
-the visitor may not view (seen 2026-11; the grant that would let it run was not found). Read the
-script's flag, test as the visitor, and see `reference/script-permission-checks.md`.
+writes (on 2026-12-09, signed out, a query over a form where Everyone is Relate Author ran). Read the
+script's flag, test as the visitor, and see the BlueStep Docs, REST (script) → "What a script's caller
+may see"; what the Docs do not have yet is in `reference/script-permission-checks.md`.
 
 The diagnostic cleanly separates the two failure modes:
 
@@ -150,7 +150,7 @@ Subsequent pulls fetch and fast-forward the clone. A local edit to a file the pl
 
 ### `draft/info/` is deprecated — read it, never expect it
 
-`draft/info/` (`metadata.json`, `config.json`, `permissions.json`) is **deprecated platform behavior**, not a pull that went wrong. Newly-created formulas never get it — that configuration now lives on the component's **setup page**, readable through the gateway MCP inspector (see `conventions/mcp-platform-authoring.md`). Components created years ago still serve it, so treat it as **legacy, read-only when present**:
+`draft/info/` (`metadata.json`, `config.json`, `permissions.json`) is **deprecated platform behavior**, not a pull that went wrong. Newly-created formulas never get it — that configuration now lives on the component's **setup page**, readable through the gateway MCP `inspector` tool (BlueStep Docs, Agent user manual → "Platform tools over MCP"; how to reach a tool: `conventions/mcp-platform-authoring.md`). Components created years ago still serve it, so treat it as **legacy, read-only when present**:
 
 - Never make a step conditional on `draft/info/` existing, and never report its absence as a problem.
 - Need the component type, display name, paths/methods or permissions? Read `draft/info/metadata.json` **if it happens to be there**; otherwise go to the setup page via the gateway MCP, or infer the type from `draft/scripts/app.ts` and the folder shape.

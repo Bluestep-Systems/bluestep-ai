@@ -472,7 +472,8 @@ B.io.sendMessage({
 
 > **`draft/info/` is deprecated platform behavior and is absent from most components.** Newly-created
 > formulas never get one — that configuration now lives on the component's **setup page**, readable
-> through the gateway MCP inspector (`conventions/mcp-platform-authoring.md`). Components created
+> through the gateway MCP `inspector` tool (BlueStep Docs, Agent user manual → "Platform tools over
+> MCP"; how to reach a tool: `conventions/mcp-platform-authoring.md`). Components created
 > years ago still serve it. So read this section as *how to interpret an `info/` folder you were
 > given*, never as a folder you should expect, require, or create locally. The canonical rule is in
 > [b6p-platform.md](b6p-platform.md).
@@ -523,7 +524,7 @@ annotations. The main settings of a pulled one:
 }
 ```
 
-Do not run `tsc` locally. With b6p 1.0 the **platform** builds every push, plain or publish, and b6p moves the local `draft/` to the build commit; only a publish (`b6p script push --snapshot`) makes that build live. Diagnostics are warnings (exit `0`) unless `--fail-on-type-errors`. A save through the gateway MCP (`write_script_draft`), GraphQL or the platform editor is compiled by the platform since web 26.11.09, behind a save gate that can hold the new output back: `reference/server-side-compile.md`.
+Do not run `tsc` locally. With b6p 1.0 the **platform** builds every push, plain or publish, and b6p moves the local `draft/` to the build commit; only a publish (`b6p script push --snapshot`) makes that build live. Diagnostics are warnings (exit `0`) unless `--fail-on-type-errors`. A save through the gateway MCP (`write_script_draft`), GraphQL or the platform editor is compiled by the platform since web 26.11.09, behind a save gate that can hold the new output back: BlueStep Docs, Agent user manual → "Script builds", and `reference/server-side-compile.md` for what the Docs do not have yet.
 
 ### Graal compatibility (server-side)
 

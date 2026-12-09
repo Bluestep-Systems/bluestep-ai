@@ -1,8 +1,12 @@
 ---
-description: "A form propagated from a Config org to descendant client orgs does not carry matching field ids — a field built before a descendant org existed tends to share its id there, anything built after very likely diverges, and any match should be treated as coincidence, not something to rely on"
+description: "As seen once: a form propagated from a Config org to descendant client orgs does not carry matching field ids — a field built before a descendant org existed tends to share its id there, anything built after very likely diverges, and any match should be treated as coincidence, so platform work looks every id up in the org it runs against"
 ---
 
 # Field ids are not portable across org propagation
+
+> This page holds only what the BlueStep Docs do not have yet: field ids that differ between organizations of one propagation chain, and the rule for platform work that follows. That a script finds a field by its formula id, taken from `get_script_declarations` (so script code is not touched by this), and looking things up by name before creating are in the BlueStep Docs, Agent user manual → "Build a data model" and "Scripts and endpoints". Where this page and the Docs disagree, the Docs win.
+
+This rests on one sighting (2026-09, two organizations, three fields); it was not re-run here.
 
 ## Symptom
 
@@ -15,24 +19,21 @@ wrong field — or no field — when pointed at org B.
 
 Propagation does not guarantee matching ids across orgs. A field created on the form **before**
 a descendant org existed tends to carry the same id in that org. A field created **after** the
-descendant org existed is very unlikely to match. Confirmed live (2026-09): on a form shared by
+descendant org existed is very unlikely to match. Seen live (2026-09): on a form shared by
 two descendant orgs, one of the form's oldest fields carried the same id in both, while two
-newer fields on the same form carried different ids per org. Older orgs are more likely to show
-matching ids simply because more of the form's fields predate them — treat any match as
+newer fields on the same form carried different ids per org. Treat any match as
 coincidence, not as something to build on. Assume divergence by default.
 
 ## Rule
 
-- **BsJs code is insulated** — it reaches fields by formulaId through the generated
-  `declarations/` types (e.g. `record.fields.someField`), which resolve per org at compile/run
-  time. This gotcha does not touch that path.
 - **Platform work is not insulated.** Field creation, wiring, and any gateway MCP call that
   takes a topId must re-resolve every id against the specific org being targeted. Never carry an
   id gathered in one org into a call against another org, upstream or downstream in the
   propagation chain — resolve by name in the org you are actually operating on.
+- BsJs code is not touched by this: it reaches a field by its formula id through the generated
+  types, which are made per org (the Docs pages above).
 
 ## Related
 
-The per-org, non-portable nature of topIds is also the reason resolution has to happen by name
-rather than by carrying an id across orgs — see the `formId`/`fieldId` resolution rule in
-[mcp platform authoring](../conventions/mcp-platform-authoring.md).
+How the procedure resolves a form or field id by name in the target org:
+[mcp platform authoring](../conventions/mcp-platform-authoring.md), step 4.

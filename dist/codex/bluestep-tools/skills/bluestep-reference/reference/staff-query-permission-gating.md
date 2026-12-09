@@ -69,5 +69,6 @@ non-empty `searchComponents` unless the query filters by category only. `get_vie
 safe: read `mustHaveCategories`, `mustNotHaveCategories` and `unitKey` over GraphQL
 ([gql-in-a-tab.md](gql-in-a-tab.md)); if that read cannot run, the query is not proven safe. A
 permission query with no criteria **and** no category filter **fails open** — it admits everyone. Full
-rules, quirks and the `DisplayColumnInput` field list:
-[../conventions/mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md).
+rules and quirks:
+[../conventions/mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md); the shape of
+`displayColumns`: BlueStep Docs, Agent user manual → "Views and queries".

@@ -8,16 +8,19 @@ description: "The gateway-tool side of a multi-entry form's two current-record b
 
 ## Finding and wiring the built-in [all entries] view
 
-Every multi-entry form has a built-in `[all entries]` MEFR (an unnamed EntityList view). Wiring a
-multi-entry form into a script can pass this built-in view's topId to
-`script_queries`/`script_forms` directly.
+How to wire a multi-entry form into a script is in the BlueStep Docs, Agent user manual →
+"Wire a script": pass the form's multi-entry view to `script_forms` as `formOrReportId`, not
+the form's own id (a form passed by its id is left out of the script's types), and never pass
+the view to `script_queries`. Read that page for the call, `groupId`, and the check with
+`get_script_declarations`.
 
-To find it: call `list_views(formId)` and look for the `queryType: EntityList` entry with a
-**null `displayName`**. Confirm with `get_view` that its `primaryForm` matches the form and
-`maxRows` is `-1`.
+What that page does not have yet:
 
-A multi-entry form wired by its FORM topId instead (rather than this view's topId) is
-excluded from the script's typedoc unless it is also the query's primary form.
+- The built-in view is the `list_views(formId)` entry with `queryType: EntityList` and a
+  **null `displayName`**. Confirm with `get_view` that its `primaryForm` matches the form and
+  `maxRows` is `-1`.
+- A multi-entry form wired by its form id is still in the script's types when it is also the
+  query's primary form.
 
 ## Which binding to pick, and reading an entry's id
 

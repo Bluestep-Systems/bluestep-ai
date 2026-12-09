@@ -22,9 +22,8 @@ An org can move from the older line to the newer one between two sessions, or du
 - **`/gql` only** — no gateway tool reads or writes it on the newer line. On an org that still
   serves `graphql_query` (older line), the read goes through it (`remoteObject(id)` on
   `ScriptFormula`, `ScriptEndpoint`, `ScriptMergeReport`). Otherwise it **needs a browser the agent
-  drives, signed in to that org — check by hand on the CLI, Cursor, Codex.** How to pick the route
-  (the gateway's GraphQL tools where the org serves them, else a tab) and run the call: the
-  `bluestep-reference` skill's `reference/gql-in-a-tab.md`. Look up the
+  drives, signed in to that org — check by hand on the CLI, Cursor, Codex.** How to run the call from a
+  tab: the `bluestep-reference` skill's `reference/gql-in-a-tab.md`. Look up the
   input type with `get_schema` before a write. Only one GraphQL write was run in the prove-out
   (`updateScriptFormula` with `runImmediate`); the other write routes come from the input types.
 - **check by hand** — no tool route at all. It is always a line in the plan and the report for a
@@ -61,7 +60,7 @@ and a script created in a target always starts `false`.
 | Fixed ID | `/gql` only | `/gql` only | plan |
 | `configJson` | `/gql` only | `/gql` only | plan |
 | description | `/gql` only | `update_script` `description` (run on the newer line) | plan |
-| name | `get_script`, `lookup_script_by_name` | check by hand: `update_script` `name` does not rename | plan |
+| name | `get_script`, `lookup_script_by_name` | `update_script` `name` (its answer carries the new name; read it back) | plan |
 | `legacyPermissions` | `get_script`, `lookup_script_by_name` (since web 26.11.09; measured on the newer line only) | `update_script` `legacyPermissions`; turning it on needs a super administrator. A script created in the target reads `false` (the bluestep-reference skill's `reference/script-permission-checks.md`) | **held**, both ways (see above) |
 | `externallyBuilt` | `/gql` only (as reported, not measured) | `/gql` only (as reported, not measured). A script created in the target lacks it, so a bundled build there trips the save gate on its next server save | plan |
 
@@ -155,9 +154,10 @@ labels, and `formulaId` (through `inspector`). Only the single option list field
 with `describe_field_type`; for any other type, compare its read with the create tool's schema
 before trusting the list above.
 
-**A query is created complete.** Criteria and display columns cannot be changed afterwards through
-any tool (the `bluestep-reference` skill's `conventions/mcp-platform-authoring.md`, "Create-time
-rules and completeness read-back"). The gateway reads the criteria but not the display columns'
+**A query is created complete.** Display columns have not been changed afterwards through any tool,
+and one criterion at a time is changed with `update_view_criterion` (the `bluestep-reference`
+skill's `conventions/mcp-platform-authoring.md`, "Create-time rules and completeness read-back";
+BlueStep Docs, Agent user manual → "Views and queries"). The gateway reads the criteria but not the display columns'
 form, field and sort. Without a `/gql` read of the source query, the plan says before approval that
 the query's columns must be finished by hand in the target.
 

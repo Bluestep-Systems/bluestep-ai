@@ -1,8 +1,15 @@
 ---
-description: "A relationship field that a formula's source never names can still show a 'Formula write' edge in the dependency inspector, because writing one side of a relationship field necessarily writes the connected side too — it is not a stale edge and it is not evidence the formula references that field"
+description: "As reported once, not confirmed by a later run: a relationship field that a formula's source never names can show a 'Formula write' edge in the dependency inspector, because writing one side of a relationship field writes the connected side too — not a stale edge, and not evidence the formula references that field"
 ---
 
 # Connected relationship fields show up as writes in the dependency inspector
+
+> This page holds only what the BlueStep Docs do not have yet: one sighting of a write edge on the connected side of a relationship field, and how to read it. The `inspector` tool and what it answers (what an object uses, one level per call) are in the BlueStep Docs, Agent user manual → "Platform tools over MCP" and "Wire a script". Where this page and the Docs disagree, the Docs win.
+
+Everything below rests on one sighting (observed 2026-09 on a live org). A run on 2026-12-09 on a
+test setup did not show it: the link field a script held writable access on showed the script under
+`usedBy` with "Formula write", and its connected field on the other form showed nothing under
+`usedBy`. Treat the page as reported, not settled.
 
 ## Symptom
 
@@ -29,15 +36,8 @@ relationship the formula does write — not because the formula's code reference
 - The reverse also holds: do not treat a `Formula write` edge on a relationship field as proof the
   formula's code references that field. It may only be the connected half of a relationship the
   code writes elsewhere.
-- Unverified: whether this edge is gated by the field's Propagate setting. Turning Propagate off on
-  one side left the edge in place, which is consistent with the bidirectional-write mechanism above
-  — but the test only touched one side, so this is one data point, not a settled rule. Confirm
-  before relying on it either way.
 
 ## Related
 
-Both this gotcha and the `RelationshipField.set()` hazard (BlueStep Docs, BlueStep.js (BSJS) → The B
-API, "Set a relationship field") trace back to the same fact — a relationship field is two-sided —
-but they hit different failure modes: this one is a read-side surprise in the dependency graph,
-that one is a write-side throw: `.set()` takes an entry of the target form (or that entry's id) and
-throws a `ClassCastException` when it is passed a record's id (run from an endpoint).
+Setting a relationship field from a script (`RelationshipField.set()` takes an entry of the target
+form) is in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Set a relationship field".

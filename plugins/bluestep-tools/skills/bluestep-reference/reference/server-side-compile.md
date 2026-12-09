@@ -1,55 +1,48 @@
 ---
-description: "Since web 26.11.09 the platform compiles BsJs TypeScript itself, and since the release that makes scripts git-only every script write is a git commit. A gateway write_script_draft moves a WebDAV script to git (one-way) and commits the source with the server's build; every b6p 1.0 push is built by the platform (a Build draft commit) and a publish publishes that build; the platform refuses a stale or missing manifest (BUILD_STALE, BUILD_MANIFEST_MISSING, BUILD_MANIFEST_INVALID) or a moved draft (DRAFT_MOVED). The save gate and the compile block apply to server compiles."
+description: "What the BlueStep Docs do not have yet about the platform's own TypeScript compile: the other writes that reach it (b6p 0.8.x refused, a .build-only write, an editor save, GraphQL compileDraft and takeSnapshot), scripts that are never compiled (externallyBuilt), the other ways the save gate trips and how a trip is cleared, the other compile statuses, and the publish refusal reasons (BUILD_STALE, BUILD_MANIFEST_MISSING, BUILD_MANIFEST_INVALID, DRAFT_MOVED)"
 ---
 
 # The platform's own TypeScript compile
 
-Since web release 26.11.09 the platform compiles a BsJs script's TypeScript on the server. Since
-the web release that makes scripts git-only, a script's draft is a git repository: every write is a
-commit to its `draft` branch, a publish moves `master` to a draft commit, and the platform refuses
-every WebDAV write into `draft/` or `snapshot/` (HTTP 403). Which write reaches which compile
-decides what you see:
+> This page holds only what the BlueStep Docs do not have yet: writes other than a plain push or draft write, scripts that are never compiled, the save gate's other trips and how one is cleared, the other compile statuses, and the publish refusal reasons. What the platform builds on a `write_script_draft` or a `b6p script push`, the files under `.build/`, how to read the `compile` answer (read `errors`, not `status`; a type error is not in the answer), a held-back build (`GATE_TRIPPED`, `OUTPUT_DIFFERS`), the first draft write switching a script to git, and publishing are in the BlueStep Docs, Agent user manual → "Script builds" and "Scripts and endpoints", and BlueStep Git → b6p user manual, "Work on scripts". Where this page and the Docs disagree, the Docs win.
+
+Since web release 26.11.09 the platform compiles a BsJs script's TypeScript on the server. Most of
+what follows is as reported and was not re-run here; each point says so.
+
+## Other writes, and what compiles
 
 | Write | What compiles | Status |
 |---|---|---|
-| `b6p script push` (b6p 1.0), plain or `--snapshot` | b6p commits and pushes the sources, then asks the platform to build that commit (`compileDraft`). When the output changes, the platform adds a "Build draft" commit (with the manifest only when it vouches for the build) and b6p moves the local `draft/` to it (`buildFastForward`). `--snapshot` then publishes that build. On a server whose release predates 26.11.16.00 b6p pushes without the build and cannot publish. | release notes; run live 2026-11-17 on a playground org |
-| `b6p push` of any kind with b6p 0.8.x | Refused: its WebDAV PUTs get HTTP 403 ("This script is edited through git; use the BSJS editor or the b6p CLI.") on every script. | as reported (web #2000) |
-| MCP `write_script_draft` of a source file | First a script still on WebDAV is **moved to git — one-way**. Then one commit to `draft` holds the source and the server's compiled `.build/` output, with a manifest when the compile vouches for it. The response carries `draftCommit` and a `compile` block (below). | compile verified 2026-11 on 26.11.09; the git part as reported (web #1994) |
-| MCP `write_script_draft` of a file under `.build/` only | Nothing: a write into the output folder is not a compile trigger, and the response has no `compile` block. | verified 2026-11 on 26.11.09 |
-| A save in the platform's BSJS editor | The git-only editor commits to `draft` through the platform's git proxy, under the user's own name and e-mail. | as reported (web #1992, #2000) |
-| GraphQL `contents` or `applyCompileFix` (both discouraged) | Moves a WebDAV script to git first (one-way), then one commit to `draft`, compiled. | as reported (web #1994) |
-| GraphQL `compileDraft: true` on a git script | The server builds the `draft` branch: a "Build draft" commit authored by the caller, with the manifest only when the build vouches for it. Optional `expectedDraftSha`; refusals `DRAFT_MOVED`, `BUILD_OUTCOME_UNKNOWN`, `DRAFT_TOO_LARGE`, `REPO_MISSING`, `DRAFT_BRANCH_MISSING`. This is what b6p 1.0 calls after every push. | as reported (web #2022), b6p-core 1.0 notes |
-| GraphQL `takeSnapshot` (publish) of a git script | Checks the draft commit's build manifest, then moves `master` to it (below). | as reported (web #1994, #1992) |
+| `b6p script push` on a server whose release predates 26.11.16.00 | b6p pushes without the build and cannot publish. | no source given; not re-run here |
+| `b6p push` of any kind with b6p 0.8.x | Refused: the platform refuses every WebDAV write into `draft/` or `snapshot/`, so its WebDAV PUTs get HTTP 403 ("This script is edited through git; use the BSJS editor or the b6p CLI.") on every script. | as reported |
+| MCP `write_script_draft` of a file under `.build/` only | Nothing: a write into the output folder is not a compile trigger, and the response has no `compile` block. | verified 2026-11 on 26.11.09, before the git switch; not re-run here |
+| A save in the platform's BSJS editor | The git-only editor commits to `draft` through the platform's git proxy, under the user's own name and e-mail. | as reported |
+| GraphQL `contents` or `applyCompileFix` (both discouraged) | Moves a WebDAV script to git first (one-way), then one commit to `draft`, compiled. | as reported |
+| GraphQL `compileDraft: true` on the script update | The server builds the `draft` branch: a "Build draft" commit authored by the caller, with the manifest only when the build vouches for it. Optional `expectedDraftSha`; refusals `DRAFT_MOVED`, `BUILD_OUTCOME_UNKNOWN`, `DRAFT_TOO_LARGE`, `REPO_MISSING`, `DRAFT_BRANCH_MISSING` (the names are in the schema). | as reported |
+| GraphQL `takeSnapshot: true` on the script update (publish) | Checks the draft commit's build manifest, then moves `master` to it (below). | the check as reported; a publish this way ran 2026-12-09 |
 
 Exempt from the manifest check, and never compiled on save or publish (as reported): a script with
 no `tsconfig.json`, a draft with no TypeScript source (a `.d.ts` does not count), and a script set
 `externallyBuilt` (its output is built somewhere else, such as a Vite bundle). That setting is the
 script's own, on the platform (set over `/gql`); b6p 1.0 has no flag for it and refuses an
-`externallyBuilt` key in a deploy config.
+`externallyBuilt` key in a deploy config (no source given; not re-run here).
 
-Type errors without `noEmitOnError` are warnings: the build still gets a manifest and publishes. An
-error in a `.d.ts` file never counts. b6p 1.0 reports the build's diagnostics as
-`typeCheckDiagnostics` (ERROR + WARNING count) and `typeCheckErrors`.
+On a `b6p script push`, type errors without `noEmitOnError` are warnings: the build still gets a
+manifest and publishes. An error in a `.d.ts` file never counts. b6p 1.0 reports the build's
+diagnostics as `typeCheckDiagnostics` (ERROR + WARNING count) and `typeCheckErrors` (no source
+given; not re-run here).
 
-**A server write is a commit you do not have locally.** After a `write_script_draft`, an editor save
-or a server build, run `b6p script pull` before the next `b6p script push`, or the push stops at its overwrite
-question.
+**A commit made somewhere else is one you do not have locally.** After a `write_script_draft` or an
+editor save, run `b6p script pull` before the next `b6p script push`, or the push stops at its
+overwrite question (not re-run here). After your own push no pull is needed: b6p moves the local
+draft forward by itself (the Docs pages above).
 
-Never run `tsc` locally either way: it has no declarations wired up and leaves stray `.js` files.
+## The save gate: what else trips it
 
-## The save gate
+The Docs page "Script builds" has the gate and the `OUTPUT_DIFFERS` trip. Also, as reported and not
+re-run here:
 
-A server compile writes new output only when it would not change what an **untouched** source runs.
-For every source the write did not change (nor anything it imports), the new output must be the same
-program as the `.build/` file it replaces. If not, the gate **trips**: the source is still saved,
-nothing from that `tsconfig.json` project is written, and the script keeps running its previous
-build (verified 2026-11 through `write_script_draft`, problem `OUTPUT_DIFFERS`). Outputs that are
-the same program keep their old bytes.
-
-What trips it (as reported, except `OUTPUT_DIFFERS`):
-
-- **The new output differs** from the existing one (`OUTPUT_DIFFERS`): a `.build/` file written by
-  hand, a bundled or minified build, or one an older compiler produced.
+- Outputs that are the same program keep their old bytes.
 - **An existing output cannot be parsed**, so it cannot be compared.
 - **The build would delete the output of a source still in the script.**
 - **A configuration the server's compiler no longer honours** (for example `target` ES5 or `module`
@@ -57,46 +50,30 @@ What trips it (as reported, except `OUTPUT_DIFFERS`):
 - **New output would replace a file the script runs today** (`OUTPUT_SHADOWS`), such as an empty
   `scripts/app.ts` compiling in front of a hand-written `scripts/app.js`. Here only that output is
   withheld — the project's other outputs are written — and accepting never overrides it. Removing or
-  renaming the hand-written file through a non-WebDAV save releases it.
+  renaming the hand-written file releases it.
 
 Clearing a trip is the author's decision, not a retry: **accept the new output** (GraphQL
 `acceptNewOutput: true` on the script update, or the editor's accept action), set the script
 `externallyBuilt` when its output really is built elsewhere, or fix the configuration. Ask the user
-before any of them: accepting changes what an untouched source runs. From web 26.11.09.01 a trip
-over output that looks bundled carries a warning that suggests `externallyBuilt` (as reported).
-Rewriting the same source again trips again.
+before any of them: accepting changes what an untouched source runs. Tell the user which file and
+why (`gate.problems`); do not loop on the write: rewriting the same source again trips again. From
+web 26.11.09.01 a trip over output that looks bundled carries a warning that suggests
+`externallyBuilt` (as reported).
 
-## Reading the `compile` block of an MCP write
+## Other compile statuses
 
-```json
-"compile": [{
-  "status": "GATE_TRIPPED", "errors": 2, "written": 0, "deleted": 0,
-  "diagnostics": [{ "origin": "ENGINE", "severity": "ERROR", "file": ".build/scripts/app.js",
-    "message": "the new build of scripts/app.ts would change the program .build/scripts/app.js runs. …" }],
-  "gate": { "tripped": true, "withheld": ["tsconfig.json"],
-    "problems": [{ "kind": "OUTPUT_DIFFERS", "file": ".build/scripts/app.js", "accepted": false }] }
-}]
-```
-
-- `status: COMPILED` with `gate.tripped: false` — the draft's `.build/` now holds the new output.
-- `status: GATE_TRIPPED` — the write itself succeeded (`filesWritten` lists the source) but output
-  was held back. Tell the user which file and why (`gate.problems`); do not loop on the write.
-- TypeScript errors in your own source show up in `diagnostics` with `status: COMPILED`; they do not
-  stop the output unless the project sets `noEmitOnError`.
 - `NOTHING_TO_COMPILE` — the script has no `tsconfig.json` (as reported).
 - `BUSY`, `COMPILER_UNAVAILABLE`, `INPUT_INCOMPLETE`, `WRITE_FAILED`, `NOT_PERMITTED` — the compile
   did not run through; the source is saved, the old build kept (as reported).
 
-A draft write is still a draft: nothing is live until the script is published.
-
 ## Publish refusals
 
 A publish that is refused fails with the GraphQL error code `PUBLISH_REFUSED`, its reason in
-`extensions.reason`, and changes nothing: `master`, `snapshot/` and the live version stay as they
-were. b6p shows the reason in `publishRefusal` and `error` (the `b6p-push` skill, step 5).
+`extensions.reason`, and changes nothing: `master` and the live version stay as they
+were. b6p shows the reason in `publishRefusal` and `error` (the `b6p-push` skill, step 5). All of
+this section is as reported; no refused publish was run here.
 
-**A git script** (every script, once the git-only release is live) publishes the draft commit it is
-given (as reported, web #1994 and #1992):
+**A git script** publishes the draft commit it is given:
 
 | Reason | Meaning | What to do |
 |---|---|---|

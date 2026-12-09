@@ -1,54 +1,34 @@
 ---
-description: "Reading multi-entry form data through a Relate query made with the MCP `view` tool has four traps — maxRows: 0 is a real zero-row cap (unlimited is -1), recordTypes must be the record's BASE type, only list_views(formId:) finds a form's views (the name search and the unfiltered listing miss List queries), and relateQuery reads an EntityList view (MEFR) only with `record`, a List view by unit"
+description: "What the BlueStep Docs do not have yet about a Relate query over a multi-entry form made with the `view` tool: a healthy-looking view that returns totalSize 0, recordTypes must be the record's BASE type (relateForm can return a category), an update that leaves maxRows out keeps the cap, and the recipe for a List view that reads entries across records"
 ---
 
-# Relate query over a multi-entry form — four traps
+# Relate query over a multi-entry form — what the Docs do not have yet
+
+> This page holds only what the BlueStep Docs do not have yet: the symptom, the `recordTypes` trap, `maxRows` on an update, and the recipe for a read across records. The rest is in the BlueStep Docs, Agent user manual → "Views and queries": `maxRows: 0` means no rows and `-1` no cap, finding a view with `list_views` (by `formId`, or by `search`; at most 100 with no `formId`), the two kinds of view (`List`, `EntityList`), running one with `relateQuery` (`filter` and `sort` are lists, sort directions such as `ASCENDING_NULLS_LAST`), and a multi-entry view that answers a bare `INTERNAL` server error until you pass `record:`. Where this page and the Docs disagree, the Docs win.
+
+None of the points below has a date in this page's history, and none was re-run here.
+
+## What you see
 
 Creating a Relate query (DB view) over a multi-entry form via the MCP `view` tool and reading it
 with a GraphQL `relateQuery(...)` fails in ways that look like a platform limitation rather
 than a config mistake — a healthy-looking view (columns come back correctly) that returns
-`totalSize: 0` against a form holding hundreds of entries, or a bare server error. Together the
-four traps produce the wrong conclusion "a Relate query cannot read MEFR entries."
+`totalSize: 0` against a form that holds entries, or a bare server error.
 
-1. **`maxRows: 0` is a real zero-row cap.** The view returns its columns and no data. Unlimited is
-   **`maxRows: -1`**, which is also what a new view gets when `maxRows` is left out on create. On
-   update, leaving it out keeps the existing cap; send `-1` to remove one.
+## The causes the Docs do not have
+
+1. **A cap left in place.** On an update, leaving `maxRows` out keeps the existing cap; send `-1`
+   to remove one.
 2. **`recordTypes` is required, and it must be the record's BASE type — not the category the form
    reports.** `relateForm { recordTypes }` can return a *category*; the query needs the base record
    type of the records holding the entries. Wrong value or omitted → zero rows.
-3. **Find a form's views with `list_views(formId:)`, not by name.** With the form's id it returns
-   every view over the form: its `List` queries, its custom MEFRs, and the built-in all-entries
-   view (`queryType: EntityList`, no `displayName` — see
-   [../reference/current-record-bindings.md](../reference/current-record-bindings.md)). The name
-   `search` and the listing with no `formId` find named MEFRs but **miss `List` queries that
-   exist**, so neither proves a view is absent. In a search answer `total` is the count of all
-   views and `hasMore` is `true` even when nothing matched. `list_views` returns at most 100 items
-   and has no offset. When you hold an id, `get_view` is the check.
-4. **A `List` view is read by unit, an `EntityList` view (a MEFR) by record.**
-   `relateQuery(id: "<MEFR topId>", record: "<record topId>", start:, count:)` returns that
-   record's entries, paged, each row with its `formEntry` and `data`. Called without `record`, or
-   with `unit` in its place, it answers a bare "An unexpected server error occurred." (`INTERNAL`):
-   read that as "this view needs `record`". For entries **across records**, use a `List` view,
-   which yields one row per entry and honors `count`. The MEFR is also the vehicle for **wiring a
-   script import** (the query-group recipe in `conventions/mcp-platform-authoring.md`).
 
-## The working recipe
+To check either one on a view you hold the id of, read it with `get_view`: when you hold an id,
+`get_view` is the check.
 
-For one record's entries, the form's built-in all-entries view already works with `record:`;
-nothing has to be created. For a read across records, create a view with the `view` tool:
-`viewType: "List"`, `maxRows: -1`, `recordTypes: [<base record type topId>]`, plus display
-columns. Read with this GraphQL query, by the route in
-[../reference/gql-in-a-tab.md](../reference/gql-in-a-tab.md):
+## The recipe for a read across records
 
-```graphql
-{ relateQuery(id: "<view topId>", count: 50, start: 0,
-              filter: { fieldId: "...", operation: EQUALS, value: "..." },
-              sort:   { fieldId: "...", direction: ASCENDING }) {
-    totalSize
-    # plus the row/field selections your read needs
-} }
-```
-
-`relateQuery` is the read path with a runtime `filter` and `sort`. `formRows(id, recordId, limit,
-offset)` pages one record's entries too and returns `totalSize`; its rows carry values through
-`... on FormRow { data(fields: [<field topIds>]) { field { topId } valueAsString } }`.
+For entries **across records**, use a `List` view, which yields one row per entry and honors
+`count`. Create it with the `view` tool: `viewType: "List"`, `maxRows: -1`,
+`recordTypes: [<base record type topId>]`, plus display columns. Then read it with `relateQuery`
+as the Docs page shows.

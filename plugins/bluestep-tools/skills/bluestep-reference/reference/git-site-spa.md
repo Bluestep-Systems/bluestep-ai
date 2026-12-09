@@ -138,9 +138,11 @@ aggregate too large for a browser to fetch.
 Schema behavior observed during a live SPA port (not independently re-verified):
 
 - **`createRecord` requires `parents`** — the unit's id (the record lands in the unit's Entities
-  container) or the container itself (plus `entityType` — the record type's topId — and
-  `displayName`); details in [units-records-form-rows.md](units-records-form-rows.md). Omitting `parents` yields an orphan that reads back
-  fine and then fails every form-entry write (`Entity <id> has no unit/org parent`).
+  container) or the container itself (plus `entityType` — the record type's topId; the name goes
+  in `fieldValues`, a `displayName` you send is not used); details in the BlueStep Docs, Agent user manual → "GraphQL", and [units-records-form-rows.md](units-records-form-rows.md). Omitting `parents` is refused
+  with `PRECONDITION` and nothing is created (run 2026-12-09). The port had seen an orphan record
+  instead, which read back fine and then failed every form-entry write
+  (`Entity <id> has no unit/org parent`); that did not happen in the run.
 - **Read-scope arguments are caller-supplied filters, not guards** — the session's Relate
   permissions are the guard. Consequence for any row-scoped design: make the scoping axis a
   **unit**, not a field the client promises to filter by.

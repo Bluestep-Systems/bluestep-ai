@@ -28,7 +28,7 @@ If the user names files/components, use those. Otherwise Glob for recently modif
 - `draft/scripts/app.ts` — main server-side entry
 - `draft/objects/imports.ts` — query definitions (if present)
 - `draft/static/script.ts` and `draft/static/index.html` — client-side (MergeReports only)
-- `draft/info/metadata.json` / `config.json` — displayName, type, paths/methods, permissions, configured models (e.g. `genericComponents`). **Legacy and usually absent** — `draft/info/` is deprecated platform behavior; newly-created formulas never get one and that configuration now lives on the component's setup page. Read these when the component happens to ship them; when it does not, that is normal, not a failed pull — take the same facts from the setup page via the gateway MCP inspector (`bluestep-reference` → `conventions/mcp-platform-authoring.md`), or infer the type from `app.ts` and the folder shape. Never block on the folder's absence.
+- `draft/info/metadata.json` / `config.json` — displayName, type, paths/methods, permissions, configured models (e.g. `genericComponents`). **Legacy and usually absent** — `draft/info/` is deprecated platform behavior; newly-created formulas never get one and that configuration now lives on the component's setup page. Read these when the component happens to ship them; when it does not, that is normal, not a failed pull — take the same facts from the setup page via the gateway MCP `inspector` tool (BlueStep Docs, Agent user manual → "Platform tools over MCP"; how to reach a tool: `bluestep-reference` → `conventions/mcp-platform-authoring.md`), or infer the type from `app.ts` and the folder shape. Never block on the folder's absence.
 - the current `draft/README.md`
 
 ### Step 3 — Consult platform rules on demand
