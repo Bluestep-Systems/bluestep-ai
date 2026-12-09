@@ -44,7 +44,7 @@ Before writing any BlueStep code, replicate what VS Code IntelliSense would give
 
 ### Step 3 — Consult platform rules on demand
 
-Open the `bluestep-reference` skill index at the `skills/bluestep-reference/SKILL.md` file bundled with the bluestep-tools plugin and read **only** the reference/convention/gotcha files relevant to this task (e.g. file-execution, api-patterns, server/client boundary, the relevant gotcha) — they live alongside the index under the `skills/bluestep-reference/{reference,conventions,gotchas}/` directories bundled with the bluestep-tools plugin. Do not preload the whole tree — the index's "load when…" hints tell you which file applies. The rules live there; this prompt does not restate them.
+Open the `bluestep-reference` skill index at the `skills/bluestep-reference/SKILL.md` file bundled with the bluestep-tools plugin and read **only** the reference/convention/gotcha files relevant to this task (e.g. file-execution, server/client boundary, the relevant gotcha) — they live alongside the index under the `skills/bluestep-reference/{reference,conventions,gotchas}/` directories bundled with the bluestep-tools plugin. For the `B` API, forms and queries, read the BlueStep Docs pages the index names (BlueStep.js (BSJS) → The B API, and Forms and queries). Do not preload the whole tree — the index's "load when…" hints tell you which file applies. The rules live there; this prompt does not restate them.
 
 ### Step 4 — Implement exactly one task
 

@@ -21,8 +21,8 @@ was seen there and not re-run here.
   child its parent's id and name too; otherwise a deep link to a child forces the consumer to walk
   every parent. Adding keys later is cheap; changing how the consumer resolves a relationship after
   they built on it is not.
-- **Opt-in flags publish only on `=== true`.** An untouched boolean is `null`, and null must not
-  publish.
+- **Opt-in flags publish only on `=== true`.** A checkbox nobody ticked reads `false` in BsJs, and
+  over MCP an untouched boolean is a missing key; neither must publish.
 - **Empty text is `null`, never `""`** (whitespace-only included). Empty collections are `[]`, never
   `null` or missing. Say both in the docs.
 - **Ids are strings.** BlueStep ids can overflow 32-bit integers (as reported); tell consumers not to
@@ -83,7 +83,8 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
   (both as reported).
 - `httpOption` = **`HttpsRedirect`**.
 - **Run as Super User** only if the script must read document bytes: without it, every content read
-  on a document throws `!isSuperUser`, whatever the document's own permissions say (as reported; see
+  on a document (`content()`, `toBytes()`, `forReader()`, `forInputStream()`) throws
+  `!isSuperUser`, whatever the document's own permissions say (as reported; see
   [../reference/csv-parsing.md](../reference/csv-parsing.md)). It lifts platform filtering for the
   whole script, so every route must filter in code. Without it, an endpoint created since web
   26.11.09 also applies its caller's View to fields and entries and keeps secrets super-only — see
@@ -112,7 +113,7 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
    account would see (`list_permissions` on every form of that record type, reading Everyone and
    Registered Users) and test the endpoint first; grant only if the query comes back empty.
 5. Add the login to the endpoint's allowlist and compare it with **`user.userName()`**.
-   `user.credential()` is the professional suffix (MD, RN; per its B.d.ts doc) and is usually empty.
+   `user.credential()` is the professional suffix (per its B.d.ts doc) and is usually empty.
    Renaming the login later breaks the allowlist; say so in the component README.
 6. Hand the password over out of band — never in a spec, README, commit or chat.
 7. Verify in this order: anonymous → 401 with the Basic challenge (a 200 here means `HttpLogin` is not
@@ -121,6 +122,7 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
    check it now gets 403.
 
 **Related traps.** A query's run unit is its GraphQL `unitKey`, not its `unit` — see
-[../reference/staff-query-permission-gating.md](../reference/staff-query-permission-gating.md).
+the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff
+permission" (give the query a fixed run unit).
 Script logs land only on the pod that ran the script — see
 [../gotchas/merge-report-console-logs.md](../gotchas/merge-report-console-logs.md).

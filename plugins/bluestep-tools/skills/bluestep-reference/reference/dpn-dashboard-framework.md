@@ -15,7 +15,7 @@ A reference architecture for a dashboard that pulls per-entity, per-date-range d
 
 Response envelope is always `{ success, ...keys, ... }` with `sendError(status, msg)` emitting `{ success:false, error }`. Missing params → 400 with a list of which were missing. Whole body in try/catch → 500. Reads via a query/field manifest (each query lists the exact fields to load). `config.json`: `transactionReadonly:false`, a generous `transactionTimeout`, and a small `sandbox`. Output via `response.out(JSON.stringify(...))` (see the BlueStep Docs, REST (script): writing the response).
 
-> Older components may still use a legacy `objects/imports.ts` `require` manifest; configure new components' form-imports on the platform instead (see [api-patterns](api-patterns.md#query-access-patterns)).
+> Older components may still use a legacy `objects/imports.ts` `require` manifest; configure new components' form-imports on the platform instead: a query in the script's import settings is its own top-level variable (see the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"; the legacy form is in [api-patterns](api-patterns.md#query-variables-and-the-legacy-registration)).
 
 ## Merge report: dashboard consumer
 `scripts/app.ts` (server) emits **only a roster** — a `<script type="application/json">` of `{entityId, label, group}` for every entity in scope — plus the mount div, a charting CDN, and `.build/script.js`. No per-entity data server-side; `record.id().toString()` (the full form) is the wire id the endpoint expects.

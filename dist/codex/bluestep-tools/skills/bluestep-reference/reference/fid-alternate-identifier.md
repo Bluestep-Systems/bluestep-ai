@@ -53,8 +53,9 @@ formEntry.optApplicableBsJsMergeReport("FID", "clientHeader") // custom-prop loo
 
 ## Where the runtime surfaces are documented
 
-- Field/form access by FID string and the bare top-level query variable:
-  [api-patterns](api-patterns.md).
+- Forms and fields by name, the bare top-level query variable, and a query run by hand with
+  `B.queries.byFID['<name>'].query()`: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries,
+  "Read a query and its records".
 - The `__FID_<name>` encoding, `.altIds()`, and `optApplicable*` lookups:
   [merge-report-urls](merge-report-urls.md).
 - Invoking an on-demand formula by name (`runFormula` / the `FormulaScheduler` builder):

@@ -34,6 +34,7 @@ workaround for a bug.
 
 ## Not to be confused with
 
-This is a RelateScript read-path behavior. [reference/relationship-field-set.md](relationship-field-set.md)
-covers a different, BsJs-side hazard: `RelationshipField.set()` silently aborting the whole
-formula when passed the wrong kind of id.
+This is a RelateScript read-path behavior. The BsJs-side hazard is a different one:
+`RelationshipField.set()` takes an entry of the target form (or that entry's id) and throws a
+`ClassCastException` when it is passed a record's id (run from an endpoint) (BlueStep Docs, BlueStep.js (BSJS) → The B
+API, "Set a relationship field").

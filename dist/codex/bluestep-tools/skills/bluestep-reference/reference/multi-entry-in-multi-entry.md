@@ -16,6 +16,6 @@ Each entry auto-captures **author + authorId + timestamp** at create time (autho
 
 **How it's built:** exactly the server-thin/client-fat split in [merge report memo json](merge-report-memo-json.md). Client builds DOM with a tiny `el()` hyperscript helper, single `mutate(fn)` mutation cycle (mutate state → `syncToField()` → `render()`), modal shared by Add + Edit mounted on `document.body`.
 
-**Permissions** are commonly layered on via [staff query permission gating](staff-query-permission-gating.md) (Reader/Author/Editor capability flags from the server gate the table / New Entry button / edit-delete actions).
+**Permissions** are commonly layered on via a staff-permission gate (BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff permission"; the browser side is in [staff query permission gating](staff-query-permission-gating.md): Reader/Author/Editor capability flags from the server gate the table / New Entry button / edit-delete actions).
 
 **Variants:** a notes-only, permission-gated variant (memo field holds an array of update notes); and one that adds a SingleSelect category + record lock.

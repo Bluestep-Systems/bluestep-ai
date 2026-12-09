@@ -1,134 +1,14 @@
 # API Patterns
 
-> **Note**: for the complete API reference, see `declarations/B.d.ts`. This file contains usage patterns and examples, not API documentation.
+> This page holds only what the BlueStep Docs do not have yet: the `mergeTag()` option codes, how a wired query's variable is named and the legacy `objects/imports.ts` registration, starting an on-demand formula by name, the browser side of a merge report form, and a few smaller points. Everything else about the `B` API is in the BlueStep Docs: BlueStep.js (BSJS) → The B API ("Read a field's value", "Read, match and copy a choice field", "Commit your writes", "Escape text and encode bytes", "Read the signed-in user") and BlueStep.js (BSJS) → Forms and queries ("Read a query and its records", "Create, find and delete an entry"). An endpoint's request and response are in REST (script). Where this page and the Docs disagree, the Docs win.
 
 ## Contents
 
-- [Working with Java Optionals](#working-with-java-optionals)
-- [Field Types and Access Patterns](#field-types-and-access-patterns)
 - [mergeTag() Method](#mergetag-method)
-- [Safe Field Value Extraction](#safe-field-value-extraction)
-- [Record and Form Access](#record-and-form-access)
-- [Multi-Entry Form (MEF) Entries](#multi-entry-form-mef-entries)
-- [Query Access Patterns](#query-access-patterns)
-- [Java Collections](#java-collections)
-- [Writing Date and DateTime Fields](#writing-date-and-datetime-fields)
-- [Committing Writes and Formula Triggers](#committing-writes-and-formula-triggers)
-- [Endpoint (Maestro) Request/Response](#endpoint-maestro-requestresponse)
+- [Query variables and the legacy registration](#query-variables-and-the-legacy-registration)
+- [Starting an on-demand formula by name](#starting-an-on-demand-formula-by-name)
 - [Merge Report Client-Side Integration](#merge-report-client-side-integration)
-- [Base64 and Byte Arrays](#base64-and-byte-arrays)
-- [Text Utilities (B.text)](#text-utilities-btext)
-- [User and Session Access](#user-and-session-access)
-- [Type Safety](#type-safety)
-
-## Working with Java Optionals
-
-⚠️ BlueStep uses Java optionals, NOT standard JavaScript undefined/null checks.
-
-```typescript
-// Get value with default
-const value = field.opt().orElse('default value');
-
-// Transform and unwrap
-const transformed = field.opt().map(v => v.toUpperCase()).orElse('');
-
-// Check if present
-if (field.opt().isPresent()) {
-  const value = field.opt().get();
-}
-
-// Chain operations
-const result = field.opt().map(v => v.trim()).filter(v => v.length > 0).orElse('empty');
-```
-
-Common mistakes:
-
-```typescript
-// ❌ Wrong - JavaScript optional chaining doesn't work with Java optionals
-const value = record.forms.someForm?.fields.someField?.val();
-// ✅ Correct - use Java optional methods
-const value = record.forms.someForm.fields.someField.opt().orElse('');
-
-// ❌ Wrong - direct value access may throw
-if (field.val()) { ... }
-// ✅ Correct - check with the optional first
-if (field.opt().isPresent()) { const value = field.opt().get(); }
-```
-
-## Field Types and Access Patterns
-
-```typescript
-// Text / Memo (MemoField behaves like a text field)
-const text = textField.opt().orElse('');
-const trimmed = textField.opt().map(v => v.trim()).orElse('');
-
-// Number
-const num = numberField.opt().orElse(0);
-
-// Boolean
-const bool = boolField.opt().orElse(false);
-```
-
-### Date/Time Fields (reading)
-
-Date/Time fields return Java `LocalDateTime`, `LocalDate`, or `LocalTime` objects.
-
-```typescript
-const dateTime = dateTimeField.opt().orElse(null);
-if (dateTime) {
-  const year = dateTime.getYear();
-  const month = dateTime.getMonthValue();
-  const day = dateTime.getDayOfMonth();
-  const isoString = dateTime.toString(); // ISO string (common pattern)
-}
-```
-
-(For *writing* date/datetime fields, see [Writing Date and DateTime Fields](#writing-date-and-datetime-fields).)
-
-### Document Fields
-
-```typescript
-const doc = docField.filename() ? { filename: docField.filename(), url: docField.permUrl() } : null;
-```
-
-### Signature Fields
-
-```typescript
-const sig = sigField.optTimeStamp().map(ts => ({
-  user: sigField.optUser().map(u => u.fullName()).orElse(null),
-  dateTime: ts
-})).orElse(null);
-```
-
-### Single-Select Fields
-
-`.val()` returns the `OptionItem` object, not a string, and `.selectedName()` does NOT exist. To get the display label, use `optSelected().map(o => o.displayName())`.
-
-```typescript
-// ✅ Correct
-const qType: string = fields.questionType.optSelected().map((o: any) => o.displayName()).orElse('');
-
-// ❌ Wrong - selectedName() does not exist on SingleSelectField
-fields.questionType.selectedName();
-// ❌ Wrong - String(o) returns the Java object toString, not the label
-fields.questionType.opt().map((o: any) => String(o)).orElse('');
-```
-
-### Multi-Select Fields
-
-```typescript
-// Array of selected option names — .selectedNames() returns EList<string>; use .toArray()
-const selectedNames = multiSelectField.selectedNames().toArray();
-const count = multiSelectField.selectedCount();
-
-// Selected OptionItem objects (for display name + export value)
-multiSelectField.selected().forEach((item: Bluestep.Relate.OptionItem) => {
-  const name = item.displayName();
-  const exportValue = item.exportValue();
-});
-```
-
-⚠️ Use `.toArray()` to convert an `EList` to a real JavaScript array before JSON serialization or array operations.
+- [Smaller points](#smaller-points)
 
 ## mergeTag() Method
 
@@ -194,128 +74,9 @@ const fieldHtml2 = fieldF({
 
 Best practices: always use `mergeTag()` with `fieldF`/`bsHorizFieldCol2F` (they integrate with BlueStep's validation system); combine codes (`"FI"`/`"IF"`) unless the image belongs somewhere else (option fields, above); never use a field's `"I"` without that field's `"F"` on the page.
 
-## Safe Field Value Extraction
+## Query variables and the legacy registration
 
-```typescript
-function getFieldValue(field: any, fieldType: string): any {
-  switch (fieldType) {
-    case 'Text Field':
-    case 'Text Area Field':
-    case 'Memo Field':
-      return field.opt().orElse(null);
-    case 'Number Field':
-      return field.opt().orElse(null);
-    case 'Boolean Field':
-      return field.opt().orElse(false);
-    case 'Date/Time Field':
-      return field.opt().orElse(null); // Java date object
-    case 'Document Field':
-      return field.filename() ? { filename: field.filename(), url: field.permUrl() } : null;
-    case 'Signature Field':
-      return field.optTimeStamp().map(ts => ({
-        user: field.optUser().map(u => u.fullName()).orElse(null),
-        dateTime: ts
-      })).orElse(null);
-    case 'Multiple Select List Field':
-      return (field as Bluestep.Relate.MultiSelectField).selectedNames().length > 0
-        ? (field as Bluestep.Relate.MultiSelectField).selectedNames().toArray()
-        : [];
-    default:
-      return field.opt().orElse(null);
-  }
-}
-```
-
-## Record and Form Access
-
-Access forms and fields by direct property (the FID string). `byFID['...']` is unnecessary for runtime field/form access and should not be used (it appears only inside `require()` in the legacy `imports.ts` registration — see [Query Access Patterns](#query-access-patterns)). How a component *acquires* its FID name in the first place: [fid-alternate-identifier](fid-alternate-identifier.md).
-
-```typescript
-// ✅ Correct - direct property access
-entry.fields.title.val()
-client.forms.tasks
-const value = record.forms.formName.fields.fieldName.opt().orElse('default');
-
-// ❌ Wrong - byFID is unnecessary at runtime
-entry.fields.byFID['title'].val()
-client.forms.byFID['tasks']
-```
-
-### Linking to a record — `summaryUrl()`
-
-There is no universal `/records/{id}` route. Use `record.summaryUrl()` for the relative URL to any record's page.
-
-```typescript
-const url = client.summaryUrl(); // e.g. "/<org>/connect/..."
-// ❌ Wrong - no such universal route
-const url = `/<org>/records/${clientId}`;
-```
-
-### Record lookup by ID — use the `sysId` field, not `id().shortId()`
-
-`client.id().shortId()` returns the internal relate record ID, which does NOT resolve with `optById`. Use the `sysId` field from the `name` form.
-
-```typescript
-// ✅ Correct
-const clientId = client.forms.name.fields.sysId.val();
-// In a CURRENT_RECORD merge report:
-const clientId = (name as any).fields.sysId.val();
-
-// ❌ Wrong - shortId doesn't match what optById expects
-const clientId = client.id().shortId();
-```
-
-<!-- CONFLICT: client-ID field key — one reference states the field key is `sysId` (not `systemID`/`systemId`) and that `id().shortId()` does NOT resolve with optById; some merge-report examples read `name.fields.systemID.val()`. This may be form/org-specific (the field key depends on the form's schema). Needs human confirmation of the canonical key. -->
-
-## Multi-Entry Form (MEF) Entries
-
-`mefReports` does NOT exist at runtime. Create entries on the form, and find them by iterating the form directly.
-
-```typescript
-// Create a new entry — newEntry() is on the form
-const entry = client.forms.tasks.newEntry();
-entry.fields.title.val('Task title');
-entry.fields.status.val(false);
-// ❌ Wrong - client.forms.tasks.mefReports.newEntry();
-
-// Find a specific entry by ID — iterate the pre-loaded entries
-let foundEntry: any = null;
-for (const e of client.forms.tasks) {
-  if (e.id().shortId() === entryId) { foundEntry = e; break; }
-}
-// ❌ Wrong - mefReports is undefined at runtime
-// client.forms.tasks.mefReports.allEntries.query().optById(entryId);
-```
-
-- **Entry IDs:** use `entry.id().shortId()` to get the string ID for serialization or comparison — it matches when iterating.
-- **Entry creation date:** `entry.created()` returns a Java `Instant`. Convert to compare against a `LocalDate`:
-
-```typescript
-const createdDate = B.time.LocalDate.ofInstant(entry.created(), B.time.ZoneId.systemDefault());
-if (createdDate.isAfter(someLocalDate)) return; // e.g. exclude targets created after a note's service date
-```
-
-### Iterating single vs multi-entry forms
-
-```typescript
-const isMultiEntry = formMetaData.isMultiEntry();
-if (isMultiEntry) {
-  record.forms.multiEntryForm.entries().forEach((entry: any) => {
-    const value = entry.fields.fieldName.opt().orElse('');
-  });
-} else {
-  const value = record.forms.singleEntryForm.fields.fieldName.opt().orElse('');
-}
-```
-
-Iterating says nothing about **order**. If code treats `entries()[0]` (or a report treats its first
-row) as the *latest* entry, the sort key behind that order matters, and a null in the sort field
-sorts above real data — see [multi-entry-form-sorting](multi-entry-form-sorting.md) for safe sort-key
-designs and the DateTime/Signature caveats.
-
-## Query Access Patterns
-
-Which queries, forms, and fields a script can use are defined by the component's **form-import config on the platform**, regenerated into `declarations/index.d.ts` on `b6p script pull`. A configured query is available in `app.ts` as a **bare top-level variable** named after the query FID — directly iterable, no `.query()` call:
+A query in the script's import settings is a **bare top-level variable** in `app.ts`, named after the query FID (the overview says the group variable; which one is not settled) and walked directly, with no `.query()` call (how to read it, write through it and run a query by hand: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"):
 
 ```typescript
 // app.ts — the query is a top-level variable (configured on the platform, generated into declarations)
@@ -324,15 +85,7 @@ const unitName = unit.forms.unitInformation.fields.unitName.opt().orElse('');
 topLevelUnit.forEach((record: Record_topLevelUnit) => { /* ... */ });
 ```
 
-To add a query/field, or make a form writable, update the form-import config **on the platform** and `b6p script pull` — do not hand-edit `declarations/index.d.ts`. A configured query's top-level variable carries the writable transaction context, so writes go through it directly (writable access is set per form in the import config, not chained in code).
-
-For an ad-hoc query that is *not* in the import config, run it explicitly. This is a fresh **read-only** execution — use it for reads only; writes against it fail:
-
-```typescript
-B.queries.byFID['staffQuery'].query().forEach((record: Bluestep.Relate.Record) => {
-  console.log(record.forms.nameForm.fields.firstName.opt().orElse(''));
-});
-```
+How a component gets its FID name in the first place: [fid-alternate-identifier](fid-alternate-identifier.md).
 
 <details>
 <summary>Legacy: <code>objects/imports.ts</code> registration (older modules only)</summary>
@@ -351,66 +104,11 @@ Older modules registered queries by hand in `objects/imports.ts` with `.require(
 
 </details>
 
-## Java Collections
+Cross-record writes need the target form set writable in the import settings on the platform; legacy modules declared `writable: true` in `objects/imports.ts`. In current code `byFID['...']` is for a query run by hand, never for reading a form or a field.
 
-Query results and other Java collections do NOT have JavaScript array methods (`.filter()`, `.map()`). Use `.forEach()` and build an array.
+## Starting an on-demand formula by name
 
-```typescript
-// ❌ Wrong
-const filtered = query.query().filter(r => condition);
-// ✅ Correct
-const results = [];
-query.query().forEach((record: any) => { if (condition) results.push(record); });
-```
-
-## Writing Date and DateTime Fields
-
-Use `B.time`, never `Java.Time` — `Java.Time` is a TypeScript type namespace only and does not exist at runtime.
-
-```typescript
-// DateField — accepts B.time.LocalDate, B.time.Instant, or millis (number)
-entry.fields.dueDate.dateVal(B.time.LocalDate.parse('2025-04-01'));
-// ❌ Wrong - Java.Time is undefined at runtime
-entry.fields.dueDate.dateVal(Java.Time.LocalDate.parse('2025-04-01'));
-
-// DateTimeField — expects a ZonedDateTime, NOT epoch millis
-entry.fields.completedAt.val(B.time.ZonedDateTime.now());
-// ❌ Wrong - toEpochMilli() returns a Long → ClassCastException: Long cannot be cast to ZonedDateTime
-entry.fields.completedAt.val(B.time.Instant.now().toEpochMilli());
-```
-
-(For setting search values against date fields in MEF queries, that format differs — see the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids. The same section says why `.dateTimeVal(zonedDateTime)` throws, and how to write a DateTimeField from a string (`.dateTimeVal(string)`, never `.val(string)`).)
-
-## Committing Writes and Formula Triggers
-
-- **Form-attached formulas have NO `B.commit()`.** There `B` is `Bluestep.Relate.CurrentRecordB`, which does not extend `IsCommitable`; field writes auto-flush when the form save completes. (Cross-record writes need the target form configured writable in the platform form-import config — legacy modules declared `writable: true` in `objects/imports.ts`.)
-- **Endpoints, on-demand formulas, and scheduled formulas** — `B` IS `IsCommitable`; call `B.commit()` after writes.
-- **The named `runFormula("name")` is the OnDemand trigger.** In RelateScript, `runFormula("name")` / `System.runFormula("name")` dispatches the named OnDemand formula to the task pod, detached from the current save transaction — it does not run the target inline within the save, so the caller needs no async handling. (Distinct from RelateScript's **no-arg** `runFormula()`, which synchronously computes a field formula's own value and dispatches nothing; BsJs declares no no-arg form.) Execution characteristics (task pod, ~5 s scheduler-queue delay) and the BsJs payload-carrying `FormulaScheduler` builder (`<formEntry>.runFormula(fid).message(…).start()`, inside try/catch, checking the string `start()` returns) are in [bsjs-development.md](../bsjs-development.md) → "OnDemand / Field Formula". How the target formula acquires the name that resolves it: [fid-alternate-identifier](fid-alternate-identifier.md).
-- **Gate on create vs edit** in a form-attached formula (`cur` is a `FormEntry`):
-
-```typescript
-if (cur.entry().justCreated()) { /* first-save path */ }
-if (!cur.entry().justCreated()) { /* edit-only path */ }
-```
-
-`triggerFormulas()` returns `void`, so never use it as a condition: the test is always false and the
-call still runs the entry's formula stack. Call it as its own statement, only when a re-run is
-wanted.
-
-## Endpoint (Maestro) Request/Response
-
-In endpoint (Maestro) scripts, the HTTP request/response are on `B.net`. `B.request`, `B.response`, and `B.out` do NOT exist in this context (`B.out` is a merge-report construct).
-
-```typescript
-const { request, response } = B.net;
-const action = request.parameter('action');     // string or null
-const id = request.optParameter('id').orElse(''); // Java Optional
-const body = JSON.parse(request.content() || '{}'); // request body as string
-response.contentType('application/json; charset=UTF-8');
-response.out(JSON.stringify({ success: true }));
-```
-
-(For the full request/response method surface and an action-based router, see [code-patterns](code-patterns.md). For the output channel, `method()` as a call, and which HTTP methods reach the script (`DELETE` does once it is checked in the endpoint's **Allowed HTTP Methods**), see the BlueStep Docs, REST (script).)
+**The named `runFormula("name")` is the OnDemand trigger.** In RelateScript, `runFormula("name")` / `System.runFormula("name")` dispatches the named OnDemand formula to the task pod, detached from the current save transaction — it does not run the target inline within the save, so the caller needs no async handling. (Distinct from RelateScript's **no-arg** `runFormula()`, which synchronously computes a field formula's own value and dispatches nothing; BsJs declares no no-arg form.) Execution characteristics (task pod, ~5 s scheduler-queue delay) and the BsJs payload-carrying `FormulaScheduler` builder (`<formEntry>.runFormula(fid).message(…).start()`, inside try/catch, checking the string `start()` returns) are in [bsjs-development.md](../bsjs-development.md) → "OnDemand / Field Formula". How the target formula acquires the name that resolves it: [fid-alternate-identifier](fid-alternate-identifier.md).
 
 ## Merge Report Client-Side Integration
 
@@ -447,95 +145,25 @@ A merge report's `<script>` is injected mid-page. Native BlueStep fields that re
 
 ```javascript
 document.addEventListener('DOMContentLoaded', function() {
-  // Set a CSS class on the field first (here "treatmentTargetJSON"; it can differ from the
-  // formula id). The platform puts "treatmentTargetJSONLabel" on its label, which is drawn even
+  // Set a CSS class on the field first (here "widgetStateJson"; it can differ from the
+  // formula id). The platform puts "widgetStateJsonLabel" on its label, which is drawn even
   // when the field is read-only for the viewer; the input is not. See conventions/client-form-markup.md.
-  var label = document.querySelector('.treatmentTargetJSONLabel');
+  var label = document.querySelector('.widgetStateJsonLabel');
   if (label) label.closest('tr').style.display = 'none';
 });
 ```
 
 (For passing per-row server data without a `DOMContentLoaded` race, see the queue/lazy-init pattern in [code-patterns](code-patterns.md).)
 
-## Base64 and Byte Arrays
+## Smaller points
 
-The base64 helpers take `Java.ByteArray`, not `string`. Convert with the I/O round-trip:
+- **`dateVal` on a date field.** The declarations give `DateField.dateVal(value, zoneId?)`, which takes a `B.time.LocalDate`, a `B.time.Instant` or millis (not run here):
 
-```typescript
-const bytes = B.io.toByteArray(B.io.toInputStream(myString, "UTF-8"));
+  ```typescript
+  entry.fields.dueDate.dateVal(B.time.LocalDate.parse('2025-04-01'));
+  ```
 
-// Standard base64 — exposed on B
-const standard = B.toBase64(bytes);
-// URL-safe base64 — ONLY on B.text (RFC 4648 §5, e.g. Gmail messages/send raw field)
-const encoded = B.text.toBaseUrl64(bytes);
-// ❌ Wrong - B.toBaseUrl64 does not exist
-const wrong = B.toBaseUrl64(bytes);
-```
-
-`B.io.toInputStream(input, charset?)` and `B.io.toByteArray(inputStream)` are the canonical pair — don't reach for `Java.type('java.lang.String')...getBytes(...)`.
-
-## Text Utilities (B.text)
-
-`B.text` (Bluestep.Text) provides platform-native string utilities mirroring RelateScript,
-reachable from the merge-report/endpoint `B` object. **Reach for these before hand-rolling
-escaping or regex.**
-
-```typescript
-// Formatted HTML → plain text (BSJS twin of Relate's toPlainText).
-// Use to strip HTML from a formatted value before display.
-const plain = B.text.toPlainText(value);
-
-// Escaping for output contexts
-const safeHtml = B.text.escapeHtml(value);              // HTML body text
-const safeJs = B.text.escapeJs(value);                  // inside a JS string literal
-const safeAttr = B.text.escapeJsInTagAttribute(value);  // JS inside an HTML tag attribute
-const sanitized = B.text.xxsSafe(html);                 // sanitize HTML for safe output
-
-// MessageFormat-style formatting (optional time zone)
-const msg = B.text.messageFormat(format, zone);
-```
-
-`B.text` is also home to `toBaseUrl64` (see [Base64 and Byte Arrays](#base64-and-byte-arrays))
-and a `B.text.csv` alias (see [csv-parsing](csv-parsing.md)).
-
-## User and Session Access
-
-```typescript
-// B.optUser — Java Optional (preferred, safe)
-const fullName = B.optUser.map(u => u.fullName()).orElse('Anonymous');
-const isSuper = B.optUser.map(u => u.isGlobalSuper()).orElse(false);
-const email = B.optUser.map(u => u.email()).orElse('');
-if (B.optUser.isPresent()) {
-  const user = B.optUser.get();
-  // user.firstName(), user.fullName(), user.email(), user.userName()
-  // user.unit(), user.record(), user.entry()
-}
-
-// B.user — direct access, returns User|null (equivalent to B.optUser.orElse(null)); prefer B.optUser
-const user = B.user;
-if (user) { const name = user.fullName(); }
-
-// Layout detection
-if (B.isLayout("MANAGE")) { /* Manage-specific behavior */ }
-```
-
-The login is `user.userName()`. `user.credential()` is the professional suffix (MD, RN), usually
-empty, not the login, so an allowlist checked against it refuses everyone (reported 2026-09 from
-production, not re-run here; see [conventions/public-facing-api.md](../conventions/public-facing-api.md)).
-
-⚠️ `B.optUser` is a Java Optional — never serialize it directly into a template literal (it produces `"function () { [native code] }"`). Always resolve with `.map(...).orElse(...)` first.
-
-## Type Safety
-
-BlueStep APIs often return `any`. Add safety with casts/annotations and type guards.
-
-```typescript
-const value: string = field.opt().orElse('');
-
-function isRecord(obj: any): obj is Bluestep.Relate.Record {
-  return obj && typeof obj.recordId === 'function';
-}
-if (isRecord(someObj)) { const id = someObj.recordId(); }
-```
-
-(For broader TypeScript guidance, see the [BsJs development overview](../bsjs-development.md).)
+  The other ways to write a date or a date-time field are in the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.
+- **There is no `B.request` or `B.response`.** An endpoint reads `B.net.request` and answers through `B.net.response` (BlueStep Docs, REST (script)).
+- **`user.credential()` is not the login.** The login is `user.userName()`. `user.credential()` is the professional suffix, usually empty, so an allowlist checked against it refuses everyone (reported 2026-09 from production, not re-run here; see [conventions/public-facing-api.md](../conventions/public-facing-api.md)).
+- For broader TypeScript guidance, see the [BsJs development overview](../bsjs-development.md).

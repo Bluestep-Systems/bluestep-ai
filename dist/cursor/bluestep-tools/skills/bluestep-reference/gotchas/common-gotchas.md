@@ -1,12 +1,6 @@
 # Common Gotchas
 
-A quick anti-pattern checklist for BlueStep.js. Each entry is the sharp edge plus a pointer to the file that owns the full pattern — scan it when debugging a silent failure or before writing new component code. The detailed patterns live in the linked reference files (reachable from the skill index, `SKILL.md`); this file is the warning list, not a second copy.
-
-## Field access — Java optionals, not JS
-
-JavaScript optional chaining (`?.`) does **not** work against Java optionals, and `field.val()` may throw when the field is empty. Use `field.opt().orElse(default)` (or `.opt().isPresent()` / `.get()`). Java collections (query results) have **no** `.filter` / `.map` — use `.forEach`, or convert to an array first.
-
-→ Full optional and collection patterns: [api-patterns](../reference/api-patterns.md#working-with-java-optionals).
+> This page holds only the traps the BlueStep Docs do not have yet: the browser side of a merge report, the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
 
 ## Server vs client separation
 
@@ -25,12 +19,6 @@ A merge report's `static/index.html` is embedded into an existing page — never
 `DOMContentLoaded` fires *before* the inline `<script>` that `B.out` emits runs, so client code that reads a `window` global set by that inline script sees `undefined`. Push the value to a queue server-side and drain it from a lazy-init function client-side instead of relying on `DOMContentLoaded`.
 
 → Full queue / lazy-init pattern: [code-patterns](../reference/code-patterns.md#passing-per-row-data-queue--lazy-init-pattern).
-
-## Query access
-
-A query is only a top-level variable in `app.ts` if it is in the component's platform form-import config (regenerated into `declarations/index.d.ts` on pull); otherwise the variable is `not defined` — configure it on the platform and `b6p script pull`. The hand-written `objects/imports.ts` registration is legacy and not used in current modules. For an ad-hoc, read-only query use `B.queries.byFID['fid'].query()`.
-
-→ Full query patterns: [api-patterns](../reference/api-patterns.md#query-access-patterns), [file-execution](../reference/file-execution.md#query-access-pattern).
 
 ## Component library
 
@@ -70,7 +58,7 @@ Swal.fire({
 
 ## NPM packages
 
-Arbitrary npm packages are not available — use what the platform provides. Server-side: the `B` object and the Java standard library. Client-side: jQuery, Bootstrap, SweetAlert2 (v8), and the other libraries the platform already ships.
+Arbitrary npm packages are not available (not run here: a draft that imports one saves with a type warning) — use what the platform provides. Server-side: the `B` object and the Java standard library. Client-side: jQuery, Bootstrap, SweetAlert2 (v8), and the other libraries the platform already ships.
 
 ```typescript
 // ❌ Wrong - can't use arbitrary npm packages
@@ -78,26 +66,11 @@ import axios from 'axios';
 import lodash from 'lodash';
 ```
 
-## TypeScript & Graal limits
+## Graal limits
 
-`tsconfig.json` turns on `strictNullChecks` and `alwaysStrict` but sets no `strict` key, so the other strict checks (`noImplicitAny` among them) are off and the compiler will not catch every type error — lean on `.opt().orElse()` and explicit annotations. Server-side runs on GraalVM (not Node), so avoid the newest ECMAScript proposals; test before relying on a new language feature.
+Server-side runs on GraalVM (not Node), so avoid the newest ECMAScript proposals; test before relying on a new language feature.
 
 → tsconfig and Graal compatibility: [bsjs-development](../bsjs-development.md#typescript-configuration--graal-compatibility).
-
-## Declared but missing at runtime — "Unknown identifier"
-
-A method can be in the generated declarations, pass the publish type-check, and still fail when it
-runs: `TypeError: invokeMember (<name>) on myassn.script.<Class> failed due to: Unknown identifier:
-<name>`. Seen with `B.time.formatDate` on one org (as reported 2026-10; it works on the newer
-release) and with `isSuper()`, which older declarations show in a JSDoc example. Names that were
-never declared fail the same way (`B.time.now()`, verified 2026-11).
-
-When a formula seems to do nothing, read its **ERR script log** first — a `try/catch` that swallows
-this error leaves no other trace. Over the gateway: `read_log` with `scope: SCRIPT` on the newer
-release (it needs the `ORG_LOGS` endorsement), `read_script_log` on the older one; see
-[conventions/mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md). The fix is the
-plain Java or BsJs equivalent — for dates, `B.time.DateTimeFormatter.ofPattern(...)` with the value's
-`.format(fmt)`.
 
 ## Option matching across fields
 
@@ -110,31 +83,10 @@ lacking export values is a platform-side gap, tracked separately.)
 
 For an approval snapshot or any change detection, record a select by its **option id** — not
 `displayName()` (renaming an option would un-approve every record) and not `exportValue()` (it can be
-blank, as above). Leave `DocumentLinkField.contentTimestamp()` out of change detection: it is not
-stable between saves. (reported 2026-09 from production, not re-run here)
+blank, as above). (reported 2026-09 from production, not re-run here)
 
-## Nullable booleans — an unticked box is `null`, not `false`
-
-A BlueStep boolean field that was **never touched** reads as `null`, not `false`. Only a box someone
-explicitly set to "no" reads as `false`. So `flag === false` tests "explicitly set to no", **not** "not
-yes" — and on an opt-out flag it silently excludes every record where the box was never ticked, which
-is usually the overwhelming majority. The filtered result comes back empty or short, indistinguishable
-from a legitimate "no matching records": there is no error to debug.
-
-```typescript
-// ❌ Wrong - drops every record whose box was never ticked
-if (rec.forms.prefs.fields.optOut.val() === false) { include(rec); }
-
-// ✅ Opt-out flag: anything that is not an explicit yes counts as in
-if (rec.forms.prefs.fields.optOut.val() !== true) { include(rec); }
-
-// ✅ Opt-in flag: only an explicit yes counts as in
-if (rec.forms.prefs.fields.consented.val() === true) { include(rec); }
-```
-
-Rule: **test opt-out flags with `!== true` and opt-in flags with `=== true`.** Never write `=== false`
-against a BlueStep boolean unless you genuinely mean "was explicitly set to no" and have accepted that
-untouched records fall outside the filter.
+How to read an option's id, name and export value: BlueStep Docs, BlueStep.js (BSJS) → The B API,
+"Read, match and copy a choice field".
 
 ## A post-save runs only when data changed
 
@@ -142,8 +94,6 @@ A post-save formula fires only on a real data change. Re-saving a record without
 does nothing, so it is no way to re-run the formula. Tip: keep a harmless boolean on the form that the
 formula does not read, and flip it to force a run. (reported 2026-09 from production, not re-run here)
 
-## Error handling
+## Never group a report on a DateTime or Signature field
 
-Always catch errors and surface a user-friendly message rather than letting the failure propagate silently.
-
-→ Try-catch-with-feedback and validation patterns: [code-patterns](../reference/code-patterns.md#error-handling-patterns).
+Every value is its own group, so each row becomes a group and the grouping shows nothing. A search on such a field works, but each one has to widen a plain date to a range. A hidden plain-date field next to it fixes both: add it when the form is built (as reported, not run here).

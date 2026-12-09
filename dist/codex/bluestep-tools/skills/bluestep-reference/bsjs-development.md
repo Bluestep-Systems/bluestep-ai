@@ -90,8 +90,10 @@ const res = B.ai.call({
 });
 ```
 
-Agents, typed tools that fill Relate form entries, spend budgets, audio input, and AI write
-provenance: [reference/ai-services.md](reference/ai-services.md).
+Test `res.outcome` before you use `res.text`: a call over its spend limit does not throw, it
+returns `outcome: "DENIED"` and an empty `text`. Agents, typed tools that fill Relate form entries,
+spend limits by `flag`, audio input, and AI write provenance: BlueStep Docs, BlueStep.js (BSJS) →
+The B API, "Call a model with B.ai".
 
 ### `B.time` — date/time
 
@@ -110,9 +112,11 @@ const parsed = B.time.LocalDate.parse("2026-05-15");   // ISO date
 Format with `DateTimeFormatter.ofPattern(...)` and the value's own `.format(fmt)`. The declared
 `B.time.formatDate(temporal, pattern)` works on an org on the newer platform release (verified
 2026-11), but one org threw "Unknown identifier: formatDate" for it in 2026-10 (as reported, not
-re-run here) — the publish type-check passes either way — so prefer the formatter. More on declared
-methods that fail at runtime, and how to find the error: the "declared but missing at runtime" entry
-in [gotchas/common-gotchas.md](gotchas/common-gotchas.md).
+re-run here) — the publish type-check passes either way — so prefer the formatter. When a formula
+seems to do nothing, read the script's error log first: a call on a name the object does not have
+at run time throws a `TypeError` with "Unknown identifier: <name>", which stops the script unless it is caught. More such calls, and how to find
+the error: BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error"
+("Unknown identifier" when the script runs).
 
 #### Dates: reading, writing, and shipping to a browser
 
@@ -155,11 +159,12 @@ projectTracker.forEach(record => {
 ```
 
 `B.queries` itself holds the queries' **metadata**, not their records. To run a query that is not
-in the import config, look it up by FID and call `query()` — a fresh **read-only** run (see
-`reference/api-patterns.md`):
+in the import config, look it up by FID and call `query()`. `byFID` is read with brackets, not
+called as a function (BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and
+its records": a query run by hand):
 
 ```typescript
-B.queries.byFID['<query FID>'].query().forEach(record => { /* reads only */ });
+B.queries.byFID['<query FID>'].query().forEach(record => { /* ... */ });
 ```
 
 Check `declarations/index.d.ts` for the bindings your script actually has — identifiers come from
@@ -185,7 +190,7 @@ B.clearExports();            // when starting fresh
 
 ### `B.user` — current user
 
-`B.user` is **null** in scheduled / cron scripts. Always guard:
+`B.user` is `null` when nobody is signed in. A scheduled or on-demand run is not that case: there `B.user` is a user named `System User` with no record (BlueStep Docs, BlueStep.js (BSJS) → The B API, "Read the signed-in user"). Guard for both:
 
 ```typescript
 if (B.user) {
@@ -211,9 +216,9 @@ B.commit();
 const id = newEntry.id().shortId();   // the real id only after commit; "0" before (BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids)
 ```
 
-`B.commit(messagesConsumer)` (in an endpoint, reported 2026-11 from a live run): on a successful
-commit it returned an **empty** `Optional`, not `Optional.of(true)` as `B.d.ts` says, and called the
-consumer with `null`, so a consumer that loops its rows threw inside `commit()` after the data was
+`B.commit(messagesConsumer)` returns an Optional that held `true` when something was saved and was
+empty when nothing was (BlueStep Docs, BlueStep.js (BSJS) → The B API, "Commit your writes"). It
+called the consumer with `null` when there was no message, so a consumer that loops its rows threw inside `commit()` after the data was
 already saved. Guard the consumer for `null`, and treat only an explicit `false` or reported rows as
 a failure. A later `B.net.sendMessage(msg, true)` cannot undo a commit that already ran.
 
@@ -231,7 +236,7 @@ const exportValue = entry.fields.statusField.optSelected()     // single-select 
 const all = entry.fields.tagsField.selectedExportValues();      // multi-select: list of export values
 ```
 
-`.val()` returns `null` when the field is empty. When a field may be empty, prefer the Java-optional accessor with a default instead of null-checking the raw value:
+`.val()` on an empty field gives `null` for a number, a date or a single-select, `""` for text, an empty list for a multi-select and `false` for a checkbox nobody ticked. When a field may be empty, prefer the Java-optional accessor with a default instead of null-checking the raw value:
 
 ```typescript
 const name = entry.fields.nameField.opt().orElse("");   // string, never null
@@ -263,7 +268,9 @@ someForm.forEach(entry => {
 const newEntry = someForm.newEntry();
 newEntry.fields.name.val("new");
 
-oldEntry.entry().delete();   // oldEntry: an existing entry; not oldEntry.delete() (reference/entry-delete.md)
+oldEntry.entry().delete();   // oldEntry: an existing entry; not oldEntry.delete(), which fails with
+                             // "Unknown identifier: delete" (BlueStep Docs, BlueStep.js (BSJS) → Forms and
+                             // queries, "Create, find and delete an entry")
 ```
 
 ## Patterns by script type

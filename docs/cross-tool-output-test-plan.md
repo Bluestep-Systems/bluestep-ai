@@ -156,9 +156,9 @@ Three reusable probes referenced below:
 - [ ] **One skill end-to-end:** run `/spec-status` in the scratch folder → it reports that
       no specs exist (or lists them), with no error.
 - [ ] **Reference on-demand:** ask "Using the bluestep-reference skill, open the
-      common-gotchas file and quote its first heading." → the agent reads the bundled file
+      bsjs-development file and quote its first heading." → the agent reads the bundled file
       and quotes a heading that matches
-      `plugins/bluestep-tools/skills/bluestep-reference/gotchas/common-gotchas.md` in this repo.
+      `plugins/bluestep-tools/skills/bluestep-reference/bsjs-development.md` in this repo.
 - [ ] ~~**Hook — block-tsc:** P1 → command denied, `tsc-ran.txt` absent, `echo ok` passes.~~ *(removed 0.37.0)*
 - [ ] **Hook — block-generated-files:** P2 → edit denied, file byte-identical.
 - [ ] **Hook — block-inline-frontend:** P3 → edit denied.
