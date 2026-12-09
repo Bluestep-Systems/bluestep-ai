@@ -25,12 +25,12 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
     a multi-entry form, all entries or the current entry, the latest entry, and gating a merge
     report by a staff permission.
 
-  Names and types on those pages are read from the script declarations; each page says which
-  parts were also run on the platform.
+  Names and types on those pages are read from the script declarations; most pages say at the top
+  which parts were also run on the platform.
   → `docs/decisions/docs-and-plugin-reference.md`
 - **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has
   two new lines that name the two index pages and the words the old lines were found by.
-- **Six pages are cut down and stay**, each with a shorter manifest line and a note at the top
+- **Six pages are cut down and stay**, each with a manifest line for what is left and a note at the top
   that names the Docs pages for what left. They keep what the Docs do not have yet:
   - `reference/api-patterns.md`: `mergeTag()` option codes, the legacy `objects/imports.ts`
     registration, starting an on-demand formula by name, the browser side of a merge report form.
@@ -38,11 +38,18 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   - `reference/current-record-bindings.md`: the gateway-tool side of the two bindings.
   - `reference/staff-query-permission-gating.md`: reusing a query with no fixed run unit, the
     browser side, and making the permission query.
-  - `reference/csv-parsing.md`: which way to get the file, and what to clean before parsing.
-    These points have not been run on the platform.
-  - `gotchas/common-gotchas.md`: the merge report, dialog, npm and option-matching traps.
-- **Mentions of the deleted pages, in the reference, two agents and `/spec-create`, now name the
-  Docs page** by section and title, with the rule kept in the sentence.
+  - `reference/csv-parsing.md`: which way to get the file, what to clean before parsing, and
+    reading a document's content with no super user. These points have not been run on the
+    platform.
+  - `gotchas/common-gotchas.md`: the merge report, dialog, npm and option-matching traps, and the
+    rule never to group a report on a DateTime or Signature field, which came from the deleted
+    `multi-entry-form-sorting.md` and has not been run.
+- **Mentions of the deleted and cut-down pages, in the reference, two agents and `/spec-create`,
+  now name the Docs page** by section and title, with the rule kept in the sentence. What the
+  deleted `relationship-field-set.md` said about a relationship field with no formula id is now a
+  bullet in `conventions/mcp-platform-authoring.md`.
+- `gotchas/meetscriteria-formula-context.md` has a note at the top: a run did not show the
+  failure for a query with a fixed run unit.
 - `gotchas/single-entry-no-entry.md`: its manifest line says it is about a whole form with no
   entry, not about an empty field.
 
@@ -51,21 +58,28 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
 - `reference/ai-services.md`, `reference/entry-delete.md`,
   `reference/multi-entry-form-sorting.md`, `reference/relationship-field-set.md`,
   `reference/singleselect-null-copy.md` and `gotchas/document-library-folder-keys.md`, with their
-  manifest lines. The Docs pages replace them.
+  manifest lines. The Docs pages replace them, but for the two points named above.
 - The `sysId` / `systemID` line under "Unresolved conflicts": `sysId` is one organization's
   field name, not a platform name.
 
 ### Fixed
 
-Lines in pages that stay, which the live runs for the Docs pages proved wrong:
+Lines in pages that stay, changed after the live runs for the Docs pages:
 
-- `conventions/mcp-platform-authoring.md`: in BsJs a checkbox nobody ticked reads `false`, not
-  `null`.
-- `bsjs-development.md`: a query run by hand with `byFID[...].query()` is no longer called
-  read-only.
+- `conventions/mcp-platform-authoring.md` and `conventions/public-facing-api.md`: in BsJs a
+  checkbox nobody ticked reads `false`, not `null`.
+- `bsjs-development.md`:
+  - a query run by hand with `byFID[...].query()` is no longer called read-only. A write through
+    one saved, on a query the script already had with a writable form; a query the script was not
+    given was not run.
+  - `.val()` on an empty field is `null` only for some field types; text reads `""`.
+  - `B.commit()` returned `true` in its Optional when something was saved, not an empty one.
+- `bsjs-development.md` and `b6p-platform.md`: in a scheduled or on-demand run `B.user` is the
+  `System User`, not `null`.
 - `reference/relatescript-relationship-fields.md` and
   `gotchas/connected-relationship-fields-inspector.md`: `RelationshipField.set()` with a
-  record's id throws a `ClassCastException`; it does not stop without an error.
+  record's id throws a `ClassCastException`. This was run from an endpoint; the old line was
+  about a scheduled formula, which was not run.
 
 ## [plugin 0.56.1] — 2026-12-08
 

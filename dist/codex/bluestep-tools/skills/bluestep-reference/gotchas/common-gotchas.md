@@ -1,6 +1,6 @@
 # Common Gotchas
 
-> This page holds only the traps the BlueStep Docs do not have yet: the browser side of a merge report, the dialog library version, npm packages, GraalVM limits, matching options across fields, and a post-save that runs only on a change. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses, a query that is not defined) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
+> This page holds only the traps the BlueStep Docs do not have yet: the browser side of a merge report, the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
 
 ## Server vs client separation
 
@@ -58,7 +58,7 @@ Swal.fire({
 
 ## NPM packages
 
-Arbitrary npm packages are not available — use what the platform provides. Server-side: the `B` object and the Java standard library. Client-side: jQuery, Bootstrap, SweetAlert2 (v8), and the other libraries the platform already ships.
+Arbitrary npm packages are not available (not run here: a draft that imports one saves with a type warning) — use what the platform provides. Server-side: the `B` object and the Java standard library. Client-side: jQuery, Bootstrap, SweetAlert2 (v8), and the other libraries the platform already ships.
 
 ```typescript
 // ❌ Wrong - can't use arbitrary npm packages
@@ -93,3 +93,7 @@ How to read an option's id, name and export value: BlueStep Docs, BlueStep.js (B
 A post-save formula fires only on a real data change. Re-saving a record without changing anything
 does nothing, so it is no way to re-run the formula. Tip: keep a harmless boolean on the form that the
 formula does not read, and flip it to force a run. (reported 2026-09 from production, not re-run here)
+
+## Never group a report on a DateTime or Signature field
+
+Every value is its own group, so each row becomes a group and the grouping shows nothing. A search on such a field works, but each one has to widen a plain date to a range. A hidden plain-date field next to it fixes both: add it when the form is built (as reported, not run here).

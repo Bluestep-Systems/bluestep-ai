@@ -16,6 +16,7 @@ If you must reuse a query with no fixed run unit, point it at the unit of the si
 record before the lookup — not the page's record:
 
 ```ts
+// u: the signed-in user; none: your "no access" result; query: the staff query
 const record = u.record();          // User.record(): the user's BaseRecord, or null (a super has none)
 if (!record) return none;
 query.currentUnit(record.unit());   // run the query where that record sits
@@ -25,8 +26,8 @@ const f = query.optById(record.id());
 
 In a merge report this found a non-super user whose staff record sits above the page's unit, with
 the same count a super gets (as reported 2026-10, not re-run here; not checked in endpoint context). A query with a fixed run unit is still the
-better fix when one fits. In formula run context `currentUnit` does not help — see
-[gotchas/meetscriteria-formula-context.md](../gotchas/meetscriteria-formula-context.md).
+better fix when one fits. For a formula, see
+[gotchas/meetscriteria-formula-context.md](../gotchas/meetscriteria-formula-context.md): one report says `currentUnit` does not help there (not re-run).
 
 What `meetsCriteria` and `optById` return for a record that fails the query's criteria was run in a
 formula on a top-level query; it was not re-run from an endpoint or a merge report.
@@ -42,6 +43,8 @@ For a gate in front of a [merge report memo json](merge-report-memo-json.md) or
 - `!canView` → render nothing, never touch the memo.
 - Gate the New Entry button on `canAdd`; the Actions column + edit/delete on `canEditDelete`.
 - Wire `submitForm` hook + `syncToField()` **only when canAdd||canEditDelete** — Readers/No-Access never write to the memo (not even the canonicalization pass).
+
+This gates the page only. The memo is a real field on the form, so a user with no access or read-only access could still see or change it through the form or the browser's tools unless that field's own view and edit permissions are locked (not run here).
 
 ## Authoring side — creating the permission query
 

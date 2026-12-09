@@ -642,11 +642,15 @@ verified — the dating key at the top of this page says how to read the markers
   formula without it, add the category with `set_category_requirement`, then set `primaryFormId`
   with `update_script` (order as reported 2026-09, not re-run here). Never stand in for a Primary
   Form with a form-id check in code — see [formula-patterns.md](formula-patterns.md).
-- **A Cross-Record relationship field created with `batch_fields` gets no formula id**, so it is
-  not in `declarations/index.d.ts` and `entry.fields.<name>` does not exist. A script reaches it
-  only through `FormEntry.allFields`: pick the field by `metaData().id()` and cast it to
-  `Bluestep.Relate.RelationshipField` (as reported from a live endpoint, not re-run here). The
-  script still needs read and write field-access rows on the field.
+- **A relationship field created with `batch_fields` gets no formula id** (the tool refuses
+  `formulaId` on one), so it is not in `declarations/index.d.ts` and `entry.fields.<name>` does not
+  exist until the id is set on the field's Advanced Options tab ("Field Identifier"; seen on a
+  field that links forms of one record). Without it, as reported 2026-11 from a live endpoint on a
+  Cross-Record field and not re-run here: reach the field through `FormEntry.allFields`, pick it by
+  `metaData().id()` and cast it to `Bluestep.Relate.RelationshipField`; `selected()` reads it and
+  `set(<target FormEntry>, true | false)` ticks or unticks a target (returns `true`, also on a
+  `newEntry()` before `B.commit()`, and unticking works for a target that has left the lookup);
+  the script still needs read and write field-access rows on the field.
 - **Merge Report settings the gateway tools can't set.** `create_script` / `update_script` take
   `primaryFormId` for a FORMULA only. For a MERGE_REPORT, set these with the GraphQL mutation
   `updateScriptMergeReport(inputs: [{ topId, … }])` (route and approval as in "GraphQL reads and

@@ -40,4 +40,4 @@ Both this gotcha and the `RelationshipField.set()` hazard (BlueStep Docs, BlueSt
 API, "Set a relationship field") trace back to the same fact — a relationship field is two-sided —
 but they hit different failure modes: this one is a read-side surprise in the dependency graph,
 that one is a write-side throw: `.set()` takes an entry of the target form (or that entry's id) and
-throws a `ClassCastException` when it is passed a record's id.
+throws a `ClassCastException` when it is passed a record's id (run from an endpoint).

@@ -23,3 +23,11 @@ There are three ways to get the file; use them in this order:
 - Clean money values (`$`, thousands commas, `(123)` for a negative) before `parseFloat`.
 - Pass the charset when the file is Windows-1252.
 - Read a huge file through `forReader(...)`: it does not hold the whole file in memory.
+
+## Reading the content with no super user
+
+A merge report runs as the signed-in user, and the first two ways read the file under that user's record and folder security.
+
+From an endpoint run by a user who is not a super user, every content read threw `RemoteSecurityException ... !isSuperUser`, though the document and its folder gave that user access and the `/download/` URL served the file. That covered `content()`, `toBytes()`, `contentType()`, `forReader()`, `forInputStream()` and `B.find.document(id).toBytes()`. Turning on the component's **Run as Super User** setting fixed it (as reported 2026-09 from an endpoint, not re-run here; whether a merge report hits the same throw is not known). That setting lifts platform filtering for the whole script, so filter in code: see [conventions/public-facing-api.md](../conventions/public-facing-api.md).
+
+A platform `/download/...` URL needs a signed-in session and ignores Basic Auth (as reported 2026-09, not re-run here).

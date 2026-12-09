@@ -76,7 +76,7 @@ Best practices: always use `mergeTag()` with `fieldF`/`bsHorizFieldCol2F` (they 
 
 ## Query variables and the legacy registration
 
-A query in the script's import settings is a **bare top-level variable** in `app.ts`, named after the query FID and walked directly, with no `.query()` call (how to read it, write through it and run a query by hand: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"):
+A query in the script's import settings is a **bare top-level variable** in `app.ts`, named after the query FID (the overview says the group variable; which one is not settled) and walked directly, with no `.query()` call (how to read it, write through it and run a query by hand: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"):
 
 ```typescript
 // app.ts — the query is a top-level variable (configured on the platform, generated into declarations)
@@ -165,5 +165,5 @@ document.addEventListener('DOMContentLoaded', function() {
 
   The other ways to write a date or a date-time field are in the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.
 - **There is no `B.request` or `B.response`.** An endpoint reads `B.net.request` and answers through `B.net.response` (BlueStep Docs, REST (script)).
-- **`user.credential()` is not the login.** The login is `user.userName()`. `user.credential()` is the professional suffix (MD, RN), usually empty, so an allowlist checked against it refuses everyone (reported 2026-09 from production, not re-run here; see [conventions/public-facing-api.md](../conventions/public-facing-api.md)).
+- **`user.credential()` is not the login.** The login is `user.userName()`. `user.credential()` is the professional suffix, usually empty, so an allowlist checked against it refuses everyone (reported 2026-09 from production, not re-run here; see [conventions/public-facing-api.md](../conventions/public-facing-api.md)).
 - For broader TypeScript guidance, see the [BsJs development overview](../bsjs-development.md).

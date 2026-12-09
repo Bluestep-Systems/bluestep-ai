@@ -37,7 +37,7 @@ A MergeReport does not render a whole page. Connect (or Manage) supplies the pag
 
 - `B.siteNavigation()` — the host site's navigation tree.
 - `B.isLayout("MANAGE")` — branch on whether the page is a Manage or Connect layout.
-- `B.optUser` / `B.user` — the logged-in user (`B.user` is null in scheduled scripts; see "Script types").
+- `B.optUser` / `B.user` — the logged-in user (in a scheduled script `B.user` is the `System User`, with no record; see "Script types").
 
 ## Workspace model
 
@@ -72,7 +72,7 @@ Queries, scripts, and permissions are scoped per Unit by default. A local projec
 | Endpoint       | Yes                | HTTP-style request handler                         |
 | OnDemand       | Yes                | User-triggered formula — runs on the task pod; ~5 s scheduler-queue delay before start |
 | Field Formula  | Yes                | Computes a field's value                           |
-| Scheduled      | **No (null)**      | Runs on cron; guard `B.user` accordingly           |
+| Scheduled      | **System User**    | Runs on cron; `B.user` is not a person and has no record |
 | Section Script | Yes                | Page section logic                                 |
 
 ### OnDemand — async/background use cases
