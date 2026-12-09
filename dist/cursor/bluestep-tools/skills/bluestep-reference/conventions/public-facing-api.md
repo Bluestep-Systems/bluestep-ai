@@ -83,8 +83,8 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
   (both as reported).
 - `httpOption` = **`HttpsRedirect`**.
 - **Run as Super User** only if the script must read document bytes: without it, every content read
-  on a document throws `!isSuperUser`, whatever the document's own permissions say (as reported; see
-  [../reference/csv-parsing.md](../reference/csv-parsing.md)). It lifts platform filtering for the
+  on a document (`content()`, `toBytes()`, `forReader()`, `forInputStream()`) throws
+  `!isSuperUser`, whatever the document's own permissions say (as reported). It lifts platform filtering for the
   whole script, so every route must filter in code. Without it, an endpoint created since web
   26.11.09 also applies its caller's View to fields and entries and keeps secrets super-only — see
   [../reference/script-permission-checks.md](../reference/script-permission-checks.md).
@@ -120,7 +120,9 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
    route; the negative cases → 404/405. Remove any temporary allowlist entry used for testing and
    check it now gets 403.
 
-**Related traps.** A query's run unit is its GraphQL `unitKey`, not its `unit` — see
-[../reference/staff-query-permission-gating.md](../reference/staff-query-permission-gating.md).
+**Related traps.** A query's run unit is its GraphQL `unitKey`, not its `unit`
+(`unit` is the unit that owns the query; a `null` `unitKey` means it runs in the caller's unit) — see
+the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff
+permission" (give the query a fixed run unit).
 Script logs land only on the pod that ran the script — see
 [../gotchas/merge-report-console-logs.md](../gotchas/merge-report-console-logs.md).

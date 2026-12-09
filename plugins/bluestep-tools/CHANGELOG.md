@@ -11,6 +11,62 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.57.0] — 2026-12-09
+
+### Changed
+
+- **The `B` API, forms and queries moved to the BlueStep Docs.** This is the third set of
+  `bluestep-reference` pages to leave the plugin. Their text is now in two new sections of the
+  [Docs](https://gateway.bluestep.net/support/docs), under "BlueStep.js (BSJS)":
+  - **"The B API"**, nine pages: reading a field's value, choice fields, setting a relationship
+    field, `B.commit()`, text and encoding, the signed-in user, documents and CSV, calling a
+    model with `B.ai`, and mistakes that fail without an error.
+  - **"Forms and queries"**, six pages: where an import goes, a query and its records, entries of
+    a multi-entry form, all entries or the current entry, the latest entry, and gating a merge
+    report by a staff permission.
+
+  Names and types on those pages are read from the script declarations; each page says which
+  parts were also run on the platform.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has
+  two new lines that name the two index pages and the words the old lines were found by.
+- **Six pages are cut down and stay**, each with a shorter manifest line and a note at the top
+  that names the Docs pages for what left. They keep what the Docs do not have yet:
+  - `reference/api-patterns.md`: `mergeTag()` option codes, the legacy `objects/imports.ts`
+    registration, starting an on-demand formula by name, the browser side of a merge report form.
+  - `reference/code-patterns.md`: merge report skeletons.
+  - `reference/current-record-bindings.md`: the gateway-tool side of the two bindings.
+  - `reference/staff-query-permission-gating.md`: reusing a query with no fixed run unit, the
+    browser side, and making the permission query.
+  - `reference/csv-parsing.md`: which way to get the file, and what to clean before parsing.
+    These points have not been run on the platform.
+  - `gotchas/common-gotchas.md`: the merge report, dialog, npm and option-matching traps.
+- **Mentions of the deleted pages, in the reference, two agents and `/spec-create`, now name the
+  Docs page** by section and title, with the rule kept in the sentence.
+- `gotchas/single-entry-no-entry.md`: its manifest line says it is about a whole form with no
+  entry, not about an empty field.
+
+### Removed
+
+- `reference/ai-services.md`, `reference/entry-delete.md`,
+  `reference/multi-entry-form-sorting.md`, `reference/relationship-field-set.md`,
+  `reference/singleselect-null-copy.md` and `gotchas/document-library-folder-keys.md`, with their
+  manifest lines. The Docs pages replace them.
+- The `sysId` / `systemID` line under "Unresolved conflicts": `sysId` is one organization's
+  field name, not a platform name.
+
+### Fixed
+
+Lines in pages that stay, which the live runs for the Docs pages proved wrong:
+
+- `conventions/mcp-platform-authoring.md`: in BsJs a checkbox nobody ticked reads `false`, not
+  `null`.
+- `bsjs-development.md`: a query run by hand with `byFID[...].query()` is no longer called
+  read-only.
+- `reference/relatescript-relationship-fields.md` and
+  `gotchas/connected-relationship-fields-inspector.md`: `RelationshipField.set()` with a
+  record's id throws a `ClassCastException`; it does not stop without an error.
+
 ## [plugin 0.56.1] — 2026-12-08
 
 ### Changed

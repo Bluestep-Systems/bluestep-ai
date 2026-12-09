@@ -33,7 +33,7 @@ Read the `draft/README.md` of each component this feature will touch (the projec
 ### Phase 2 — Design
 
 1. Copy `spec-templates/design.template.md` to `.claude/specs/<feature-name>/design.md`.
-2. **If the feature involves AI, agents, model calls, generation, or AI tools** — read `../bluestep-reference/reference/ai-services.md` **before** choosing an architecture, and prefer the platform's tenant-metered `B.ai` over a third-party provider unless the design states a reason not to.
+2. **If the feature involves AI, agents, model calls, generation, or AI tools** — read the BlueStep Docs page "Call a model with B.ai" (BlueStep.js (BSJS) → The B API; the `bluestep-reference` skill says where to read the Docs) **before** choosing an architecture, and prefer the platform's tenant-metered `B.ai` over a third-party provider unless the design states a reason not to: a `B.ai` call needs only a message (no provider, model or key in the script) and its spend is limited and reported by `flag`.
 3. Fill it in. **MUST include:**
    - Which existing component(s) this touches
    - **The required field "Does this require modifying the component on the platform?"** with answer Yes/No and details

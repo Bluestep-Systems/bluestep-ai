@@ -337,8 +337,9 @@ and use that set's name. When an argument matters (a `mode`, an `action`), read 
 > 1. **Find the MEFR to wire.** Call `list_views(formId:)` with the base form's topId. Every
 >    multi-entry form has a built-in all-entries view (`queryType: EntityList`, no `displayName`):
 >    wire that one, or a custom MEFR the listing already shows
->    ([current-record-bindings.md](../reference/current-record-bindings.md) says when a custom one
->    is warranted). Call **`create_mefr`** (`formId` = the base form's topId, plus `folderId` /
+>    (a custom one is warranted for another sort order, a second handle on the entries, or search:
+>    BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Pick all entries or the current
+>    entry"). Call **`create_mefr`** (`formId` = the base form's topId, plus `folderId` /
 >    `mefrName`) only when the design needs a custom MEFR that does not exist yet. `create_mefr` is
 >    a **schema op with no MCP inverse** (cleanup is UI-only), so it gets the raised approval-echo
 >    bar from Safety above.
@@ -365,8 +366,9 @@ and use that set's name. When an argument matters (a `mode`, an `action`), read 
 >   2026-11), or with `set_category_requirement` when a category is what's missing.
 > - on a **Merge Report with no Primary Form**, a **multi-entry** current-record form passed by its
 >   form topId → **dropped**: `formsAdded` counts only the other forms in the call, no error
->   (verified 2026-11). Two fixes, and they declare different things (verified 2026-11, see
->   [current-record-bindings.md](../reference/current-record-bindings.md)):
+>   (verified 2026-11). Two fixes, and they declare different things (verified 2026-11; the
+>   two bindings are in the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Pick all
+>   entries or the current entry"):
 >   - add its **MEFR** instead (no `groupId`, no Primary Form needed) → the binding is the list of
 >     **all** the record's entries (`[all entries]`);
 >   - set the report's **Primary Form** to that form first (see "Merge Report settings" under Known
@@ -543,7 +545,9 @@ verified — the dating key at the top of this page says how to read the markers
   visibility), **re-read it with an authoritative reader** after the call and **correct it with a
   solo UPDATE** if it disagrees — the same detect-and-correct shape as the declaration read-back in
   step 6. When *reading* booleans, remember an untouched one is a missing key over MCP (results
-  carry no `null`s), not `false`; in BsJs code it reads as `null` — see the nullable-booleans entry in [gotchas/common-gotchas.md](../gotchas/common-gotchas.md).
+  carry no `null`s), not `false`; in BsJs code a checkbox nobody ticked reads `false`, so the value alone cannot tell
+  "never ticked" from "unticked" (BlueStep Docs, BlueStep.js (BSJS) → The B API, "Read a field's
+  value").
 - **A read-back counts only if the reader can see the property and the value has the right shape.**
   A reader that does not return the property (see the `get_form` bullet above for the ones that do
   not) proves nothing, and neither does *a* value: check it is the kind of value the property holds.
@@ -638,9 +642,11 @@ verified — the dating key at the top of this page says how to read the markers
   formula without it, add the category with `set_category_requirement`, then set `primaryFormId`
   with `update_script` (order as reported 2026-09, not re-run here). Never stand in for a Primary
   Form with a form-id check in code — see [formula-patterns.md](formula-patterns.md).
-- **A Cross-Record relationship field created with `batch_fields` gets no formula id**, so a script
-  reaches it only through `allFields` (see
-  [relationship-field-set.md](../reference/relationship-field-set.md)).
+- **A Cross-Record relationship field created with `batch_fields` gets no formula id**, so it is
+  not in `declarations/index.d.ts` and `entry.fields.<name>` does not exist. A script reaches it
+  only through `FormEntry.allFields`: pick the field by `metaData().id()` and cast it to
+  `Bluestep.Relate.RelationshipField` (as reported from a live endpoint, not re-run here). The
+  script still needs read and write field-access rows on the field.
 - **Merge Report settings the gateway tools can't set.** `create_script` / `update_script` take
   `primaryFormId` for a FORMULA only. For a MERGE_REPORT, set these with the GraphQL mutation
   `updateScriptMergeReport(inputs: [{ topId, … }])` (route and approval as in "GraphQL reads and

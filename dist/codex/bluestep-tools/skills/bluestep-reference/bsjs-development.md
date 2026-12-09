@@ -90,8 +90,10 @@ const res = B.ai.call({
 });
 ```
 
-Agents, typed tools that fill Relate form entries, spend budgets, audio input, and AI write
-provenance: [reference/ai-services.md](reference/ai-services.md).
+Test `res.outcome` before you use `res.text`: a call over its spend limit does not throw, it
+returns `outcome: "DENIED"` and an empty `text`. Agents, typed tools that fill Relate form entries,
+spend limits by `flag`, audio input, and AI write provenance: BlueStep Docs, BlueStep.js (BSJS) →
+The B API, "Call a model with B.ai".
 
 ### `B.time` — date/time
 
@@ -110,9 +112,11 @@ const parsed = B.time.LocalDate.parse("2026-05-15");   // ISO date
 Format with `DateTimeFormatter.ofPattern(...)` and the value's own `.format(fmt)`. The declared
 `B.time.formatDate(temporal, pattern)` works on an org on the newer platform release (verified
 2026-11), but one org threw "Unknown identifier: formatDate" for it in 2026-10 (as reported, not
-re-run here) — the publish type-check passes either way — so prefer the formatter. More on declared
-methods that fail at runtime, and how to find the error: the "declared but missing at runtime" entry
-in [gotchas/common-gotchas.md](gotchas/common-gotchas.md).
+re-run here) — the publish type-check passes either way — so prefer the formatter. When a formula
+seems to do nothing, read the script's error log first: a call on a name the object does not have
+at run time stops the script with "Unknown identifier: <name>". More such calls, and how to find
+the error: BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error"
+("Unknown identifier" when the script runs).
 
 #### Dates: reading, writing, and shipping to a browser
 
@@ -155,11 +159,12 @@ projectTracker.forEach(record => {
 ```
 
 `B.queries` itself holds the queries' **metadata**, not their records. To run a query that is not
-in the import config, look it up by FID and call `query()` — a fresh **read-only** run (see
-`reference/api-patterns.md`):
+in the import config, look it up by FID and call `query()`. `byFID` is read with brackets, not
+called as a function (BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and
+its records": a query run by hand):
 
 ```typescript
-B.queries.byFID['<query FID>'].query().forEach(record => { /* reads only */ });
+B.queries.byFID['<query FID>'].query().forEach(record => { /* ... */ });
 ```
 
 Check `declarations/index.d.ts` for the bindings your script actually has — identifiers come from
@@ -263,7 +268,9 @@ someForm.forEach(entry => {
 const newEntry = someForm.newEntry();
 newEntry.fields.name.val("new");
 
-oldEntry.entry().delete();   // oldEntry: an existing entry; not oldEntry.delete() (reference/entry-delete.md)
+oldEntry.entry().delete();   // oldEntry: an existing entry; not oldEntry.delete(), which fails with
+                             // "Unknown identifier: delete" (BlueStep Docs, BlueStep.js (BSJS) → Forms and
+                             // queries, "Create, find and delete an entry")
 ```
 
 ## Patterns by script type

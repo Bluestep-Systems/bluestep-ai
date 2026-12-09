@@ -81,7 +81,7 @@ const unitName = unit.forms.unitInformation.fields.unitName.opt().orElse('');
 topLevelUnit.forEach((record) => { /* ... */ });
 ```
 
-The legacy `objects/imports.ts` `.require()` registration did this in code; it is not used in current modules. For full query patterns (writable context, ad-hoc queries) plus the legacy detail, see [api-patterns](api-patterns.md#query-access-patterns) and [code-patterns](code-patterns.md#query-patterns).
+The legacy `objects/imports.ts` `.require()` registration did this in code; it is not used in current modules. A query that is not in the import settings is run by hand with `B.queries.byFID['<name>'].query()`, and whether a script may write to a form is set per form in the import settings, not in code: see the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records". The legacy detail is in [api-patterns](api-patterns.md#query-variables-and-the-legacy-registration).
 
 ## Workspace Sync
 

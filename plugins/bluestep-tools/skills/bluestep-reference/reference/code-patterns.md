@@ -1,34 +1,11 @@
 # Code Patterns
 
-Common code patterns and examples for BlueStep.js development.
+> This page holds only what the BlueStep Docs do not have yet: the merge report patterns (server to browser bridge, `B.net.pageContent()` placements, per-row data) and the client-side dialog pattern. Query patterns are in the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"; endpoint request, response and routing are in the BlueStep Docs, REST (script). Where this page and the Docs disagree, the Docs win.
 
 ## Contents
 
-- [Query Patterns](#query-patterns)
 - [Merge Report Patterns](#merge-report-patterns)
-- [Endpoint Patterns](#endpoint-patterns)
 - [Error Handling Patterns](#error-handling-patterns)
-- [Performance Patterns](#performance-patterns)
-- [Component Import Pattern](#component-import-pattern)
-- [Debugging Patterns](#debugging-patterns)
-
-## Query Patterns
-
-```typescript
-// Simple query
-B.queries.byFID['staffQuery'].query().forEach((record: Bluestep.Relate.Record) => {
-  console.log(record.forms.nameForm.fields.firstName.opt().orElse(''));
-});
-
-// Query with filtering (Java collections have no .filter()/.map())
-const results = [];
-B.queries.byFID['staffQuery'].query().forEach((record: Bluestep.Relate.Record) => {
-  const email = record.forms.contact.fields.email.opt().orElse('');
-  if (email.endsWith('@company.com')) results.push(record);
-});
-```
-
-The examples above run an ad-hoc query (read-only). For configured queries exposed as directly-iterable top-level variables (via the platform form-import config) and writable-context rules, see [api-patterns](api-patterns.md#query-access-patterns).
 
 ## Merge Report Patterns
 
@@ -69,7 +46,7 @@ When a merge-report column renders per-row data, use a queue + lazy-init pattern
 
 ```typescript
 // scripts/app.ts - push the value and trigger init if ready
-const clientId = name.fields.sysId.val();
+const clientId = name.fields.clientCode.val();
 B.out = `<script>
   (window._myPending = window._myPending || []).push("${clientId}");
   if (window._myInit) window._myInit();
@@ -91,7 +68,7 @@ function initWidget(clientId: string): void {
 (window as any)._myInit(); // drain anything queued before this script loaded
 ```
 
-Use a **unique namespace per report** (e.g. `_dpnBreakdownPending`) so multiple reports on the same page don't collide.
+Use a **unique namespace per report** (e.g. `_myReportPending`) so multiple reports on the same page don't collide.
 
 ### Client-side initialization
 
@@ -115,67 +92,6 @@ Use a **unique namespace per report** (e.g. `_dpnBreakdownPending`) so multiple 
 })();
 ```
 
-## Endpoint Patterns
-
-Endpoints receive the HTTP request via `B.net.request` and respond via `B.net.response`.
-
-### Request handling
-
-```typescript
-const { request } = B.net;
-const id = request.optParameter('id').orElse('');   // Java Optional
-const name = request.parameter('name');              // string or null
-const bodyStr = request.content();                   // request body as string (JSON POST)
-const body = JSON.parse(bodyStr);
-const method = request.method();                     // "GET", "POST", ...
-const contentType = request.optHeader('Content-Type').orElse('');
-const path = request.path();                         // e.g. "/b/myEndpoint"
-const query = request.queryString();                 // e.g. "id=123&page=2"
-const fullUrl = request.fullUrl();
-```
-
-### Response handling
-
-```typescript
-const { response } = B.net;
-response.out(JSON.stringify({ success: true, data: results })); // most common
-response.contentType('application/json');
-response.status(200);
-response.header('Cache-Control', 'no-cache');
-response.sendRedirect('/b/otherEndpoint');
-```
-
-### Action-based router
-
-```typescript
-// scripts/app.ts
-try {
-  const { request, response } = B.net;
-  const action = request.optParameter('action').orElse('');
-
-  let body: any = {};
-  try { body = JSON.parse(request.content()); } catch (e) { /* not JSON, use parameters */ }
-
-  switch (action) {
-    case 'getData': {
-      const queryFid = body.queryFid || request.optParameter('queryFid').orElse('');
-      response.out(JSON.stringify({ success: true, data: getQueryData(queryFid) }));
-      break;
-    }
-    case 'updateRecord': {
-      updateRecord(body.recordId, body.updates);
-      response.out(JSON.stringify({ success: true }));
-      break;
-    }
-    default:
-      response.out(JSON.stringify({ success: false, error: `Unknown action: ${action}` }));
-  }
-} catch (error) {
-  console.error('Error in endpoint:', error);
-  B.net.response.out(JSON.stringify({ success: false, error: error.message || String(error) }));
-}
-```
-
 ## Error Handling Patterns
 
 ### Try-catch with user feedback (client-side)
@@ -196,70 +112,4 @@ async function performAction() {
     Swal.fire({ type: 'error', title: 'Error', text: error.message || 'An error occurred' });
   }
 }
-```
-
-### Validation pattern
-
-```typescript
-function validateInput(data: any): { valid: boolean, error?: string } {
-  if (!data.name || data.name.trim() === '') return { valid: false, error: 'Name is required' };
-  if (!data.email || !data.email.includes('@')) return { valid: false, error: 'Valid email is required' };
-  return { valid: true };
-}
-```
-
-## Performance Patterns
-
-### Caching query results (client-side)
-
-```typescript
-const dataCache = new Map();
-
-async function getQueryData(queryFid: string, forceRefresh = false) {
-  if (!forceRefresh && dataCache.has(queryFid)) return dataCache.get(queryFid);
-  const response = await fetch(endpointUrl, {
-    method: 'POST',
-    body: JSON.stringify({ action: 'getQueryData', queryFid })
-  });
-  const result = await response.json();
-  if (result.success) { dataCache.set(queryFid, result.data); return result.data; }
-  throw new Error(result.error || 'Failed to load data');
-}
-```
-
-### Batch processing
-
-```typescript
-function processBatch(records: any[], batchSize = 100) {
-  const results = [];
-  for (let i = 0; i < records.length; i += batchSize) {
-    const batch = records.slice(i, i + batchSize);
-    batch.forEach(record => results.push(processRecord(record)));
-  }
-  return results;
-}
-```
-
-## Component Import Pattern
-
-```typescript
-// objects/helpers.ts
-export function formatDate(date: any): string { /* ... */ return formatted; }
-export function formatCurrency(amount: number): string { /* ... */ return formatted; }
-
-// scripts/app.ts
-import { formatDate, formatCurrency } from './objects/helpers';
-const formatted = formatDate(dateValue);
-```
-
-A file only executes if it is imported — see [file-execution](file-execution.md).
-
-## Debugging Patterns
-
-```typescript
-// At top of file
-const DEBUG = false; // set to true for verbose logging
-
-if (DEBUG) console.log('Processing record:', recordId);
-console.error('Failed to load data:', error); // always log errors
 ```

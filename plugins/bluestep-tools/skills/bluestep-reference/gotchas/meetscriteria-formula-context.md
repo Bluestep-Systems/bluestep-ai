@@ -33,7 +33,8 @@ corrupting **41.7% of the org's cached records** before the pattern was found.
   read the current-record import for the form(s) that define membership, and wrap the access in
   `try/catch` — a missing entry throws, which doubles as a guard against records still mid-creation.
 - **Reserve `meetsCriteria()` for endpoint/request contexts**, where it is proven — e.g. the
-  user-to-staff match in [staff-query-permission-gating](../reference/staff-query-permission-gating.md).
+  user-to-staff match (`meetsCriteria(id)`, then `optById(id)`) in the BlueStep Docs, BlueStep.js
+  (BSJS) → Forms and queries, "Gate a merge report by a staff permission".
   It does apply the query's search criteria, whatever its B.d.ts doc suggests (verified 2026-10 on a
   top-level query).
 

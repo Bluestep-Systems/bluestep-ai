@@ -15,6 +15,6 @@ When a BlueStep pull contains dedicated files (`styles.css`, `index.html`, `scri
 - For merge reports **with a `static/` bundle**: `static/styles.css` and `static/.build/script.js` load automatically while `B.out` renders the page body — leave CSS in `styles.css`; do **not** read or `B.net.fetch` your own stylesheet to inline it. See [merge report static index](../reference/merge-report-static-index.md).
 - For older merge reports **without** a `static/` bundle: the server-side TS can read sibling files via `B.io.fromInputStream(...)` (or the appropriate API) and inject them into `B.out` — investigate the existing API rather than inlining.
 - For endpoints with `static/` folders: HTML/CSS/JS load from their own files; `app.ts` is the request handler only.
-- If unsure how multiple files relate in a given BlueStep component type, check [api patterns](../reference/api-patterns.md) and look at how other working components are organized.
+- If unsure how multiple files relate in a given BlueStep component type, check [file execution](../reference/file-execution.md) (which file runs on the server and which in the browser) and look at how other working components are organized.
 
 **Repeated offense — do not do this again.**

@@ -27,7 +27,7 @@ Read each file completely — do not skim.
 
 ### Step 3 — Consult platform rules on demand
 
-For the BlueStep-specific items, open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read the relevant reference/convention/gotcha file (file-execution, server/client boundary, api-patterns, the Optional/`.opt()` rules, component-library, etc. — under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`) rather than relying on memory. Cite the rule, don't restate the whole file.
+For the BlueStep-specific items, open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read the relevant reference/convention/gotcha file (file-execution, server/client boundary, component-library, etc. — under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`) rather than relying on memory. The `B` API and the Optional/`.opt()` rules are in the BlueStep Docs (BlueStep.js (BSJS) → The B API, and Forms and queries); the index says where to read them. Cite the rule, don't restate the whole file.
 
 ### Step 4 — Print the report (before any edit)
 

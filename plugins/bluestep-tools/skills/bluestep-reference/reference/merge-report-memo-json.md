@@ -2,7 +2,7 @@
 description: "The \"merge report + memo field JSON hack\" — core framework for embedding a custom interactive widget on a BlueStep form that persists its state as JSON in a hidden memo field"
 ---
 
-The recurring **"merge report + memo field JSON hack"** — how to build custom interactive UI on a BlueStep form without creating real sub-forms/MEF entries. This is the foundational framework; [multi entry in multi entry](multi-entry-in-multi-entry.md) and the permission layer [staff query permission gating](staff-query-permission-gating.md) are built on top of it.
+The recurring **"merge report + memo field JSON hack"** — how to build custom interactive UI on a BlueStep form without creating real sub-forms/MEF entries. This is the foundational framework; [multi entry in multi entry](multi-entry-in-multi-entry.md) and the permission layer (match the signed-in user to a staff record, read one choice field, hand the page yes-or-no flags: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff permission"; the browser side is in [staff query permission gating](staff-query-permission-gating.md)) are built on top of it.
 
 **The idea:** A BlueStep **merge report placed on a form** renders custom HTML/JS. All widget state is stored as a single JSON blob inside one **hidden memo (or JSON-memo) field** on that same form. The client hijacks the form's own Save to persist — no separate records, no MEF plumbing. One memo field = the entire data model.
 

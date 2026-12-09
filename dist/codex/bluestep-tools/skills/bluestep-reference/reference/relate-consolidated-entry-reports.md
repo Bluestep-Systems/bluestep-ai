@@ -59,8 +59,9 @@ wizard map is what makes that UI work executable, by a human or by an agent driv
 - [multi entry in multi entry](multi-entry-in-multi-entry.md) — a different problem: letting one
   form *entry* hold many sub-notes, stored as JSON in a single memo field. That's about data shape
   inside one entry; this file is about listing entries across records.
-- Iterating multi-entry form entries in code — see the MEF section of
-  [api-patterns](api-patterns.md). That's a code-side read of entries for a formula/endpoint, not a
+- Iterating multi-entry form entries in code (the form on a record is a list of its entries) —
+  see the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Create, find and delete an
+  entry". That's a code-side read of entries for a formula/endpoint, not a
   human-facing exportable report.
 - Reading multi-entry entries through an MCP-created `List` view and `relateQuery` — see
   [relate-query-over-mefr](../gotchas/relate-query-over-mefr.md). That's a paged, programmatic
