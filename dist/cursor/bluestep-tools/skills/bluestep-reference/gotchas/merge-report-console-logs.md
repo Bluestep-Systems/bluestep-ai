@@ -21,7 +21,8 @@ no new Error lines after a render that ran `console.log` and `console.error`. Wh
 same per-pod split or nothing being written for pagelet embeds is not settled.
 
 The gateway's `read_log` describes itself as merging a SCRIPT log from every server, but it needs the
-`ORG_LOGS` endorsement on the token's account, and the merge was not checked here.
+`ORG_LOGS` endorsement on the token's account. On 2026-12-09 it returned an on-demand formula's
+log from the task server and named the server that had it; a MergeReport's log was not tried.
 
 ## What to do
 

@@ -11,6 +11,51 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.59.0] — 2026-12-09
+
+### Changed
+
+- **Formulas and legacy RelateScript moved to the BlueStep Docs.** This is the fifth set of
+  `bluestep-reference` pages to leave the plugin. Their text is now in the
+  [Docs](https://gateway.bluestep.net/support/docs):
+  - **"BlueStep.js (BSJS)" → "Formulas"**, a new section with two pages: "Write a formula" and
+    "Read and review legacy RelateScript".
+  - **"Best practices" → "When formulas run during a save"**: refusing a save or a delete with
+    `B.net.sendMessage`, what the person sees, and what a thrown error shows.
+  - "Choice fields", "Read a query and its records" and four more pages of "The B API" and
+    "REST (script)" gained what the formula pages held about them.
+
+  What those pages say was run on a test organization on 2026-12-09.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Two pages are cut down and stay**, each with a note at the top that names the Docs page:
+  `gotchas/read-relatescript-source.md` keeps the data markers of a legacy merge report, and
+  `reference/relatescript-relationship-fields.md` keeps the empty-relationship check. Neither
+  was run yet.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has
+  two new lines, for formulas and for when formulas run during a save.
+
+### Fixed
+
+- **`update_script` with `name` does not rename a formula.** 0.58.0 took this warning out and
+  said the rename works. It works for an endpoint and a merge report; on a formula the version
+  goes up and the name stays (run 2026-12-09). The warning is back, for formulas only, in
+  `conventions/mcp-platform-authoring.md` and the `/b6p-propagate` config matrix.
+- **An on-demand formula's log can be read with `read_log`.** `bsjs-development.md` and
+  `gotchas/merge-report-console-logs.md` said the log tools may not reach the task server. They
+  look on each server and name the one that had the log; "No out log found" can mean the log is
+  gone.
+- Claims of the deleted pages that the runs did not bear out are gone, not moved: a pre-delete
+  message "never shows" (it shows), a draft edit nobody published breaks saves (only a formula
+  that was never published does), a locked option refuses a setter (it does not), and the cast
+  error text of `get_script` on a legacy object.
+- `reference/import-scope.md` and `reference/gql-in-a-tab.md`: RelateScript source can be read
+  over GraphQL with `remoteObject(id) { xml }`; only the script tools cannot read it.
+
+### Removed
+
+- `conventions/formula-patterns.md`, `reference/send-message-abort.md` and
+  `gotchas/unpublished-presave-draft-blocks-component.md`, with their manifest lines.
+
 ## [plugin 0.58.0] — 2026-12-09
 
 ### Changed

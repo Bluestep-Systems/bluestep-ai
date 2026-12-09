@@ -47,9 +47,9 @@ not appear in the declarations (see [fid-alternate-identifier.md](fid-alternate-
 (As reported 2026-10, not re-run here.)
 
 So when a change extends an existing RelateScript formula, don't plan per-field imports. Check only
-that the form is attached and that the formula's scope reaches the right records. The gateway can't
-read RelateScript source; read it through the formula's edit wizard
-([read-relatescript-source.md](../gotchas/read-relatescript-source.md)) or ask the user for the
-scope.
+that the form is attached and that the formula's scope reaches the right records. The gateway's
+script tools (`get_script`, `read_script_draft`) can't read RelateScript source; read it on the
+formula's edit screen or over GraphQL, or ask the user for it (BlueStep Docs, BlueStep.js (BSJS) →
+Formulas, "Read and review legacy RelateScript", which also shows the table of a formula's forms).
 
 > Placeholders here (`FID`, `<query>`, `Record_<query>`, `<queryA>`/`<queryB>`) stand in for the real formula id and query names in your component — substitute the actual names from `declarations/` when wiring.

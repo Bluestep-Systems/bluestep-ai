@@ -455,7 +455,11 @@ What the Docs pages above do not have yet. Each bullet says when it was last see
   ("must be a form this formula can reach …") and creates nothing (verified 2026-11). Create the
   formula without it, add the category with `set_category_requirement`, then set `primaryFormId`
   with `update_script` (order as reported 2026-09, not re-run here). Never stand in for a Primary
-  Form with a form-id check in code — see [formula-patterns.md](formula-patterns.md).
+  Form with a form-id check in code: a save formula with no primary form never runs (BlueStep Docs,
+  BlueStep.js (BSJS) → Formulas, "Write a formula").
+- **`update_script` with `name` does not rename a formula** (run 2026-12-09): the version goes up and
+  the name stays. The same call renamed an endpoint and a merge report. Read the name back after a
+  rename; for a formula, hand the rename to the user.
 - **Merge Report settings the gateway tools can't set.** `create_script` / `update_script` take
   `primaryFormId` for a FORMULA only. For a MERGE_REPORT, set these with the GraphQL mutation
   `updateScriptMergeReport(inputs: [{ topId, … }])` (route and approval as in "GraphQL reads and
