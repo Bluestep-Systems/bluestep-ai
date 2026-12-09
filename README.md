@@ -98,9 +98,9 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    `b6p config set author "My Name <me@example.com>"` once (every push is a git commit).
 > 6. Check whether `b6p` holds a token (`b6p --json auth status`; it never prints the token). The
 >    plugin's gateway MCP gets its token from `b6p`, so there is nothing else to set. If it is
->    missing, tell me to run `b6p auth login`, or where to create my platform token (`b6p_g_` or `b6p_t_`) (BlueStep → Tools → Organization Admin →
->    Super tab → Global Users → my account → Access Tokens, with the "b6p CLI" scope preset; if I
->    have no Super tab, I ask BlueStep for one), and that `b6p auth set` from step 5 is where it goes
+>    missing, tell me to run `b6p auth login`, or where to create my platform token (`b6p_g_` or `b6p_t_`) (BlueStep → My Account → the
+>    Access Tokens section, with the "b6p CLI" scope preset; if I don't see it, I ask my BlueStep
+>    contact for one), and that `b6p auth set` from step 5 is where it goes
 >    (Windows: the one-step setup in this repo's README asks for it hidden and keeps it off the
 >    command line). On Cursor only, the gateway also needs it in a `B6PT_TOKEN` environment
 >    variable: point me to the bluestep-tools setup's token page for that. Never ask me for it.

@@ -11,6 +11,16 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.59.1] — 2026-12-09
+
+### Fixed
+
+- **Your own platform token is created in My Account.** The `b6p-setup` token page sent people to
+  **Tools → Organization Admin → Super → Global Users** to create their own token, and said that
+  takes super-user access. Your own token is in **My Account**, in its **Access Tokens** section;
+  the Super path is for an administrator creating one for someone else. The README's set-up prompt
+  says the same now.
+
 ## [plugin 0.59.0] — 2026-12-09
 
 ### Changed
