@@ -72,8 +72,8 @@ if (prev != null) {
 }
 ```
 
-A formula body is top-level code, so there is no `return` to stop early (see
-`conventions/formula-patterns.md`): wrap the work in the `if`, or in a function you return from.
+A formula body is top-level code, so there is no `return` to stop early (BlueStep Docs,
+BlueStep.js (BSJS) → Formulas, "Write a formula"): wrap the work in the `if`, or in a function you return from.
 
 ## Pre-save vs post-save timing caveat
 

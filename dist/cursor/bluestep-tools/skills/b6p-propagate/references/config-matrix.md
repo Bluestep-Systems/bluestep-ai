@@ -60,7 +60,7 @@ and a script created in a target always starts `false`.
 | Fixed ID | `/gql` only | `/gql` only | plan |
 | `configJson` | `/gql` only | `/gql` only | plan |
 | description | `/gql` only | `update_script` `description` (run on the newer line) | plan |
-| name | `get_script`, `lookup_script_by_name` | `update_script` `name` (its answer carries the new name; read it back) | plan |
+| name | `get_script`, `lookup_script_by_name` | `update_script` `name` for an endpoint or a merge report. Not for a formula: on 2026-12-09 the call raised a formula's version and left its name, so the user renames a formula by hand. Read the name back | plan |
 | `legacyPermissions` | `get_script`, `lookup_script_by_name` (since web 26.11.09; measured on the newer line only) | `update_script` `legacyPermissions`; turning it on needs a super administrator. A script created in the target reads `false` (the bluestep-reference skill's `reference/script-permission-checks.md`) | **held**, both ways (see above) |
 | `externallyBuilt` | `/gql` only (as reported, not measured) | `/gql` only (as reported, not measured). A script created in the target lacks it, so a bundled build there trips the save gate on its next server save | plan |
 

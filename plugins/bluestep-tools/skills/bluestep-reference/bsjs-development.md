@@ -222,6 +222,11 @@ called the consumer with `null` when there was no message, so a consumer that lo
 already saved. Guard the consumer for `null`, and treat only an explicit `false` or reported rows as
 a failure. A later `B.net.sendMessage(msg, true)` cannot undo a commit that already ran.
 
+How a formula refuses a save or a delete with `B.net.sendMessage(message, true)`, and what the
+person sees, is in the BlueStep Docs, Best practices → "When formulas run during a save". Not on
+that page yet: a refusal with no `throw` left nothing in the script's error log (pre-save, post-save
+and pre-delete formulas, run 2026-12-09), so do not look there for it.
+
 ## Reading and writing fields
 
 ### Read
@@ -275,8 +280,10 @@ oldEntry.entry().delete();   // oldEntry: an existing entry; not oldEntry.delete
 
 ## Patterns by script type
 
-Formulas (post-save, OnDemand / field, scheduled) run as bare top-level statements: no `run()`
-wrapper and no bare `return` (`conventions/formula-patterns.md`).
+Formulas (post-save, OnDemand / field, scheduled) run as bare top-level statements. No wrapper
+function is needed (nothing calls a `main()`), and a bare `return` is not valid: the formula
+publishes, then fails when it runs (seen on a pre-save formula; BlueStep Docs, BlueStep.js (BSJS) →
+Formulas, "Write a formula").
 
 ### Post-Save
 
@@ -388,13 +395,13 @@ OnDemand formulas run on the **task pod** — well-suited for heavy or long-runn
 
 **Critical latency caveat:** OnDemand has a ~5 second scheduler-queue delay before it starts, by design. This is fine for background / async work. It is the wrong tool for anything on a user's synchronous wait path — if a user is waiting for a response, an OnDemand hop adds ~5 s of irreducible latency before the work even begins. Prefer a synchronous task-pod **Endpoint** for user-facing create or update paths.
 
-**Its log is on the task pod too.** The gateway's log tools (`read_log`; on the older release
-`read_script_log` / `search_script_log`) may not read it and answer "No out log found" for a run that
-happened. Endpoint logs are split across web pods as well, so the gateway can read the wrong one.
-Read the run's output in the platform's log viewer (the Out Log / Error Log links on the script's
-page, one link per pod), or ask the user to paste it. Do not plan work around reading OnDemand logs
-over MCP. (reported 2026-09 from production, not re-run here; see also
-[gotchas/merge-report-console-logs.md](gotchas/merge-report-console-logs.md))
+**Its log is on the task server.** `read_log` looks on each server and says which one had the
+log: on 2026-12-09 it returned the lines of a run on the task server. A log is kept on the server
+that ran the script and is lost when that server is replaced, so "No out log found" for a run
+that happened can mean the log is gone, not that the script did not run. Then read the run's
+output in the platform's log viewer (the Out Log / Error Log links on the script's page), or ask
+the user to paste it. See the BlueStep Docs, Agent user manual → "Platform tools over MCP", and
+[gotchas/merge-report-console-logs.md](gotchas/merge-report-console-logs.md).
 
 **How an OnDemand is triggered:** in RelateScript, `runFormula("name")` / `System.runFormula("name")` — the **named** form — IS the trigger: calling it dispatches the named OnDemand formula to the task pod, detached from the current save transaction (and subject to the ~5 s queue delay above). Confirmed by the platform team. The call never executes the target inline/synchronously within the save, so there is nothing to "make async" on the caller's side — do not caution users about it.
 

@@ -37,8 +37,9 @@ No gateway tool reads these:
   home page, and `page` creates or updates a page; neither reads the tree (tool descriptions read
   2026-12-09).
 
-Where to read a RelateScript formula's source:
-[../gotchas/read-relatescript-source.md](../gotchas/read-relatescript-source.md).
+A legacy RelateScript formula's source is one more: the gateway's script tools do not read it, and
+`remoteObject(id) { xml }` over `/gql` returns it (BlueStep Docs, BlueStep.js (BSJS) → Formulas,
+"Read and review legacy RelateScript").
 
 ## The call from a tab
 
