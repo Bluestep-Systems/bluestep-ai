@@ -1,74 +1,50 @@
 ---
-description: "Running a GraphQL query or mutation on an org: since release 26.10.21.02 an org's MCP no longer serves graphql_query / graphql_mutation and four record tools, so use a gateway tool that covers the read, the gateway's GraphQL tools where the org still serves them (probe with describe_tool), otherwise POST to /gql from a browser tab signed in to that org — Claude opens the sign-in page, CSRF token from a HEAD, errors before status, re-check who is signed in, few prompts per write; with no route, tell the user in plain words what was not done"
+description: "The plugin's rules for running a GraphQL query or mutation from a browser tab signed in to the org: Claude picks the route and opens the sign-in page, checks who is signed in before every write, asks for a yes before a mutation (the tab-guard hook asks again), keeps prompts few, and with no route tells the user in plain words what was not done; plus what only GraphQL or git reads"
 ---
 
-# GraphQL on an org: gateway tool or a signed-in tab
+# GraphQL on an org: from a signed-in tab
+
+> This page holds only what the BlueStep Docs do not have yet: how the plugin's agent runs GraphQL from a signed-in tab (what to say, when to ask, what to report), and a few reads no tool covers. The platform side is in the BlueStep Docs, Agent user manual: "Platform tools over MCP" (which tool reads what; `graphql_query`, `graphql_mutation` and the record tools are not served to outside agents) and "GraphQL" (the CSRF token from a `HEAD /gql`, which stays the same for the session; check the HTTP status before you parse the body; a 403 `Invalid or missing CSRF token` is not a GraphQL answer; a 400 with an empty body means `/gql` was opened as a page; reads and writes of record data). Where this page and the Docs disagree, the Docs win.
 
 Claude picks the route; the user never has to, and never hears about it. Do not tell the user which
 tool an org serves, why a route is missing, or how `/gql` works. The only thing the user may be
 asked to do is sign in, on a page Claude opened for them.
 
-## What the gateway no longer serves
+## The route
 
-Since BlueStep release **26.10.21.02**, an org's MCP no longer lists or runs six tools:
-`graphql_query`, `graphql_mutation`, `get_record`, `query_records`, `run_saved_query` and
-`find_tagged`. They are in-app only: only a session from an interactive sign-in gets them. They
-have no MCP replacement, and none of the tools that are left builds or publishes a BlueStep One
-component. An org on an older release still serves them until it moves, and it can move between
-two sessions, so never plan on the old path.
+GraphQL runs from a signed-in tab. The gateway does not serve `graphql_query`, `graphql_mutation`,
+`get_record`, `query_records`, `run_saved_query` or `find_tagged` (they went with BlueStep release
+26.10.21.02; no source is given for the release number), so a `TOOL_NOT_FOUND` for one of them
+means: use a tab. A query written for `graphql_query`, or a note that says a read was made "over the
+gateway", runs unchanged as a `/gql` POST from a tab.
 
-Before reaching for GraphQL, use the gateway's own tool when one covers the read (through
-`invoke_org_tool`; `list_org_tools(org)` shows the exact set an org serves):
+Before reaching for GraphQL, use the gateway's own tool when one covers the read (the table is in
+the Docs page "Platform tools over MCP"). With no browser tool in the session (no tool that can
+open a page and run JavaScript in it), or when the user did not sign in, there is no route: see
+*When nothing can run it*.
 
-| what you need | gateway tool |
-|---|---|
-| a form, its fields and their settings | `get_form`, `describe_form`, `list_forms` (with `includeFields`; older release: `list_forms_with_fields`), `find_forms` |
-| an option list and its items | `get_option_list`, `list_option_lists` |
-| what uses an object and what it uses, its grants | `inspector` (by `topId`, one level per call) |
-| who may do what on an object | `list_permissions` |
-| the GraphQL schema (types, fields, arguments) | `get_schema`, `get_full_schema` |
-| views and their criteria | `get_view`, `list_views` |
-| a site's id, type, names and home page | `list_sites` (with `search`), `get_site` |
-| a BsJs script's name, type and version | `get_script`, `lookup_script_by_name` |
-| a BsJs script's **draft** files | `read_script_draft` |
-| script and organization logs | `read_log` (older release: `read_script_log`, `read_organization_log`, and the two `search_*_log` tools) |
+## What only GraphQL or git reads
 
-No gateway tool reads these, so they go through GraphQL (the route below):
+No gateway tool reads these:
 
 - **published** BsJs code: the `master` branch in a b6p pull's `draft/.git` (a pull clones the
-  `draft` branch and every other branch; it does not refresh the local `snapshot/`). Reading
-  `contents` over `/gql` is discouraged: a `contents` *write* moves a script to git (one-way);
+  `draft` branch and every other branch; seen in a local clone 2026-12-09). Reading
+  `contents` over `/gql` is discouraged: a `contents` *write* moves a script to git (one-way; as
+  reported);
 - a field's `listOptions`, a form's `formLayout`, an alias resolved to its `topId`, or a
-  component's `publishedSha`, all through `remoteObjects`;
-- a site's pages and menus (its `children` tree);
-- record contents (`formRows`, `formEntries`), and component builds.
+  component's `publishedSha` (under the script's `config`), all through `remoteObjects`;
+- a site's pages and menus (its `children` tree): `get_site` answers the site's type, names and
+  home page, and `page` creates or updates a page; neither reads the tree (tool descriptions read
+  2026-12-09).
 
-RelateScript formula and endpoint source is not in GraphQL either:
-[../gotchas/read-relatescript-source.md](../gotchas/read-relatescript-source.md) says where to read
-it.
-
-## Pick the route, once per org per session
-
-1. Call `describe_tool(org, "graphql_query")` on the gateway (`graphql_mutation` for a write).
-2. **The org serves it** → run the query through `invoke_org_tool` as usual.
-3. **`TOOL_NOT_FOUND`** → the org has moved to the new release: use a tab (below). The same goes for
-   a `TOOL_NOT_FOUND` from the call itself, even after a probe that found the tool.
-4. **No route** → no browser tool in this session (no tool that can open a page and run JavaScript
-   in it), or the user did not sign in. See *When nothing can run it*.
-
-Probe again in a later session: an org can stop serving the tools between two sessions. A query
-written for `graphql_query`, or a note that says a read was made "over the gateway", runs unchanged
-as a `/gql` POST from a tab.
-
-`get_schema` and `get_full_schema` stay on the gateway on every org, so look up types, fields and
-arguments there before writing the query, whichever route runs it.
+Where to read a RelateScript formula's source:
+[../gotchas/read-relatescript-source.md](../gotchas/read-relatescript-source.md).
 
 ## The call from a tab
 
 Open the org's site in the browser tool: `https://<defaultHost>`, with the `defaultHost` that
 `available_tenants` returns for the org. In the Claude desktop app use its own browser pane, not
-Chrome. Stay on an app page. Do not sit on `/gql` itself: it is an error page (a 400 with origin
-`null`), and a `fetch` from it fails; navigate to `/` first. Run:
+Chrome. Stay on an app page, not on `/gql` itself (opened as a page it answers a 400). Run:
 
 ```js
 const query = `{ user { id super } }`;
@@ -80,26 +56,24 @@ const res = await fetch("/gql", {
   headers: { "Content-Type": "application/json", "B6P-CSRF-TOKEN": head.headers.get("B6P-CSRF-TOKEN") },
   body: JSON.stringify({ query, variables }),
 });
-const body = await res.json();
+const body = res.ok ? await res.json() : { errors: `HTTP ${res.status}: ${await res.text()}` };
 JSON.stringify(body.errors ?? body.data); // the last expression is what the tool returns
 ```
 
 - **Check who is signed in first** with the `{ user { id super } }` query above, and note the id.
-  `user: null` means no session: the page you opened is the sign-in page, so ask in one line, naming
+  `user: null` means no session (seen signed out, 2026-12-09): the page you opened is the sign-in
+  page, so ask in one line, naming
   the org by its display name and nothing more technical: "Please sign in to <org name> on the page
   I opened in the browser." Then run the check again. A sign-in lasts on that machine; when it has
   expired, open the page again and ask the same way.
 - **Check again before every write, and after the user signs in again.** A *Temporary Login*
-  switches every tab of that site to another user. If the id changed, stop and tell the user who
-  the tab is now signed in as; go on only once it is back to the user who started.
-- **An empty answer is not proof.** The tab runs with the signed-in user's rights, not the gateway
-  token's, so a read sees only what that user can see. When the user is not `super` and an answer
+  switches every tab of that site to another user (not re-run here). If the id changed, stop and
+  tell the user who the tab is now signed in as; go on only once it is back to the user who started.
+- **An empty answer is not proof.** The tab runs with the signed-in user's rights. When the user is
+  not `super` and an answer
   is empty or `null` where you expected something, report the check as **not done** ("I couldn't
   see the query's categories, so I couldn't check them"), never as passed and never as "the
   platform dropped it".
-- **Read `errors` before the status.** A 403 with no `errors` array is a missing or stale CSRF
-  token: do the `HEAD` again and send once more. One token serves many calls, and every answer
-  carries a fresh one in the same header.
 - **Return only what the task needs.** Browser tools cut a result at about 1,500 characters, so map
   the answer to the ids and fields you need inside the script before returning it. Save a long
   answer to disk rather than copying it out of the chat.

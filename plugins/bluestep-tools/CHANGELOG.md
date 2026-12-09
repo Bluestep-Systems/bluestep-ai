@@ -11,6 +11,59 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.58.0] — 2026-12-09
+
+### Changed
+
+- **The platform tools, GraphQL from a tab and script builds moved to the BlueStep Docs.** This
+  is the fourth set of `bluestep-reference` pages to leave the plugin. Their text is now in the
+  [Docs](https://gateway.bluestep.net/support/docs):
+  - **"Agent user manual"**, three new pages: "Wire a script" (query groups, `script_forms`,
+    field access, the declarations), "Views and queries" (`list_views`, a multi-entry view,
+    `relateQuery`, a pinned unit) and "Script builds" (the compile answer of a draft write,
+    `GATE_TRIPPED`, the `.build` folder, source maps). "Platform tools over MCP", "GraphQL",
+    "Build a data model", "Scripts and endpoints" and "Lessons learned" gained what the tools
+    answer.
+  - **"REST (script)"**, one new page: "What a script's caller may see".
+
+  What those pages say was run on a test organization on 2026-12-09; a line that rests only on a
+  tool's own description says so.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Twelve pages are cut down and stay**, each with a note at the top that names the Docs pages
+  and a manifest line for what is left: `conventions/mcp-platform-authoring.md` (822 → 559
+  lines; the agent's procedure stays), `reference/gql-in-a-tab.md`,
+  `reference/server-side-compile.md`, `reference/script-permission-checks.md`,
+  `reference/units-records-form-rows.md`, `reference/mcp-read-multi-entry-forms.md`,
+  `reference/option-list-export-values.md`, `gotchas/field-access-writability.md`,
+  `gotchas/relate-query-over-mefr.md`, `gotchas/build-sourcemap-embeds-source.md`,
+  `gotchas/connected-relationship-fields-inspector.md` and
+  `gotchas/field-ids-not-portable-across-propagation.md`. None is deleted: each keeps rows that
+  were not run yet. `gotchas/cross-org-push.md` is unchanged.
+- **`reference/current-record-bindings.md`**: how to wire a multi-entry form is now a pointer
+  to "Wire a script"; the page keeps what the Docs do not have.
+- **The `bluestep-reference` skill sends the agent there.** The "GraphQL" and "platform tools
+  over MCP" lines under "Topics the BlueStep Docs own" name the Agent user manual pages and the
+  words the old lines were found by, and there is a new line for "What a script's caller may
+  see".
+
+### Fixed
+
+Claims the runs of 2026-12-09 did not bear out, corrected where they were repeated:
+
+- `update_script` with `name` renames a script (`/b6p-propagate` config matrix said it did not).
+- A view's criterion is changed one at a time with `update_view_criterion`, as the Docs say
+  (`/b6p-propagate` config matrix and plan said criteria could not be changed). That tool was
+  not run here.
+- `createRecord` with no `parents` is refused with `PRECONDITION` and creates nothing, and the
+  record's name goes in `fieldValues` (`reference/git-site-spa.md`).
+- A built-in multi-entry view goes to `script_forms` as `formOrReportId`, never to
+  `script_queries`.
+- A field with only a write row was readable from an endpoint
+  (`gotchas/field-access-writability.md`).
+- Dropped: "`list_forms` / `list_views` search misses objects", "`singleEntry` cannot change
+  after create", "no tool returns a field's format type", "an anonymous call to an endpoint
+  query is refused".
+
 ## [plugin 0.57.0] — 2026-12-09
 
 ### Changed

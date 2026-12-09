@@ -1,39 +1,30 @@
 ---
-description: "The single shared procedure for a [PLATFORM] authoring/wiring op via the bundled platform-gateway MCP — connection check, org resolution, tool mapping, approval echo, execute, declaration read-back — plus the supported tool set, create-time rules for queries/views, and the verified quirks list (option lists, record types, script type/schedule/identifier/categories, read_log needing ORG_LOGS). Load when about to add an import (query/form/field/MEFR) to a script, create a form/field/option-list/view/record-type/MEFR/script object, change a script's settings, or read a script/org log via the gateway MCP. Units, records and form rows: reference/units-records-form-rows.md."
+description: "The single shared procedure for a [PLATFORM] authoring/wiring op via the bundled platform-gateway MCP — connection check, org resolution, tool mapping, approval echo, execute, declaration read-back, idempotency, safety — plus the tool facts and quirks the BlueStep Docs do not have yet (the older tool set, field settings, record types, merge report settings, a view's categories and run unit). Load when about to add an import (query/form/field/MEFR) to a script, create a form/field/option-list/view/record-type/MEFR/script object, change a script's settings, or read a script/org log via the gateway MCP."
 ---
 
 # MCP `[PLATFORM]` authoring / wiring procedure
 
+> What the platform tools do is in the BlueStep Docs, Agent user manual: "Platform tools over MCP" (the gateway's four tools, the tool list, how to read an answer, `set_permissions`, `read_log`), "Build a data model" (forms, fields, option lists, record types, units), "Scripts and endpoints", "Wire a script" (`create_script`, record types, query groups, forms, field access, declarations), "Views and queries" (finding, making, changing and running a view), "Script builds", "GraphQL" and "Lessons learned". Read the page for the op before you run it. This page holds the plugin's own procedure, and only those tool facts the Docs do not have yet. Where this page and the Docs disagree, the Docs win.
+
 This page **is** the flow. Every entry point points here and none restate it (no-duplication invariant).
 It covers **authoring / wiring only** — adding an import (query / form / field) to a script, or creating
 a form / field / option-list / view / record-type / MEFR / script object (`create_script`), and changing a script's settings. Units, records and form rows are in [../reference/units-records-form-rows.md](../reference/units-records-form-rows.md). It **never**
-writes script source and **never** pushes or publishes: component **sync (pull / push / audit) stays on
+pushes or publishes: component **sync (pull / push / audit) stays on
 the `b6p` CLI**, permanently. See
 [docs/decisions/platform-mcp-integration.md](https://github.com/Bluestep-Systems/bluestep-ai/blob/main/docs/decisions/platform-mcp-integration.md).
 
-Connection is the **bundled gateway MCP** — a single global HTTP server (`bluestep-gateway`, shipped in the
-plugin's `.mcp.json`, authed by the platform token it gets from `b6p` when it connects) that **relays** to every org the token is authorized for. It
-is a **relay facade** exposing four meta-tools, not a flat aggregation of each org's native tools:
+Connection is the **bundled gateway MCP** (`bluestep-gateway`, shipped in the plugin's `.mcp.json`,
+authed by the platform token it gets from `b6p` when it connects). In a session its four tools are
+`mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants`, `…__list_org_tools`,
+`…__describe_tool` and `…__invoke_org_tool`. Every per-org tool (`script_queries`, `list_forms`,
+`get_script_declarations`, …) is reached **through** `invoke_org_tool(org, tool, arguments)`, where
+`org` is a **U-number** orgKey (`U` plus digits).
 
-- `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` — a curated directory of AI-enabled orgs
-  (`orgKey` / `name` / `defaultHost`).
-- `mcp__plugin_bluestep-tools_bluestep-gateway__list_org_tools` — the inner tool set (with schemas) for a
-  given org.
-- `mcp__plugin_bluestep-tools_bluestep-gateway__describe_tool` — one inner tool's schema, when you know its
-  name.
-- `mcp__plugin_bluestep-tools_bluestep-gateway__invoke_org_tool` — run one inner tool against one org:
-  `invoke_org_tool(org, tool, arguments)`, where `org` is a **U-number** orgKey (`U` plus digits).
-
-Every per-org authoring/discovery tool (`script_queries`, `list_forms`, `get_script_declarations`, …) is
-reached **through** `invoke_org_tool` — the native `mcp__bluestep-<subdomain>__<tool>` per-org namespaces no
-longer exist.
-
-**How to read the dates in this page.** A `(verified YYYY-MM)` marker records when a behavior was last
-confirmed live. Fixes ride platform versions, so an org on an older version may still show a behavior
-marked fixed here — and vice versa. **An old date never licenses skipping a bullet**: the workarounds are
-harmless when the underlying bug is fixed (an extra read-back, an explicit param, a solo UPDATE), so
-follow them regardless. Only drop a UI hand-back when a **read-only** probe on the target org shows the
-behavior changed — never re-verify with a mutation.
+**Dates on this page.** A `(verified YYYY-MM)` marker records when a behavior was last seen live; "as
+reported" and "not re-run here" mean nobody confirmed it since. The workarounds are harmless when the
+underlying behavior has changed (an extra read-back, an explicit param), so follow them anyway. Only
+drop a UI hand-back when a **read-only** probe on the target org shows the behavior changed — never
+re-verify with a mutation.
 
 ## One procedure, five entry points
 
@@ -75,31 +66,26 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
   back to the **human hand-back** (they add it in the BlueStep UI, then `/b6p-pull`). **Never** fail
   silently or half-apply.
 - **Connected** → continue to step 3.
-- **Connected, but a specific org's op fails with a `404` from its `/mcp` endpoint** → that org does
-  **not** expose the platform MCP (commonly the case for customer / non-BlueStep-internal orgs). This is a
-  per-org exposure gap, **not** a gateway-connection problem — do **not** retry. Request MCP enablement for
-  that org from BlueStep; until then fall back to the human hand-back (author in the BlueStep UI, then
-  `b6p script pull`).
-- **Connected, but an org's op fails with a `403` whose body says `AI tools are disabled for this organization`** →
-  an **org-level setting**, not a credential fault (surfaces as a gateway `DOWNSTREAM_ERROR`: `The org at
-  <host> answered HTTP 403: {"error":"AI tools are disabled for this organization"}`; verified live
-  2026-08). The platform token is global across every org, so **never rotate or re-issue it over this
-  error** — a "fresh token" fixes nothing here and breaks every session using the old one. Ask BlueStep to
-  enable AI tools for that org; until then fall back to the human hand-back, same as the `404` case.
-- **Connected, but every org answers `401` ("AI authentication failed")** → the problem is the
-  token/account, not the orgs. The gateway only checks that the token is valid, so `available_tenants`
-  still works — but each org checks whether the **account behind the token** is still authorized, and
-  it no longer is (typical cause: the account's global super access was removed). Do **not** request
-  org enablement and do **not** try more orgs — a `401` from every org is never a per-org problem (a
-  `404` from one org is; see above). To confirm: open the screen the token was created on (Tools →
-  Organization Admin → Super tab → Global Users → your account → Access Tokens) and check the token's
-  Expires and Scopes. **If you can no longer reach that screen, that is itself the confirmation** —
-  the access the token depends on is gone. The fix is restoring the account's access or issuing a
-  token under an authorized account — not MCP enablement.
+- **Connected, but an org's op is refused with a `404`, a `403` or a `401`** → what each one means is
+  in the BlueStep Docs, Agent user manual → "Set up your agent" ("If the connection is refused"). What
+  to do next:
+  - **`404` from one org** (its site does not serve the tools) → not a connection problem, so do
+    **not** retry. Request MCP enablement for that org from BlueStep; until then fall back to the
+    human hand-back (author in the BlueStep UI, then `b6p script pull`).
+  - **`403` "AI tools are disabled for this organization"** → an org setting. It surfaces as a gateway
+    `DOWNSTREAM_ERROR`: `The org at <host> answered HTTP 403: {"error":"AI tools are disabled for this organization"}`
+    (verified live 2026-08). The platform token is global across every org, so **never rotate or
+    re-issue it over this error**. Ask BlueStep to enable AI tools for that org; until then the
+    human hand-back, same as the `404` case.
+  - **`401` from every org** → the token or its account, never one org. Do **not** request org
+    enablement and do **not** try more orgs. The user checks the token (its Expires and Scopes, on
+    the screen it was created on: BlueStep Docs, Authentication and tokens → "Create a platform
+    token") or runs `b6p auth status --check`; if they can no longer reach that screen, the access
+    the token depends on is gone. The fix is restoring the account's access or a token under an
+    authorized account — not MCP enablement.
 - **One token, one place.** The gateway and the b6p CLI use the same platform access token (`b6p_g_`, `b6p_t_` or the older `b6pt_`):
   `b6p auth login` or `b6p auth set` stores it encrypted in `~/.b6p/`, and the gateway gets it from `b6p` each time it
-  connects. A `b6p` call that fails with a `401` means the same as here — the stored token expired or its
-  account lost access — so check the token screen above, or `b6p auth status --check`. To replace it, the user runs one of these in their own terminal (each prints or stores a credential, so never run them yourself): `b6p auth login` again for a browser sign-in, or
+  connects. A `b6p` call that fails with a `401` means the same as here. To replace the token, the user runs one of these in their own terminal (each prints or stores a credential, so never run them yourself): `b6p auth login` again for a browser sign-in, or
   `b6p auth token rotate` (a refreshable token) or a new token with `b6p auth set`; the gateway picks it
   up at its next connect or after its next refused call, with no restart (Cursor: update the
   `B6PT_TOKEN` variable too).
@@ -110,13 +96,13 @@ The `org` param is a **U-number** orgKey (`U` plus digits) or a bare number. Res
 
 1. **Task/user supplies a U-number** (or bare number) → use it directly.
 2. **Else call `available_tenants`** and map the named subdomain / display name to its `orgKey`.
-3. **`available_tenants` is a curated directory, NOT the reachable set** — whether an org is reachable
-   is decided per-token by that org itself, and orgs your token is authorized for stay reachable by
-   U-number even when unlisted. So if the org is **not** listed, do
+3. **`available_tenants` is a directory, not a limit** (the Docs, "Platform tools over MCP"): an org
+   your token can reach works by U-number even when unlisted. So if the org is **not** listed, do
    **not** conclude it's unreachable — **ask the user for its U-number** (or derive it, e.g. from
    the `schema=U…` line of `read_log` with `scope: ORGANIZATION`, which needs the `ORG_LOGS`
-   endorsement — see Read-only discovery below), then relay. Only a `defaultHost: null` on a **listed**
-   tenant means genuinely unreachable — don't `invoke_org_tool`; request MCP enablement for that org from
+   endorsement), then relay. Only a `defaultHost: null` on a **listed**
+   tenant means unreachable (the tool's own description; the case was not seen) — don't
+   `invoke_org_tool`; request MCP enablement for that org from
    BlueStep, and until then fall back to the human hand-back (author in the BlueStep UI, then `b6p script pull`),
    same as the 404 case in step 2.
 
@@ -131,17 +117,19 @@ Every op runs as an **inner tool** through the facade:
   supplies one, or
 - the free-text description otherwise.
 
-Inner-tool **schemas are no longer surfaced natively** (the harness sees only the 4 meta-tools). When you
-need an inner tool's input schema, call **`list_org_tools(org)`** and read it from there. **Per-org tool
-sets vary** (two orgs checked side by side served 76 and 80 tools) — always `list_org_tools` for the
-resolved org rather than assume a fixed catalogue. When you already know the tool's name, `describe_tool(org,
-tool)` returns just that schema, or `TOOL_NOT_FOUND` when the org does not serve it.
+Inner-tool **schemas are not surfaced natively** (the harness sees only the 4 meta-tools). When you
+need an inner tool's input schema, call **`list_org_tools(org)`** and read it from there; the set
+differs by org, so always list for the resolved org rather than assume a fixed catalogue. When you
+already know the tool's name, `describe_tool(org, tool)` returns just that schema, or
+`TOOL_NOT_FOUND` when the org does not serve it.
 
 Use **read-only discovery** to fill/validate args before mutating — each via `invoke_org_tool`, e.g.
 `invoke_org_tool(org, tool:"list_applicable_forms", arguments:{…})`. Read-only inner tools:
 `list_applicable_forms`, `list_applicable_fields`, `list_field_access`, `describe_form`, `list_forms`,
 `list_option_lists`, `list_views`, `list_record_types`, `lookup_script_by_name`, `list_script_scope`, and
-the `get_*` readers.
+the `get_*` readers. Ids are per org: resolve every `formId` and `fieldId` **by name** in the org you
+are working on, never carry one over from another org
+([gotchas/field-ids-not-portable-across-propagation.md](../gotchas/field-ids-not-portable-across-propagation.md)).
 
 **If the mapping is ambiguous** (unsure which inner tool or which args) → **STOP and ask**. Never guess a
 mutation.
@@ -200,6 +188,10 @@ which org. Required at **every** entry point, conversational included.
   in one yes that names every target and shows each one's ids and versions (`/b6p-propagate`'s
   `references/plan.md`, section 7). Destructive ops (deletes, a `REPLACE` of
   permissions) still get an individual echo.
+- **Flag what create time decides.** For a view, the columns, sort and criteria are part of the
+  create (see [Create-time rules](#create-time-rules-and-completeness-read-back-queries-and-views)); for an
+  option-list criterion say that it is unproven until the query has run, since the user may prefer
+  to add it in the UI.
 
 ### 6 — Execute + declaration read-back
 
@@ -216,25 +208,25 @@ edited, previously synced file and lists it at the end of the pull; older CLIs o
 
 - The read-back is **mandatory after any schema or wiring op a `[CODE]` task will build on** — not
   optional polish. A successful `script_field_access` ADD (or any wiring success response) is **not** proof
-  the declarations are usable.
+  the declarations are usable, and neither is a count such as `formsAdded` (the Docs, "Wire a script").
 - **Confirm the expected accessor names appear** in the read-back — the specific property keys /
   const names the dependent `[CODE]` task will reference, not just "declarations changed."
-- A **`null` or blank property key** in the generated declarations means the field has **no
-  `formulaId`** — typically a pre-existing field. Repair per the `formulaId` bullet in
-  [Known authoring quirks](#known-authoring-quirks), then re-run the read-back.
+- **A field that is missing from the declarations** may have no `formulaId`: such a field is left out
+  of the types and of `list_applicable_fields` (the Docs, "Wire a script"). Repair per the
+  `formulaId` bullet in [Known authoring quirks](#known-authoring-quirks), then re-run the read-back.
 - Prove-out bar for the read-back is **"declarations sufficient to code against," not byte-parity** with
   `/b6p-pull` — the pull is still what the build verifies against, so it happens before the first push either way.
 - **If the op created a query or view**, the same "success ≠ done" rule applies to the object itself:
   run the
   [create-time rules and completeness read-back](#create-time-rules-and-completeness-read-back-queries-and-views)
   before reporting the task complete.
-- **If the op created a script** (`create_script`), read its permissions back with `list_permissions`. A script
-  created without the `permissions` argument lands with **none**, so it is not a testable component until
-  the read-back shows the intended subjects. See the `create_script` bullet under [Known authoring quirks](#known-authoring-quirks).
-- **`get_script_declarations` may be absent from a given org's toolset** (confirm via `list_org_tools`).
+- **If the op created a script** (`create_script`), pass `permissions` in the create (the Docs,
+  "Wire a script") and read them back with `list_permissions`: it is not a testable component until
+  the read-back shows the intended subjects.
+- **`get_script_declarations` may be absent from a given org's toolset** (confirm via `list_org_tools`;
+  no org is known to lack it).
   When it is, the declaration read-back step is impossible — fall back to a `b6p script pull` to refresh the
-  script's `declarations/`. Treat `b6p script pull` as the **norm** for declaration refresh wherever this tool is
-  missing.
+  script's `declarations/`.
 
 ### 7 — Bookkeeping (per entry point)
 
@@ -244,15 +236,11 @@ next task. Conversationally there is no checkbox — just report what ran.
 ## Idempotency
 
 **Object already exists** (re-run, or added manually) → detect via the `list_*` / `get_*` readers and
-**skip with a report**. Do not error and do not duplicate. **To check for a view, call
-`list_views(formId:)`**: it returns every view over the form, the built-in all-entries view and
-custom MEFRs included (verified 2026-11 on both releases). **Caution — the `list_views` name
-`search` and the listing with no `formId` give false negatives**: both miss `List` queries that
-exist (verified 2026-11), a search answer's `total` and `hasMore` describe all views and not the
-matches, and the tool returns at most 100 items with no offset (details:
-`gotchas/relate-query-over-mefr.md`). The `list_forms` name search can also miss a form by its own
-name (reported 2026-09 from production, not re-run here). When you have the id, read it with
-`get_form` / `get_view` before concluding it is absent.
+**skip with a report**. Do not error and do not duplicate. To check for a view, call `list_views` with
+the form's id, or with `search` for its exact name (the Docs, "Views and queries": with no `formId`
+it returns at most 100 views and has no next page). On a searched list read the `items` that came
+back, not the total beside them. When you have the id, read it with `get_form` / `get_view` before
+concluding it is absent.
 
 ## Safety / destructive-tool discipline
 
@@ -262,149 +250,122 @@ name (reported 2026-09 from production, not re-run here). When you have the id, 
   privilege, so "global-super" does **not** guarantee END_POINT authoring — see
   [Known authoring quirks](#known-authoring-quirks).
 - **Destructive tools** (the `script_*` wiring tools with `action: REMOVE` — `script_queries` REMOVE also drops
-  the form dependencies attached to that group — `revoke_permission`, `set_permissions` with
-  `mode: REMOVE` or `mode: REPLACE` — REPLACE **replaces the entire** permission set of an object,
-  dropping anything not in the list — and the GraphQL `deleteUnit` without `dryRun`, which moves the
-  unit's records, sub-units and users to its parent) run **only** when the task
+  the form dependencies attached to that group (no date; not re-run here) — `revoke_permission`, `set_permissions` with
+  `mode: REMOVE` or `mode: REPLACE`, and the GraphQL `deleteUnit` without `dryRun`) run **only** when the task
   explicitly requires them, with **extra** confirmation. Out of default scope. To add or change a permission on
-  an existing object use `set_permissions` with `mode: MERGE` (or `ADD`, which leaves an existing grant as it
-  is) — only on an org whose `set_permissions` takes a `mode`. On an older-release org `set_permissions`
-  has no `mode` and **replaces the entire** list, so use `grant_permission` there (see Permissions below).
-- **Schema creation is not (currently) MCP-reversible.** The wiring tools (`script_*`) undo cleanly with
-  `action: REMOVE`, but **schema-authoring** ops (`form` / `batch_fields` / `option_list` / `view` /
-  `record_type`) do **not** — an option list created via `option_list` has no delete,
-  `delete_record_type` removes a category only (never a base type), and
-  `discard_pending_change` only rolls back the data-entry staging queue (it errors "requires a chat
-  session"), **not** schema objects (verified 2026-07). Treat every schema-authoring op as
-  **effectively irreversible via MCP** — removal is a manual step in the platform UI. This raises the bar
-  on the approval echo for schema creation; **never** guess a GraphQL delete to clean up, on either
-  route (see [GraphQL reads and writes](#graphql-reads-and-writes)).
+  an existing object use `set_permissions` with `mode: MERGE` (or `ADD`) — only on an org whose
+  `set_permissions` takes a `mode`: see [The older tool set](#the-older-tool-set).
+- **Schema creation is not MCP-reversible.** The wiring tools (`script_*`) undo with
+  `action: REMOVE`, but schema ops (`form` / `batch_fields` / `option_list` / `view` /
+  `record_type` / `create_mefr`) do not (the Docs, "Platform tools over MCP": almost no deletes). Treat
+  every schema-authoring op as **effectively irreversible via MCP** — removal is a manual step in the
+  platform UI. This raises the bar on the approval echo for schema creation; **never** guess a GraphQL
+  delete to clean up (see [GraphQL reads and writes](#graphql-reads-and-writes)).
+- **Never write to a script of an org this task only reads.** A `write_script_draft` switches a
+  script to git, one way, and commits (the Docs, "Script builds").
+- **The user's choices stay the user's.** Never widen a form's permissions so a script can read it,
+  and never change `legacyPermissions` as a side effect
+  ([reference/script-permission-checks.md](../reference/script-permission-checks.md)). Ask before
+  accepting a held-back build ([reference/server-side-compile.md](../reference/server-side-compile.md)).
 - **Approval denied / partial failure** → leave the task `[ ]`; report exactly what did and didn't apply;
   **never** mark done on partial success.
 
 ## Supported tool set
 
-The **gateway** exposes only **4 meta-tools** in-session:
-`mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants`,
-`…__list_org_tools`, `…__describe_tool` and `…__invoke_org_tool`. The **~70 per-org tools below are reached _through_
-`invoke_org_tool`** (`invoke_org_tool(org, tool:"<base name>", arguments:{…})`) and enumerated live via
-`list_org_tools(org)` — the exact set **varies per org**, so treat this as a reference catalogue of inner
-tools, not a fixed inventory.
+The **gateway** exposes only **4 meta-tools** in-session. The per-org tools are reached _through_
+`invoke_org_tool` and listed live by `list_org_tools(org)`; the table of what they cover is in the
+BlueStep Docs, Agent user manual → "Platform tools over MCP" ("Find the right tool"). What the
+plugin adds:
 
-**Two tool sets are live, one per platform release.** The newer platform release merged overlapping
-tools; an org on the older release still serves the older names and none of the newer ones. Which set an
-org serves depends on its release, not on whether it is a test or a production org, and it changes when
-the org is upgraded. **Before the first call to an org, run `list_org_tools(org)`** and use the names it
-lists; never send a newer-set argument to an older-set tool. This page writes the newer names; the table
-gives the older one for each.
+- **Wiring an import** (`script_record_types`, `script_queries`, `script_forms`,
+  `script_field_access`): follow the order and the answers in the Docs page "Wire a script". A form
+  with many entries per record is passed to `script_forms` by its multi-entry view (MEFR), under a
+  query group that is a saved query of records on an endpoint, or with no `groupId` on a merge
+  report; the MEFR itself is not a query group. Changing a field's access level:
+  [gotchas/field-access-writability.md](../gotchas/field-access-writability.md).
+- **`create_mefr` only when the design needs a custom MEFR** that `list_views` does not already
+  show (a new multi-entry form came with a built-in one). It is a **schema op with no MCP
+  inverse** (cleanup is UI-only), so it gets the raised approval-echo bar from Safety above.
+- **Permissions**: `set_permissions` with `mode: MERGE` or `ADD`, the built-in entries that cannot
+  be taken off, and the aliases are in the Docs page "Platform tools over MCP" ("Permissions").
+  With `REMOVE`, `type` is required but not read (no date; not re-run here). Read the result back
+  with `list_permissions`.
+- **Answers carry no `null`s** (as seen on the tools' answers; not re-run for this sentence): a
+  missing key means "no value". An untouched boolean is a missing key, not `false`.
 
-| Newer release | Older release | What differs |
+### The older tool set
+
+Whether any org still serves the older names was not checked (one `list_org_tools` on an org of the
+lowest build would settle it), so this section stays. **Before the first call to an org, run
+`list_org_tools(org)`** and use the names it lists; never send a newer-set argument to an older-set
+tool. This page and the Docs write the newer names.
+
+| Newer set | Older set | What differs |
 | --- | --- | --- |
 | `script_queries`, `script_forms`, `script_field_access`, `script_record_types` with `action: ADD \| REMOVE` | `add_queries` / `remove_queries`, `add_forms` / `remove_forms`, `add_field_access` / `remove_field_access`, `add_record_types` / `remove_record_types` | Same other arguments; the older pair has no `action` |
 | `batch_fields` (`fields`: a list) | `field` (`field`: one field, plus `fieldId` on UPDATE) | One field per call on the older tool |
 | `option_list` (`name` creates a list, `listId` updates one) | `create_option_list`, `update_option_list` | |
-| `set_permissions` with a required `mode` | `grant_permission` (one subject, keeps the rest); `form_permission` (forms only, has its own `mode`) | **The older `set_permissions` has no `mode` and replaces the whole local list** — see Permissions below |
+| `set_permissions` with a required `mode` | `grant_permission` (one subject, keeps the rest); `form_permission` (forms only, has its own `mode`) | **The older `set_permissions` has no `mode` and replaces the whole local list** |
 | `list_forms` with `includeFields: true` | `list_forms_with_fields` | The older `list_forms` has only `search` and `limit` |
 | `read_log` with `scope: SCRIPT \| ORGANIZATION` (and `query` to search) | `read_script_log`, `read_organization_log`, `search_script_log`, `search_organization_log` | |
 
 A call that answers `TOOL_NOT_FOUND` named a tool from the other set: check `list_org_tools(org)` again
-and use that set's name. When an argument matters (a `mode`, an `action`), read the tool's schema with
-`describe_tool(org, tool)` first.
+and use that set's name.
 
-**Wiring / imports**
-- `script_queries`, `script_forms`, `script_field_access`, `script_record_types` — each takes
-  `action: ADD` or `action: REMOVE`; REMOVE is destructive
-- **Field access is independent grant rows** — read and write are separate rows on the same field
-  (`script_field_access` ADD with `writable: true` grants write only; a read+write field needs both), on
-  top of the form-level `writable` on `script_forms`. Change a level by adding the new row **before** removing the old
-  one, and verify with `list_field_access`, never the UI checkboxes:
-  [gotchas/field-access-writability.md](../gotchas/field-access-writability.md).
-- **Against a BSJS endpoint these are privilege-gated, not unsupported.** `script_field_access` (and the
-  `script_queries` / `script_forms` siblings) on an END_POINT script requires the **ENGINEER ENDPOINT** custom
-  privilege on the token's subject; without it the call fails cleanly and applies nothing. That privilege
-  is a **grantable one-time prerequisite** (a global account can grant it), not a permanent dead end —
-  see [Known authoring quirks](#known-authoring-quirks).
+**Check for `mode` before every `set_permissions` call.** On an org on the older set,
+`set_permissions` takes only `objectId` and `permissions` and **replaces the entire local list** with
+what you send — a call meant to add one subject removes every other one that can be removed. Read its
+schema with `describe_tool(org, "set_permissions")`: no `mode` property means the older tool. There, add
+or change one subject with `grant_permission` (it leaves the others as they are), take one off with
+`revoke_permission`, and keep `set_permissions` for a deliberate full replace with the current list from
+`list_permissions`.
 
-> **MEFR imports — wire the MEFR as a query group** (verified 2026-07). A multi-entry form
-> report (MEFR) **is** a CustomDBView, so it is imported as the query group itself.
->
-> Before step 1, decide: will the script **loop records**? If yes, the query group must be a
-> record-holding `List` view, not the MEFR — see the Limitation below. `create_mefr` is irreversible;
-> don't create one the design can't use.
->
-> The working recipe:
->
-> 1. **Find the MEFR to wire.** Call `list_views(formId:)` with the base form's topId. Every
->    multi-entry form has a built-in all-entries view (`queryType: EntityList`, no `displayName`):
->    wire that one, or a custom MEFR the listing already shows
->    (a custom one is warranted for another sort order, a second handle on the entries, or search:
->    BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Pick all entries or the current
->    entry"). Call **`create_mefr`** (`formId` = the base form's topId, plus `folderId` /
->    `mefrName`) only when the design needs a custom MEFR that does not exist yet. `create_mefr` is
->    a **schema op with no MCP inverse** (cleanup is UI-only), so it gets the raised approval-echo
->    bar from Safety above.
-> 2. **`script_queries`** ADD with the **MEFR's topId** as `queryId` plus a `groupId` variable name — the MEFR
->    is the query group.
-> 3. **`script_forms`** ADD with the **MEFR's topId** as `formOrReportId`, a `formulaId`, and the **same
->    `groupId`**.
-> 4. **`script_field_access`** ADD for each field the script reads — the MEFR import alone yields an **empty
->    `Fields` interface**.
-> 5. Declaration read-back (step 6). The resulting binding is a **bare global const named after the
->    `groupId`**, not `B.queries.X`.
->
-> Failure modes to recognize:
->
-> - `script_forms` ADD with the MEFR topId but **no `groupId`**, when the form is meant to come through
->   this query group → **silent no-op**: `formsAdded: 0`, no error, declarations unchanged. (A MEFR
->   added as a **current-record** form, with no `groupId`, on a Merge Report is added — see the next
->   two cases.)
-> - a **current-record** form outside the script's record scope → **silent no-op**: `formsAdded: 0`,
->   no error, and the script's version still moves on (verified 2026-11 on a report with no record
->   type yet; a record type that doesn't reach the form is as reported 2026-10, not re-run here).
->   Before the ADD, call `list_applicable_forms`; with no record type in scope it says so in a
->   `hint`. When the form is missing, widen the scope first with `script_record_types` ADD (verified
->   2026-11), or with `set_category_requirement` when a category is what's missing.
-> - on a **Merge Report with no Primary Form**, a **multi-entry** current-record form passed by its
->   form topId → **dropped**: `formsAdded` counts only the other forms in the call, no error
->   (verified 2026-11). Two fixes, and they declare different things (verified 2026-11; the
->   two bindings are in the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Pick all
->   entries or the current entry"):
->   - add its **MEFR** instead (no `groupId`, no Primary Form needed) → the binding is the list of
->     **all** the record's entries (`[all entries]`);
->   - set the report's **Primary Form** to that form first (see "Merge Report settings" under Known
->     authoring quirks), then add the form → the binding is the **current entry** (`[current entry]`).
->
->   Either way `Fields` stays empty until field access is granted (`script_field_access`).
-> - After **any** `script_forms` ADD, a `formsAdded` lower than the number of forms sent is a failure:
->   confirm with `list_form_dependencies`.
-> - a plain "List" query view's topId → **loud rejection**, verbatim:
->   `Formula Id MUST be for a form or a multi-entry form report.`
-> - the base form's own topId passed directly → **excluded from the script's typedoc** unless it is the
->   query's primary form (the original silent failure).
->
-> **Limitation:** the read-back above verifies declaration wiring and field access — it does **not**
-> make the group iterable. A MEFR wired this way was observed to yield a query group the script
-> cannot loop over the way a List-view-backed group can: the import "succeeds" and declarations
-> generate, but record iteration does not work. When the script must **loop records**, import a real
-> record-holding query (a `List` view) as the query group instead, keeping the MEFR wiring for field
-> access / declarations; reading MEFR entry data through a proper `List` view:
-> [gotchas/relate-query-over-mefr.md](../gotchas/relate-query-over-mefr.md). (verified 2026-08)
->
-> Design pointer: import config is **per-org** — it does not travel with `b6p script push` — so a code-only
-> design often beats import expansion.
+The older set's `form_permission` (forms only) has its own `mode`, and there **omitting it
+means `MERGE`**. `REPLACE` makes the list exactly what you pass and must name every
+`deletableState: NO` entry, or the whole call is refused. Before the `mode` was added the tool
+replaced the whole list, so if an org's `form_permission` schema has no `mode`, treat it as a full
+replace. (verified 2026-11 in the older set's schema)
 
-**Schema authoring**
-- `form`, `batch_fields` (one field or many), `option_list`, `view`, `record_type`
-- **`batch_fields` is not all-or-nothing.** A refused item is reported in `errors` and the other items
-  still apply — read `errors` after every call and fix or report each refused item.
-- siblings: `option_list_item`, `option_group`, `create_mefr`
-- **Ask for a field type's settings before sending them.** `batch_fields` and `form` CREATE no longer
-  list every type's settings; `describe_field_type(type, action: CREATE | UPDATE)` returns the exact
-  schema for one type. The server refuses a setting the type does not accept, and the error names the
-  setting and the `describe_field_type` call to make. `get_form` and `list_forms` (with
-  `includeFields`) report each field's `formatType`, the value to send when creating a field like it.
-- **CREATE takes no `fieldId` and needs a `name`; UPDATE refuses `null`.** To clear a setting on UPDATE,
-  send `"clear": ["<setting>"]`; a cleared setting is then missing from the readback.
+### GraphQL reads and writes
+
+Some steps on this page read or write through GraphQL (`relateQuery`, `remoteObject`,
+`updateRelateQuery`, `updateScriptMergeReport`, …). GraphQL runs from a browser tab signed in to
+that org: follow [../reference/gql-in-a-tab.md](../reference/gql-in-a-tab.md). A mutation needs the
+user's yes first (step 5; a tab write is put as one plain sentence). When no tab can run it, the
+user hears in plain words what was not done, never a query to run, and a read-back that could not
+run is reported as **not done**.
+
+### Known authoring quirks
+
+What the Docs pages above do not have yet. Each bullet says when it was last seen.
+
+**Forms & fields**
+
+- **Reading a field's `width`, `height` and `defaultValue`.** `get_form` leaves out a field's width
+  and default (the Docs, "Build a data model"); it does return each field's `formatType`, the value
+  to send when creating a field like it (seen 2026-12-09), as `list_forms` with `includeFields` is
+  said to. Read the rest over GraphQL (ran as written 2026-12-09):
+
+  ```graphql
+  { relateForm(id: "<formId>") { form { fields { topId __typename
+      ... on RelateFieldHasWidth { width }
+      ... on RelateFieldHasHeight { height }
+      ... on RelatePlainTextField { formulaId textFormatType defaultValue }
+      ... on RelatePlainTextMemoField { formulaId memoFormatType }
+      ... on RelateSingleSelectDropDownField { defaultValue } } } } }
+  ```
+
+  `width` and `height` sit on the `RelateFieldHasWidth` / `RelateFieldHasHeight` interfaces; every
+  other property needs the field's **concrete** type, which `__typename` names (a TEXT field is
+  `RelatePlainTextField`, a MEMO is `RelatePlainTextMemoField`). Before adding a fragment for a type
+  you have not used, introspect it with `__type(name: "<type>") { fields { name } }`, one `__type`
+  per query. For one field, read
+  `remoteObject(id: <fieldId>) { ... on RelateFieldWrapper { defaultValue } }`.
+- **A read-back counts only if the reader can see the property and the value has the right shape.**
+  A reader that does not return the property proves nothing, and neither does *a* value: check it
+  is the kind of value the property holds. An option-list field's default reads back over GraphQL as
+  a key object, never as a name string; a string there means the default points at no option and
+  does nothing in the UI. (verified 2026-11; the key object seen again 2026-12-09)
 - **A field's `name` is what end users read**: the tool schema calls it the default reporting column
   heading and record-summary label. Write it as short Title Case words ("Deposit Type"), never
   camelCase, and never copy the `formulaId` into it; camelCase belongs in `formulaId` only. This is
@@ -422,169 +383,38 @@ and use that set's name. When an argument matters (a `mode`, an `action`), read 
   same form), `fieldControlValue` (`true`/`false`, `signed`/`unsigned`, or an option id) and
   `fieldControlView` (`READONLY` or `HIDDEN`), as its schema documents. `customLock` is a different
   thing: the endorsements a user needs to see or edit the field.
-- Base-record-type creation works on current platform versions: `record_type` with the Relate app's ID
-  as `parentId` and `baseType: true` creates the base type together with its base form. On orgs behind
-  that fix it instead produces an **orphaned category** with UI-only cleanup — so read the created type
-  back (`get_record_type`) and confirm `baseType: true` and a `baseForm` exist before building on it.
-- **A new base record type has no Display field and no Summary fields — set both before anyone
-  creates records.** `record_type` takes neither. Set the summary fields with `form` UPDATE
+- **A base record type**: `record_type` with the Relate app's ID as `parentId` and `baseType: true`
+  creates the base type together with its base form. Read the created type back (`get_record_type`)
+  and confirm `baseType: true` and a `baseForm` exist before building on it (no date; not re-run
+  here: a base type cannot be deleted).
+- **Set a new base record type's Summary and Display fields before anyone creates records.**
+  `record_type` takes neither. Set the summary fields with `form` UPDATE
   `summaryFields` on the base form (this also gives the form its default view), and the Display field
   with the GraphQL mutation `updateRelateRecordType(inputs: [{topId, displayField: {topId: <fieldId>}}])`
-  (see [GraphQL reads and writes](#graphql-reads-and-writes)) or in the record type's admin page.
-  Records of a type left without them have been reported not to open in the UI. (verified 2026-11
-  on the newer release: both writes and their read-back)
-
-> **Queries/views have create-time-only properties** (display columns, filters, sort, search criteria —
-> the DELETE guard blocks fixing them later): see
-> [Create-time rules and completeness read-back](#create-time-rules-and-completeness-read-back-queries-and-views).
-
-**Read-only discovery / validation**
-- `list_applicable_forms`, `list_applicable_fields`, `list_field_access`, `describe_form`, `list_forms`,
-  `list_available_forms`, `list_option_lists`, `list_views`, `list_record_types`, `list_folders`,
-  `get_form`, `get_view`, `get_option_list`, `get_record_type`, `lookup_script_by_name`,
-  `list_script_scope`, `describe_field_type`, `read_log`
-- **`read_log` needs the `ORG_LOGS` endorsement** on the account behind the platform token. Without it
-  every call, either `scope`, answers `Reading logs through the AI tools requires the ORG_LOGS
-  endorsement.` Like ENGINEER ENDPOINT, it is granted to that account from a global account: tell the
-  user it is a one-time setup step. (verified 2026-11 on the newer release)
-- `get_form` and `describe_form` take `compact: true` — only `fieldId`, `label` and `fieldType` per
-  field, half the size or less. Use it when you only need to find a field.
-- `get_form` and `describe_form` do not return a field's `width`, `height`, format type or
-  `defaultValue`. Read them over GraphQL (route: GraphQL reads and writes, below):
-
-  ```graphql
-  { relateForm(id: "<formId>") { form { fields { topId __typename
-      ... on RelateFieldHasWidth { width }
-      ... on RelateFieldHasHeight { height }
-      ... on RelatePlainTextField { formulaId textFormatType defaultValue }
-      ... on RelatePlainTextMemoField { formulaId memoFormatType }
-      ... on RelateSingleSelectDropDownField { defaultValue } } } } }
-  ```
-
-  `width` and `height` sit on the `RelateFieldHasWidth` / `RelateFieldHasHeight` interfaces; every
-  other property needs the field's **concrete** type, which `__typename` names (a TEXT field is
-  `RelatePlainTextField`, a MEMO is `RelatePlainTextMemoField`). Before adding a fragment for a type
-  you have not used, introspect it with `__type(name: "<type>") { fields { name } }` — one `__type`
-  per query; two in one query are refused as `BadFaithIntrospection`. For one field, read
-  `remoteObject(id: <fieldId>) { ... on RelateFieldWrapper { defaultValue } }`. (verified 2026-11 on
-  the newer release)
-- Results the server builds carry no `null`s: a missing key means "no value".
-
-**Permissions**
-- `list_permissions`, `set_permissions`, `revoke_permission`, `list_security_subjects` (finds a group's
-  subject key); on the older release also `grant_permission`. On the newer release `set_permissions`
-  works on any securable object and **requires** `mode`:
-  - `MERGE` — adds each named subject or changes its level; everyone else keeps theirs.
-  - `ADD` — adds each named subject that has no local permission; an existing one is left as it is.
-  - `REMOVE` — takes the named subjects off (`type` is required but not read). Naming an entry
-    `list_permissions` reports with `deletableState: NO` refuses the whole call.
-  - `REPLACE` — the local list becomes exactly these entries. Read the current list with
-    `list_permissions` first: an entry it reports with `deletableState: NO` (the built-in groups a new
-    form is seeded with, and its "Relate Users" grant) must be named, or the whole call is refused.
-
-  `form` CREATE takes the same `permissions` list, and a `NO_ACCESS` entry for a built-in group
-  applies. Unit Admins takes the alias `UNIT_ADMINS`; name Relate Licensees by the key
-  `list_security_subjects` reports for it. Read the result back with `list_permissions`.
-
-  `revoke_permission` takes one subject off and leaves the rest; it cannot take off an inherited entry
-  or a `deletableState: NO` one (change that one's level with `mode: MERGE`). The "Relate Users" grant
-  has no alias: name it by the `securitySubjectId` that `list_permissions` reports.
-
-  **Check for `mode` before every `set_permissions` call.** On an org on the older release,
-  `set_permissions` takes only `objectId` and `permissions` and **replaces the entire local list** with
-  what you send — a call meant to add one subject removes every other one that can be removed. Read its
-  schema with `describe_tool(org, "set_permissions")`: no `mode` property means the older tool. There, add
-  or change one subject with `grant_permission` (it leaves the others as they are), take one off with
-  `revoke_permission`, and keep `set_permissions` for a deliberate full replace with the current list from
-  `list_permissions`.
-
-  The older release's `form_permission` (forms only) has its own `mode`, and there **omitting it
-  means `MERGE`**: named subjects are added or changed, everyone else keeps theirs. `REPLACE` makes the
-  list exactly what you pass and must name every `deletableState: NO` entry — the built-in groups a
-  new form is seeded with — or the whole call is refused. Before the `mode` was added the tool
-  replaced the whole list, so if an org's `form_permission` schema has no `mode`, treat it as a full
-  replace. (verified 2026-11 in the older release's schema)
-
-  A script's permission set is separate
-  from its wiring: for a **new** script pass `permissions` to `create_script`, then the
-  `list_permissions` read-back (step 6).
-
-**Declaration read-back**
-- `get_script_declarations`
-
-### GraphQL reads and writes
-
-Some steps on this page read or write through GraphQL (`relateQuery`, `remoteObject`,
-`createRelateQuery`, `updateRelateQuery`, …). Not every org serves `graphql_query` /
-`graphql_mutation` to MCP clients, so never assume them: follow
-[../reference/gql-in-a-tab.md](../reference/gql-in-a-tab.md). It probes the org with `describe_tool`,
-uses the gateway tool when the org serves it, and otherwise runs the same query from a browser tab
-signed in to that org. A mutation by either route needs the user's yes first (step 5; a tab write
-is put as one plain sentence). When neither route is available, the user hears in plain words what
-was not done, never a query to run, and a read-back that could not run is reported as **not done**.
-
-### Known authoring quirks
-
-Observed live-platform behaviors with their workarounds; each bullet carries the month it was last
-verified — the dating key at the top of this page says how to read the markers.
-
-**Forms & fields**
-
-- **`form` UPDATE can silently drop a `singleEntry` change when other properties ride in the same
-  call** — the flag is not applied **and** the response echo reports the intended value as if it
-  were set; a solo UPDATE carrying only the flag applies cleanly. Rule: send flag-bearing `form`
-  UPDATEs **one property per call**, and verify via **`list_available_forms`** — the authoritative
-  entry-mode reader (`get_form` does not reliably return it). On orgs still on a platform version
-  predating the CREATE-time flag fix, a multi-entry form that was created single-entry and flipped
-  by UPDATE may have a broken data-entry path (a stuck `..._0_` entry key) — data
-  entry into such a form is a UI hand-back. (verified 2026-08)
-- **Trust but verify every boolean you set — CREATE or UPDATE.** A response echo — create or
-  update — is the tool's account of what it *was asked* to do, not a read of what was stored, so a
-  boolean in that echo is **never authoritative** (the `singleEntry` bullet above is an UPDATE echo
-  doing exactly this). Whenever a boolean flag is load-bearing (entry mode, updateability,
-  visibility), **re-read it with an authoritative reader** after the call and **correct it with a
-  solo UPDATE** if it disagrees — the same detect-and-correct shape as the declaration read-back in
-  step 6. When *reading* booleans, remember an untouched one is a missing key over MCP (results
-  carry no `null`s), not `false`; in BsJs code a checkbox nobody ticked reads `false`, so the value alone cannot tell
-  "never ticked" from "unticked" (BlueStep Docs, BlueStep.js (BSJS) → The B API, "Read a field's
-  value").
-- **A read-back counts only if the reader can see the property and the value has the right shape.**
-  A reader that does not return the property (see the `get_form` bullet above for the ones that do
-  not) proves nothing, and neither does *a* value: check it is the kind of value the property holds.
-  An option-list field's default reads back as a key object
-  (`{"class":"myassn.dao.sql.SQLKey","classId":…,"u":"U…","id":"…"}`), never as a name string; a string
-  there means the default points at no option and does nothing in the UI. (verified 2026-11)
-- **An option-list field's `defaultValue` is the option's id**, not its display name. A value that
-  names no item of the list is refused. (verified 2026-11)
-- **Option lists: `sortOrder` starts at 0, and CREATE takes names only.** `option_list` CREATE numbers
-  its items 0, 1, 2…, and `option_list_item` CREATE with no `sortOrder` stores 0. The platform UI reads
-  0 as "not set", so the first item can jump to the end the next time someone saves it there. Set the
-  first item's Sort to 1 in the UI and let it renumber the rest; do not renumber item by item over
-  MCP, since one change shifts every item after it. `option_list` CREATE takes item names only: set
-  each item's `value`, `cssClass` and `cssStyle` with `option_list_item` afterwards. A list's
-  `description` is accepted and not stored, and an item has no alternate ids to set. (verified
-  2026-11 on the newer release)
-- **Set `formulaId` at field CREATE** — it is what makes the field appear in the generated BSJS
-  declarations. An `altIds FID=` entry is **not** `formulaId`: a field created with only altIds gets
-  no `formulaId`, does not appear in declarations, and the tool warns about it. Repair: a `batch_fields`
-  **UPDATE** setting `formulaId`, only after confirming the field has none. (verified 2026-08)
+  or in the record type's admin page.
+  Records of a type left without them have been reported not to open in the UI. (verified 2026-11:
+  both writes and their read-back)
+- **Option lists.** Do not renumber items one by one over MCP, since one change shifts every item
+  after it: set the first item's Sort to 1 in the UI and let it renumber the rest. `option_list`
+  CREATE takes item names only: set each item's `value`, `cssClass` and `cssStyle` with
+  `option_list_item` afterwards. A list's `description` is accepted and not stored, and an item has
+  no alternate ids to set. (verified 2026-11; on 2026-12-09 a create's answer had no `description`
+  key, and no later read was made)
 - **A `batch_fields` UPDATE of `formulaId` overwrites an existing identifier without a
   warning and without the field-formula update the UI Rename runs** — confirm the field has none
   first; see [reference/fid-alternate-identifier.md](../reference/fid-alternate-identifier.md).
-  (verified 2026-10)
+  (verified 2026-10) To repair a field that has no `formulaId` (it is left out of the declarations;
+  an `altIds` `FID` entry does not replace it): a `batch_fields` **UPDATE** setting `formulaId`.
 - **`altIds` is not a general field-setter.** It writes key/value alternate-id entries and nothing
   else: a plausible-looking key (e.g. `uniqueId`) "succeeds" by appending an alt-id entry while the
   platform field it resembles stays unset — a success response proves no specific platform field
   was set. Concrete case: an altIds entry keyed `uniqueId` does not set an ON_DEMAND formula's
   required **Identifier** — `onDemandIdentifier` on `create_script` / `update_script` does.
-  (For the FID-specific case see the `formulaId` bullet above.) (verified 2026-11)
-- **A SIGNATURE field with `signatureFormatType: SIMPLE` renders BLANK unless its Right Label is
-  set** — and the `batch_fields`/`form` tools do not require it, so an MCP-created signature silently
-  doesn't render until a Right Label is added in the UI. Workaround: **always pass `rightLabel`**
-  when creating SIMPLE signature fields via MCP. (verified 2026-07) A signature's
-  `signatureFormatType` (SIMPLE or SECURE) is fixed at CREATE: an UPDATE that changes it is refused,
-  so pick it then, or create a new field. (verified 2026-11) Create signatures as SIMPLE (the
-  tool's default) with `rightLabel` set to the signer's role (Employee, Nurse, Administrator). SECURE
+  (verified 2026-11)
+- **Signatures.** A SIGNATURE field with `signatureFormatType: SIMPLE` renders BLANK unless its
+  Right Label is set (verified 2026-07; on 2026-12-09 the tool made one without `rightLabel`, and
+  how it renders was not looked at). So **always pass `rightLabel`**, set to the signer's role
+  (Employee, Nurse, Administrator), and create signatures as SIMPLE (the tool's default). SECURE
   is a separate digital-signature workflow, not a stricter SIMPLE: use it only when asked for it by
   name, never because a document says "notarized".
 
@@ -602,62 +432,40 @@ verified — the dating key at the top of this page says how to read the markers
     transaction rolls back, so the failure leaves no partial script behind. **Retrying the identical
     call without a grant fails identically** — do not retry, and do not go hunting for a duplicate you
     "might have" created.
-  - **The fix is a grant, not a permanent UI hand-back.** The ENDPOINT endorsement is grantable on the
-    token's subject via a global account. Route: surface the missing privilege to the user as a
-    one-time setup step; if it will not be granted, hand **all** endpoint work (create + wire) to the
-    platform UI for that session.
-
-  (A pre-flight error is being added server-side as of 2026-07; the invariants hold either way.)
-- **Pass `permissions` to `create_script`.** It takes the same permissions list as `set_permissions`.
-  A script created without it lands with no permission set: the response warns that nobody else can run
-  it yet, and the failure otherwise shows up later as a code bug — a MergeReport embedded in a form
-  renders nothing, an EndPoint answers with errors. On an existing script add with `set_permissions`
-  `mode: MERGE`, or with `grant_permission` on an org whose `set_permissions` has no `mode`. Either
-  way, run the `list_permissions` read-back in step 6 **before** anyone tests the component.
-  (verified 2026-11: `permissions` is in the live schema) Which script types need a grant (as
-  reported 2026-09, not re-run here):
+  - **The fix is a grant, not a permanent UI hand-back.** Surface the missing privilege to the user
+    as a one-time setup step; if it will not be granted, hand **all** endpoint work (create + wire)
+    to the platform UI for that session.
+- **Which script types need a permission grant** (as reported 2026-09, not re-run here):
   - **MergeReport** — yes, on the report. Reader is enough.
   - **EndPoint** — yes, on the endpoint; with "Run as Super User" off, also on the forms it uses.
     Reader is enough with "Run as Super User" on; with it off the right level is not established, so
-    read back and test before settling on one. A script created since web 26.11.09 also checks its
-    caller's View on every field a query it runs depends on: see
-    [reference/script-permission-checks.md](../reference/script-permission-checks.md).
+    read back and test before settling on one.
   - **Formulas** (pre-save, post-save, pre-edit, pre-delete, scheduled, on-demand) — no grant on the
-    formula. A formula with `legacyPermissions: true` reads its forms as before, with no grant on
-    them either; one created since web 26.11.09 checks the permissions of whoever runs it (as
-    reported), so it may be refused what that user may not view — see
-    [reference/script-permission-checks.md](../reference/script-permission-checks.md). Never widen a
-    form's permissions so a formula can read it: that gives people access nobody asked for, and it
-    is the user's call.
-- **`lookup_script_by_name` misses are name mismatches far more often than missing scripts.** The
-  exact-name lane is **case-sensitive** and matches the script's **display name literally** — trailing
-  spaces, casing, and punctuation all count — and BSJS endpoints *are* searched, so a miss is not
-  evidence the script type is unsupported. A script whose creation half-failed can appear as a
+    formula. What a formula's caller may read:
+    [reference/script-permission-checks.md](../reference/script-permission-checks.md).
+
+  On an org whose `set_permissions` has no `mode`, add with `grant_permission`
+  ([The older tool set](#the-older-tool-set)).
+- **A `lookup_script_by_name` miss.** The lookup matches the exact name (the Docs, "Platform tools
+  over MCP"). A script whose creation half-failed can appear as a
   **folder child** in the folder readers (`get_folder` / `list_folders`) while matching nothing by
-  name (this is the non-privilege failure mode; a `RemoteSecurityException` create rolls back clean —
-  see the END_POINT bullet). Rule: on a miss, **list the folder and compare exact display names**
-  before concluding the script does not exist; only then create. (verified 2026-08)
+  name. Rule: on a miss, **list the folder and compare exact display names**
+  before concluding the script does not exist; only then create. (verified 2026-08, one case)
 - **`create_script` refuses a `primaryFormId` the formula reaches only through a record category**
   ("must be a form this formula can reach …") and creates nothing (verified 2026-11). Create the
   formula without it, add the category with `set_category_requirement`, then set `primaryFormId`
   with `update_script` (order as reported 2026-09, not re-run here). Never stand in for a Primary
   Form with a form-id check in code — see [formula-patterns.md](formula-patterns.md).
-- **A relationship field created with `batch_fields` gets no formula id** (the tool refuses
-  `formulaId` on one), so it is not in `declarations/index.d.ts` and `entry.fields.<name>` does not
-  exist until the id is set on the field's Advanced Options tab ("Field Identifier"; seen on a
-  field that links forms of one record). Without it, as reported 2026-11 from a live endpoint on a
-  Cross-Record field and not re-run here: reach the field through `FormEntry.allFields`, pick it by
-  `metaData().id()` and cast it to `Bluestep.Relate.RelationshipField`; `selected()` reads it and
-  `set(<target FormEntry>, true | false)` ticks or unticks a target (returns `true`, also on a
-  `newEntry()` before `B.commit()`, and unticking works for a target that has left the lookup);
-  the script still needs read and write field-access rows on the field.
 - **Merge Report settings the gateway tools can't set.** `create_script` / `update_script` take
   `primaryFormId` for a FORMULA only. For a MERGE_REPORT, set these with the GraphQL mutation
   `updateScriptMergeReport(inputs: [{ topId, … }])` (route and approval as in "GraphQL reads and
   writes" above), and read them back with `remoteObject(id:)` on `ScriptMergeReport`. All three were
   set this way and read back (verified 2026-11); `primaryForm` and `availableFromQuery` were also
   seen in the setup wizard, and `useForEditing` is the name of the wizard's checkbox for it.
-  - `primaryForm: { topId: "<form id>" }` — the wizard's Primary Form;
+  - `primaryForm: { topId: "<form id>" }` — the wizard's Primary Form. Set it **before** adding a
+    multi-entry form to the report when the code needs the current entry; with no Primary Form, add
+    the form's MEFR and the binding is all the record's entries (the two bindings: BlueStep Docs,
+    BlueStep.js (BSJS) → Forms and queries, "Pick all entries or the current entry");
   - `useForEditing: true` — "Allow this merge report to be used to edit data" (see
     [merge-report-editability-is-component-level.md](../gotchas/merge-report-editability-is-component-level.md));
   - `availableFromQuery: true` — "Make this report available to Connect/HQ site designers for display
@@ -670,136 +478,65 @@ verified — the dating key at the top of this page says how to read the markers
     navigation groups reports by folder, so the report shows only under a "new" dropdown of the
     record menu. Move it next to its siblings with `parents: [{ topId: "<folder id>" }]` in the same
     mutation. (Both reported 2026-11 from a live report.)
-- **Send a `formulaType` change together with what the new type needs.** Moving a formula to
-  `SCHEDULED_QUERY` needs `schedule` in the same `update_script` call (it is refused without one, unless
-  the formula already has one); moving it to `ON_DEMAND` needs `onDemandIdentifier`, unique across the
-  org. A formula moved off `ON_DEMAND` keeps its identifier, which stays taken; clear it with
-  `onDemandIdentifier: ""`. `schedule` takes a `kind` and its fields plus an optional `timeZoneId`;
-  read it back with `lookup_script_by_name`. (verified 2026-11 on the newer release) Set
-  `timeZoneId` to the zone the code computes "today" in. For US Mountain time pick the Mountain
-  zone, never Phoenix: same offset, but no daylight saving, so it is one hour off half the year.
-  The symptom when it is wrong: date-window logic runs against yesterday. (reported 2026-09 from
-  production, not re-run here)
-- **`update_script` with `name` does not rename**, although its schema says it does. The version goes
-  up, but `get_script` and `lookup_script_by_name` keep the old name. Rename the script in the platform
-  UI. (verified 2026-11 on the newer release)
-- **Must-have categories go through `set_category_requirement`**, not `update_script` (it has no
-  category argument): `MUST_HAVE` adds a category, `NONE` takes it off, and `get_script` reads them
-  back as `mustHaveCategories`. Read its schema first: it has conditions of its own on the formula's
-  record-type scope and primary form. (verified 2026-11 on the newer release)
-- **`write_script_draft` moves the script to git, one-way, and commits** (since the web release that
-  makes scripts git-only; as reported, web #1994). On a script still on WebDAV it first moves the script to
-  git, as every write path on an org with the release does. Never write to a script of an org this
-  task only reads. Each write is one commit to the `draft` branch, and the response carries
-  `draftCommit`. Anyone with a local copy must `b6p script pull` before their next `b6p script push`, or the push
-  stops at its overwrite question.
-- **`write_script_draft` compiles the draft on the server** (since web 26.11.09): read the
-  `compile` block of its response. `COMPILED` means the draft's `.build/` was rebuilt;
-  `GATE_TRIPPED` means the source was saved but output was held back and the old build still runs —
-  report it, do not rewrite in a loop. A write into `.build/` alone compiles nothing. The draft is
-  still not live. Detail: [reference/server-side-compile.md](../reference/server-side-compile.md).
-  (verified 2026-11)
-- **`legacyPermissions`** on `get_script`, `lookup_script_by_name`, `create_script` and
-  `update_script` says whether runs of the script skip the caller-permission checks scripts gained in
-  web 26.11.09. A new script reads `false`; turning it on with `update_script` needs a super
-  administrator. A **new endpoint or report must be tested as a non-super caller.** Detail:
-  [reference/script-permission-checks.md](../reference/script-permission-checks.md). (verified
-  2026-11)
-- **No gateway tool or GraphQL mutation starts an OnDemand formula.** `run_formulas` recalculates
-  formula fields only. Start the run from the platform UI, or by saving a form whose formula starts
-  it. (reported 2026-09 from production, not re-run here)
-
-**Units & records**
-
-- **No gateway tool writes units, records or form rows.** On the newer platform release they go
-  through GraphQL (`createUnit`, `createRecord`, `createFormRow`); on the older release units and
-  records are a UI hand-back. The mutations, the release check and the `deleteUnit` rules are in
-  [reference/units-records-form-rows.md](../reference/units-records-form-rows.md). (verified 2026-11
-  on the newer release)
+- **A schedule.** `schedule` takes a `kind` and its fields plus an optional `timeZoneId`;
+  read it back with `lookup_script_by_name`. Set `timeZoneId` to the zone the code computes "today"
+  in: a zone with the same offset and no daylight saving is one hour off half the year, and
+  date-window logic then runs against yesterday. (reported 2026-09 from production, not re-run here)
 
 ### Create-time rules and completeness read-back (queries and views)
 
-**Display columns are part of CREATE, on every query/view creation path that accepts them.** A query
-or view created without display columns is **incomplete**: it matches records but renders **blank**
-for a human — rows with no columns to show. Always pass `displayColumns` on **every** path that takes
-the parameter — the `view` inner tool and a raw GraphQL `createRelateQuery` alike. There
-is no cheap second chance: **create time is the only cheap moment.**
+How a view is made and changed is in the BlueStep Docs, Agent user manual → "Views and queries": the
+`view` tool refuses a create with no `displayColumns`, `create_mefr` starts with one column (the
+form's first field), `update_view_criterion` changes one criterion, and `maxRows: 0` means no rows.
+What the plugin adds:
 
-**Exception — `create_mefr` has no `displayColumns` parameter** (its schema takes only `formId` /
-`folderId` / `mefrName` / `description`; verified 2026-08). It seeds **one** display column itself,
-from the base form's **first field** — so the order fields were created in silently decides the
-MEFR's display column. Changing that column afterwards is a **UI hand-back** (the DELETE guard below
-blocks column edits via MCP), so when the column matters, create the intended first field before the
-MEFR — or plan the UI edit up front.
+**Create time is the only cheap moment.** Pass columns, sort and criteria in the create, on every
+path that takes them (the `view` tool, a raw GraphQL `createRelateQuery`). For a MEFR, when its
+column matters, create the intended first field before the MEFR — or plan the UI edit up front.
 
-The reason is the DELETE guard. Updating an **existing** view's `displayColumns` / `filterColumns` /
-sort configuration internally deletes and re-adds display components, so the call dies, verbatim:
-`SecurityException: AI tools are not permitted to perform DELETE operations`. Nothing in the MCP tool
-set can repair it — the **only** recovery is manual work in the platform UI.
+Updating an **existing** view's `displayColumns` / `filterColumns` / sort configuration has failed
+with `SecurityException: AI tools are not permitted to perform DELETE operations` (no date; not
+re-run here, and part of it may be out of date now that `update_view_criterion` is served). What
+**does** still work on an existing view: **scalar property** updates. So **route column/filter/sort
+edits on existing views to the platform UI** (hand back, then continue), and assume any update that
+replaces **child components or collections** on an existing object fails the same way.
 
-`searchCriteria` is under the same guard. Passing `searchCriteria` to an update (e.g.
-`updateRelateQuery`) on a query that **already has** a search component resets — deletes and re-adds —
-its child components, so the call dies on the same
-`SecurityException: AI tools are not permitted to perform DELETE operations`. Replacing or normalizing
-an existing criterion via MCP is impossible — UI hand-back. Adding criteria to a query that has
-**none** is safe to attempt (no delete occurs); if it still fails, hand back. So set `searchCriteria`
-at CREATE too — create time is the only cheap moment, same as columns. (verified 2026-08)
+Option-list criteria carry an extra trap: the `view` CREATE tool accepted and persisted a
+SINGLE_OPTION_LIST search criterion given as an option-item topId, reported success, and `get_view`
+read it back — but query **execution** then failed with an opaque `INTERNAL` server error
+(verified 2026-08; on 2026-12-09 a criterion sent as the option's label was stored as its id, and
+that view ran). Treat an option-list criterion as **unproven until the query has been executed**:
+after creating an option-filtered query, run it (a `relateQuery` with a small count, by the route in
+[GraphQL reads and writes](#graphql-reads-and-writes)) — a read-back of the definition is not enough.
+Repairing a broken criterion is a UI hand-back (remove and re-add the criterion there).
 
-Option-list criteria carry an extra trap: the `view` CREATE tool accepts and persists a
-SINGLE_OPTION_LIST search criterion given as an option-item topId, reports success, and `get_view`
-reads it back — but query **execution** then fails with an opaque `INTERNAL` server error, and MCP
-cannot repair the criterion (the DELETE guard above). Until the accepted stored value format is
-documented, treat an option-list criterion as **unproven until the query has been executed**: after
-creating an option-filtered query, run it (a `relateQuery` with a small count, by the route in
-[GraphQL reads and writes](#graphql-reads-and-writes)) — a read-back of the definition is not enough. Flag this risk in the approval echo — the
-user may prefer to add the criterion in the UI. Repairing a broken criterion is a UI hand-back (remove
-and re-add the criterion there). (verified 2026-08)
-
-What **does** still work on an existing view: **scalar property** updates. So set columns / filters /
-sort at CREATE, and **route column/filter/sort edits on existing views to the platform UI** (hand
-back, then continue). General rule: any update that replaces **child components or collections** on an
-existing object triggers the internal delete-and-re-add and dies on the guard — assume that for any
-non-scalar property not listed here; only scalar updates are safe to attempt.
-
-The shape, copy-pasteable:
-
-```
-displayColumns: [{ formId: "<form topId>", fieldId: "<field topId>", sortOrder: 1 }]
-```
-
-Full `DisplayColumnInput` field list: `formId`, `fieldId`, `sortOrder`, `width`, `wordWrap`,
-`sortDirection`, `detailReportId`. Resolve `formId` / `fieldId` **by name** through the read-only
-discovery tools — topIds are **per-org** and never portable between orgs. For a permission/security
-query the column set is fixed and one column wide:
+For a permission/security query the column set is fixed and one column wide:
 [reference/staff-query-permission-gating.md](../reference/staff-query-permission-gating.md).
 
 The declaration read-back of step 6 has a twin for **query / view creation**, and it is **equally
-mandatory**: a create call's **success response is not proof the object is complete**. Several inputs are
-accepted, reported as success, and then **silently stored as empty**. After creating a query or view —
-on any path (`view`, `create_mefr`, `createRelateQuery`) — **read the object back**
+mandatory**: a create call's success response is not proof the object is complete. After creating a
+query or view — on any path (`view`, `create_mefr`, `createRelateQuery`) — **read the object back**
 and check each row below. `get_view` does not return a query's categories or the unit it runs in,
 so those two rows are checked with a GraphQL read of the query's `remoteObject` instead, by the route
 in [GraphQL reads and writes](#graphql-reads-and-writes). If that read cannot run, report those two
-rows as **not checked** — never as passed. (verified
-2026-10)
+rows as **not checked** — never as passed.
 
 | Check | Expect | Read with | Why it can go wrong silently |
 | --- | --- | --- | --- |
-| `displayFields` | non-empty — and for a MEFR, that the **seeded column is the intended field** | `get_view` | display columns are dropped unless passed at CREATE (above); a query with none renders **blank**. `create_mefr` always seeds one column (never empty), so its check is *which* field got seeded — the base form's first field, per the exemption above |
+| `displayFields` | non-empty — and for a MEFR, that the **seeded column is the intended field** | `get_view` | `create_mefr` always seeds one column, so its check is *which* field got seeded |
 | `recordTypes` | expected type(s) | `get_view` | categories are categories **of** a base record type; without it the filter has nothing to hang on |
 | `searchComponents` | non-empty, **unless** the query is meant to filter by category only | `get_view` | empty criteria and no category filter **fails open** — the query matches **every** record of its record type. A category-only query (record type + must-have category, no criteria) is correct with none |
-| `mustHaveCategories` / `mustNotHaveCategories` | expected sets | GraphQL: `remoteObject(id) { ... on RelateQuery { mustHaveCategories { displayName } mustNotHaveCategories { displayName } } }` | accepted on create, **stored neither**; `get_view` shows neither a stored filter nor a dropped one |
-| run unit | for a lookup, a fixed unit that holds every record the code must find | GraphQL: `unitKey` on the same `RelateQuery` | `unitKey` set = the query runs there, whatever unit it is called from. `unitKey` null = it runs in the caller's unit, so records outside that unit are silently not found. The `unit` field is the unit that **owns** the query, not where it runs (verified 2026-10). Symptom: a record silently missing from a builder or endpoint. To prove and fix a pin, see below the table |
+| `mustHaveCategories` / `mustNotHaveCategories` | expected sets | GraphQL: `remoteObject(id) { ... on RelateQuery { mustHaveCategories { displayName } mustNotHaveCategories { displayName } } }` | accepted on create, **stored neither** (verified 2026-10); `get_view` shows neither a stored filter nor a dropped one |
+| run unit | for a lookup, a fixed unit that holds every record the code must find | GraphQL: `unitKey` on the same `RelateQuery` | a view with a unit pinned runs there whatever unit is passed; with none it runs in the unit you pass (the Docs, "Views and queries"). Symptom: a record silently missing from a builder or endpoint |
 
 Repairing dropped categories: a follow-up `updateRelateQuery` **also** drops them **unless
 `recordTypes` is sent in the same mutation** — the repair call must carry the record types alongside
-the categories, not the categories alone. Confirm the repair with the `mustHaveCategories` read above.
+the categories, not the categories alone. Confirm the repair with the `mustHaveCategories` read
+above. (verified 2026-10)
 
-Proving and fixing the run unit (reported 2026-09 from production, not re-run here): run
-`relateQuery(id, unit: <other unit>)` with two different units. A pinned query returns the same rows
-whatever unit is passed; different sizes mean it is not pinned. To pin it, pass the `unit` argument of
-the gateway `view` tool, and send `recordTypes` and `mustHaveCategories` again in the same call, or
-the categories can drop. Then repeat the `unitKey` and `mustHaveCategories` reads above.
+To pin a view's run unit, pass the `unit` argument of the gateway `view` tool, and send `recordTypes`
+and `mustHaveCategories` again in the same call, or the categories can drop (reported 2026-09 from
+production, not re-run here). Then repeat the `unitKey` and `mustHaveCategories` reads above.
 
 A criterion **with a blank value** is not the same as an empty criteria set: it is applied. `<>` blank
 means "is not empty" and `=` blank means "is empty", so a leftover blank criterion silently hides every
