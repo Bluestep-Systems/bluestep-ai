@@ -73,13 +73,14 @@ commands are used; someone who only uses the gateway runs `b6p auth refresh` bef
 
 **For CI or a machine with no browser: create a token and paste it into `b6p auth set`.**
 
-> **Access reality.** Creating a token yourself requires super-user access (**Super tab → Global Users →
-> Access Tokens**). If Organization Admin shows **no "Super" tab**, you can't create one on that screen —
-> **request a token / MCP enablement from BlueStep** rather than hunting for it. (A later 404 for a specific
+> **Where tokens live.** Your own token is created in **My Account**, in its **Access Tokens** section. An
+> administrator with the **Super** tab can also create one for someone else (**Tools → Organization Admin →
+> Super → Global Users →** the account → **Access Tokens**). If the user sees neither, **request a token / MCP
+> enablement from BlueStep** rather than hunting for it. (A later 404 for a specific
 > org = that org doesn't expose `/mcp`; see `conventions/mcp-platform-authoring.md`, don't retry.)
 
-1. Create the token (once, in any org — it works globally): BlueStep UI → **Tools → Organization Admin →
-   Super tab → Global Users →** find yourself → edit (pencil) → **Access Tokens → Create New Token**. Pick the
+1. Create the token (once, in any org — it works globally): BlueStep UI → **My Account →** the
+   **Access Tokens** section → create a token. Pick the
    **"b6p CLI"** scope preset (it includes `mcp`, which the gateway needs) and an expiry. Copy the value (it
    starts with `b6p_g_` or `b6p_t_`; older tokens start with `b6pt_`). A token that starts with `b6p_o_` is
    not a platform token and is refused.
