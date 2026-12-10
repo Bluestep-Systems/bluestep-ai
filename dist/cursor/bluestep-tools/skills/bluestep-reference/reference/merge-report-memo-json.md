@@ -1,25 +1,23 @@
 ---
-description: "The \"merge report + memo field JSON hack\" — core framework for embedding a custom interactive widget on a BlueStep form that persists its state as JSON in a hidden memo field"
+description: "What the BlueStep Docs do not have yet about a widget that keeps its state as JSON in a memo field: reading the state back on load (memo.value, then the server's copy, then a default), a modal on document.body so its controls are not sent, and the platform's icons with window.fixAllSVG(); not run"
 ---
 
-The recurring **"merge report + memo field JSON hack"** — how to build custom interactive UI on a BlueStep form without creating real sub-forms/MEF entries. This is the foundational framework; [multi entry in multi entry](multi-entry-in-multi-entry.md) and the permission layer (match the signed-in user to a staff record, read one choice field, hand the page yes-or-no flags: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff permission"; the browser side is in [staff query permission gating](staff-query-permission-gating.md)) are built on top of it.
+# A widget with JSON in a memo field — what the Docs do not have yet
 
-**The idea:** A BlueStep **merge report placed on a form** renders custom HTML/JS. All widget state is stored as a single JSON blob inside one **hidden memo (or JSON-memo) field** on that same form. The client hijacks the form's own Save to persist — no separate records, no MEF plumbing. One memo field = the entire data model.
+> This page holds only what the BlueStep Docs do not have yet about the "widget state in a memo field" pattern. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge reports in a form", section "Keep a widget's state in a memo field": find the memo with `document.querySelector('[data-fid="<formula id>"]')`, wrap the page's `submitForm` and write the JSON into the memo just before the form is sent (the wrapper ran three times for one **Save**, so make it safe to repeat), check that `submitForm` is there, and give your own controls no `name`. How the server code hands data to the client script (a JSON `<script>` block or a `window` value written from `B.out`, read from `DOMContentLoaded` on) is in "The static bundle", section "Pass data from the server to the client script". Gating such a widget by a staff permission: BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff permission". Where this page and the Docs disagree, the Docs win.
 
-**Architecture (server-thin / client-fat), as separate files in a pulled component:**
-- `draft/scripts/app.ts` (server scriptlet) — thin. Gathers anything the client needs that requires server context (current user, permission flags, reference/query data), emits it as `<script id="server-data" type="application/json">{...}</script>` plus an empty mount `<div id="...-app"></div>`, assigned to `B.out`. Wrap everything in try/catch; on failure emit a safe payload so the client still degrades cleanly.
-- `draft/static/script.ts` (client) — the engine. On boot it:
-  1. Finds the memo via `document.querySelector('[data-fid="<fieldName>"]')` (it's a `<textarea>`).
-  2. **Hides the memo field's row** so users never see raw JSON — starting from the label class of a CSS class you set on the memo field (`.<className>Label` → `closest('tr')` → `display:none`; the class can differ from `<fieldName>`), which is drawn even when the memo is read-only for the viewer; the textarea is not. See [client form markup](../conventions/client-form-markup.md).
-  3. Hydrates state from the live memo value (`memo.value`), falling back to server-emitted copy, else a default `{ schemaVersion, entries: [] }`.
-  4. Monkey-patches `window.submitForm`: wraps the original so it writes `memo.value = JSON.stringify(state)` right before the native save runs. The platform then persists the memo normally.
-  5. Renders custom UI into the mount; a single `mutate()` does state → syncToField → re-render.
-- `draft/static/styles.css` — lean on native BlueStep classes (`table table-striped`, `btn`, `sectionHeader sectionRuleB`); custom prefixed classes only for layout + modals.
+Everything below is as reported, not re-run here: the run behind the Docs page wrote the memo and
+did not read it back, tried no modal, and used no platform icon.
 
-**Critical gotchas (all learned the hard way):**
-- Injected controls must have **NO `name` attribute** — named controls get submitted with the form → "problem storing the data". See [named controls submit](named-controls-submit.md).
-- Mount modals on `document.body` to escape the form's submit scope.
-- Borrow native relate icons (`/static/.../relate-icons/pencil.svg`, `trash.svg`) and call `window.fixAllSVG()` after render to recolor them like native lists.
-- File structure: [separate files](../conventions/separate-files.md). For sync, use the `/b6p-push` and `/b6p-pull` skills (bare `b6p`).
+- **Read the state back on load** from the memo's live value (`memo.value`), else from the copy
+  the server sent, else start with a default such as `{ schemaVersion, entries: [] }`. The order
+  of the fallbacks is a design choice.
+- **Put a modal on `document.body`**, so it is outside the form and its controls are not sent
+  with the save.
+- **Use the platform's own icons** (`/static/.../relate-icons/pencil.svg`, `trash.svg`; the path is
+  cut short here, read the full one from a platform list page) and call `window.fixAllSVG()` after
+  drawing, so they take the colour of the platform's lists.
 
-**Variants:** one variant adds a SingleSelect categorization + record lock; another is notes-only with permission gating. The same JSON-in-memo approach also underpins dashboard-style widgets.
+Hiding the memo field's row (from the label class of a CSS class set on the field) is in
+[client form markup](../conventions/client-form-markup.md); the platform's table, button and
+section header classes are in [design system](design-system.md).

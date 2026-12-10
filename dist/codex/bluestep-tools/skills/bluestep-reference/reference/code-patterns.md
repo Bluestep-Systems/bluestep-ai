@@ -9,7 +9,7 @@
 
 ## Merge Report Patterns
 
-Server code (`scripts/app.ts`) can access `B`; client code (`static/script.js`) runs in the browser and cannot. Bridge the two with `window` variables.
+Server code (`scripts/app.ts`) can access `B`; client code (`static/script.ts`, built to `static/.build/script.js`) runs in the browser and cannot. Bridge the two with `window` variables.
 
 ### Server-side setup
 
@@ -42,7 +42,7 @@ B.out = '<div id="app-container">Loading...</div>';
 
 ### Passing per-row data (queue / lazy-init pattern)
 
-When a merge-report column renders per-row data, use a queue + lazy-init pattern rather than a `window` global. This avoids a timing race where `DOMContentLoaded` fires before the inline `<script>` from `B.out` has executed.
+When a merge-report column renders per-row data, use a queue + lazy-init pattern rather than a `window` global. It was written for a timing race where `DOMContentLoaded` fires before the inline `<script>` from `B.out` has executed. On a report's own page a run did not show that race: a `window` value set from `B.out` was there from `DOMContentLoaded` on (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "The static bundle"). With **Asynchronous Loading** the `B.out` text arrives after `load` ("Load a merge report after the page"). The per-row case below is as reported, not re-run.
 
 ```typescript
 // scripts/app.ts - push the value and trigger init if ready
@@ -73,7 +73,7 @@ Use a **unique namespace per report** (e.g. `_myReportPending`) so multiple repo
 ### Client-side initialization
 
 ```typescript
-// static/script.js - main application logic
+// static/script.ts - main application logic
 (async function() {
   const dashboardId = window.dashboardId;
   const endpointUrl = window.endpointUrl;

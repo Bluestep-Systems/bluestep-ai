@@ -44,6 +44,10 @@ whitelists it as `b-include[src|run-scripts|csrf]` (`zesty3.ts:130`).
 
 **Recipe — lazy-loading merge-report sections.** A common trusted-template use: a parent
 merge report emits one `<b-include src="…" run-scripts="true">` per sibling section (each
-section's `contentOnlyUrl()`) so sections load independently. Full recipe — including the
-imported-primary-form-FormEntry requirement — in
+section's `contentOnlyUrl()`) so sections load independently (`run-scripts="true"` here is as
+reported, not re-run). Get each `contentOnlyUrl()` from `optApplicable*` on an entry of the report's
+primary form: BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge report URLs". The
+**Asynchronous Loading** option, and what a child with that option did when brought in by
+`<b-include>` with no `run-scripts` (it stayed at "Waiting"), are in "Load a merge report after the
+page" in the same folder. A RelateScript caller cannot use this recipe:
 [merge-report-async-loading](merge-report-async-loading.md).

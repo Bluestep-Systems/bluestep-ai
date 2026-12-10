@@ -1,116 +1,42 @@
 ---
-description: BSJS equivalents for relatescript form.System.lookupMergeReport / lookupMergeReportScript and how to get viewUrl/printUrl
+description: "What the BlueStep Docs do not have yet about merge report lookups: the RelateScript side (form.System.lookupMergeReport and lookupMergeReportScript, their result's viewURL, printURL, name, label, customProps, contentOnlyUrl) mapped to BSJS, and calling optApplicable* on an entry of another form; not run"
 ---
-# BSJS Merge Report URL Lookup
 
-Relatescript provides `form.System.lookupMergeReport("id","x")` and `lookupMergeReportScript("id","x")` returning `{name, label, viewURL, printURL, customProps}`. BSJS splits this across two APIs.
+# Merge report lookups: the RelateScript side — what the Docs do not have yet
 
-## Direct id lookup (no record applicability filter)
+> This page holds only what the BlueStep Docs do not have yet: the RelateScript names and how they map to BSJS, and the lookup for a report whose primary form is another form. The BSJS side is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge report URLs": `B.find.mergeReport` (number form and Fixed Id form) and its record-less `viewUrl()` ("No Record Selected"), the address of a report on one record (`_event=view`, `_id`, `_id2`), `entry.optApplicableBsJsMergeReport` and `optApplicableMergeReport` (the `BsJs` prefix names the target), the Primary Form rule and `applicableBsJsMergeReportResults(...).message`, `B.net.toFullyQualifiedUrl`, `contentOnlyUrl()` and `resolve()`, an entry link wrapped in `javascript:submitForm(...)` inside a form, and `mergeTagResult()` (deprecated, always `null`). Where this page and the Docs disagree, the Docs win.
 
-```typescript
-// Short id + lang ('js' BSJS, 'rs' relatescript):
-B.find.mergeReport("shortId", "js").viewUrl()
+Everything below is as reported and was not re-run: RelateScript callers need a legacy RelateScript
+object on a test org, and none was run.
 
-// Full id, no lang:
-B.find.mergeReport("530024__FID_clientHeader").viewUrl()
-```
+## RelateScript names
 
-Returns `MergeReportMetaData` (inherits `viewUrl()`, `editUrl()`, `id()`, `displayName()` from `BaseObject`). No `printUrl()` here.
+RelateScript has `form.System.lookupMergeReport("id","x")` and `lookupMergeReportScript("id","x")`,
+each returning `{name, label, viewURL, printURL, customProps}`. BSJS splits this over two calls:
+`entry.optApplicableBsJsMergeReport(...)` is the match of `lookupMergeReportScript` (a BSJS target),
+and `entry.optApplicableMergeReport(...)` the match of `lookupMergeReport` (a RelateScript target).
 
-## Record-scoped URLs — `viewUrl()` does not carry record context
-
-`viewUrl()` — on both the `MergeReportMetaData` from `B.find.mergeReport` and the full
-`MergeReport<T>` from `optApplicable*` — returns the report's **own** URL: report id, **no record**.
-Follow it and the page loads the report's static header (the filter/search chrome from
-`static/index.html`) and then renders **"No Record Selected. Please select a record."** — which
-reads like a permissions or applicability failure but is really a missing-record URL.
-
-To open a report **on a specific record**, build the URL with two ids — `_id` (the record) and
-`_id2` (the report) — plus `_event=view`:
-
-```typescript
-const reportId = B.find.mergeReport("FID_myReport", "js").id();
-const url = `/shared/relate/detailreportpage.jsp?_event=view&_id=${record.id()}&_id2=${reportId}`;
-```
-
-- `_event=view` is **required** — omit it and the page returns an error, with no report body.
-- `_id2` accepts **either** the short id (`530024___788`) **or** the FID form
-  (`530024__FID_myReport`).
-- `_a` (the Relate app id) is **not** required, so both ids stay dynamic and org-independent.
-
-Use this whenever the record-scoped `optApplicable*` path isn't available — it returns an empty
-Optional when the target report's primary form differs from the calling `FormEntry`'s form (see the
-**Primary-form hard rule** below) — and it avoids the expensive `record.nav()` lookup (see
-**Gotchas**). `viewUrl()` is relative; wrap with `B.toFullyQualifiedUrl(...)` for absolute links.
-
-## Lookup by custom property, scoped to a record's form (true equivalent of `lookupMergeReport`)
-
-```typescript
-// BSJS reports (= lookupMergeReportScript):
-formEntry.optApplicableBsJsMergeReport("id", "x").get()
-
-// Relatescript reports (= lookupMergeReport):
-formEntry.optApplicableMergeReport("id", "x").get()
-```
-
-Returns full `MergeReport<T>` with `viewUrl()`, `printUrl()`, `profileUrl()`, `newEntryUrl()`, `copyUrl()`, `editUrl()`, `contentOnlyUrl()`, `profileNewEntryUrl()`, `profileCopyUrl()`, `displayName()`, `id()`, `altIds()`, etc.
-
-`mergeTagResult()` is **not** on `MergeReport<T>` — it lives only on the `MergeReportMetaData` returned by `B.find.mergeReport(id, 'js')` (the mirror image of the `contentOnlyUrl()` split below), so it is not an inline-render escape hatch for the `optApplicable*` result: coding it there fabricates an API (`declarations/B.d.ts` declares it on the metadata type only). To capture a rendered report body server-side from a full `MergeReport<T>`, fetch its `contentOnlyUrl()` via [internal-loopback-fetch](internal-loopback-fetch.md).
-
-`contentOnlyUrl()` exists **only** on the full `MergeReport<T>` (reached via `optApplicable*`) — it is **not** on the `MergeReportMetaData` returned by `B.find.mergeReport(id, 'js')`. Use it for the report body without the surrounding page chrome — e.g. the client-side
-async-embed recipe in [merge-report-async-loading](merge-report-async-loading.md) and
-[b-include element](b-include-element.md). It is also **BSJS-only**: a RelateScript caller's
-`RelateMergeReport` exposes no `contentOnlyUrl` at all — see the caller-context caveat in
-[merge-report-async-loading](merge-report-async-loading.md).
-
-Also: `applicableBsJsMergeReportResults(...)` returns `{results, message}` for error reporting.
-
-## Primary-form hard rule (`optApplicable*`)
-
-`optApplicableBsJsMergeReport("FID", <id>)` — and the relatescript variant
-`optApplicableMergeReport(...)` — returns an **empty Optional** unless the calling
-`FormEntry`'s form is the target report's **primary form**. Calling it on the wrong
-FormEntry silently yields nothing, not an error.
-
-To embed or look up a **sibling** report whose primary form differs from the current
-record's form, import **that** form as a formula dependent and call `optApplicable*`
-on **its** FormEntry — never on the current record's FormEntry. Read each report's
-primary form from the platform's Usage / Settings report list to know which form to
-import.
-
-## Property mapping
-
-| relatescript | BSJS |
+| RelateScript | BSJS |
 |---|---|
-| `result.viewURL` | `.viewUrl()` |
-| `result.printURL` | `.printUrl()` (only on full `MergeReport`, not metadata) |
-| `x.contentOnlyUrl` | `.contentOnlyUrl()` — a **property** in relatescript but a **method** in BSJS; only on full `MergeReport`, not metadata |
-| `result.name` | `.displayName()` (or `.id()` for the id) |
-| `result.label` | `.displayName()` |
-| `result.customProps` | no enumerator — pass as filter args, or walk `.altIds()` |
+| `result.viewURL` | `viewUrl()` |
+| `result.printURL` | `printUrl()` |
+| `x.contentOnlyUrl` | `contentOnlyUrl()` |
+| `result.name` | `displayName()` (or `id()` for the id) |
+| `result.label` | `displayName()` |
+| `result.customProps` | no enumerator: pass them as the lookup's name and value, or walk `altIds()` |
 
-## Gotchas
+`name` and `label` mapped to one call looks like a guess; print the three on one report before
+relying on it.
 
-- The `__FID_<name>` segment in a full id — and the custom-prop filters — resolve via the object's **alternate identifiers**, set on the platform. The two filter args are the alt-id **key and value**: `("FID", "clientHeader")` matches the entry `FID=clientHeader` (the `("id", "x")` in the examples above is a generic key/value placeholder, not a literal key). How the `FID=<name>` entry is assigned: [fid-alternate-identifier](fid-alternate-identifier.md).
-- `viewUrl()` is **relative**. For absolute (emails etc.) wrap with `B.toFullyQualifiedUrl(rel)`.
-- `B.siteNavigation()` returns `SiteNavItem` (pages) — **does NOT** have `optLookupMergeReport`. The `optLookup*MergeReport` methods are on `RecordNavItem`, obtainable via `record.nav()`, but `record.nav()` is documented as expensive (30+ sec on uncached orgs). Prefer `B.find.mergeReport` or `optApplicableBsJsMergeReport` — but note `B.find.mergeReport(...).viewUrl()` is **record-less**; to link a user to a report **on a record**, use the `_id`/`_id2` pattern in **Record-scoped URLs** above.
-- `B.find.mergeReport(id, 'js')` does NOT filter by record applicability — it's an id lookup. Only `optApplicable*` methods on FormEntry filter by applies-to-this-record.
-- Both APIs work in `MergeReportB` and `CommitableB` contexts (read-only).
-- **The `BsJs` prefix names the TARGET, not the caller.** Pick `optApplicableMergeReport` if the merge report you're looking up is a relatescript merge report — even when you're calling from a BSJS endpoint. Pick `optApplicableBsJsMergeReport` only if the target itself is a BSJS merge report. Confirmed in practice: looking up a relatescript merge report from a BSJS CommitableB endpoint required `optApplicableMergeReport`, not the BsJs variant.
+**`contentOnlyUrl` in RelateScript is not settled.** One plugin line called it a property in
+RelateScript and a method in BSJS. Another (the RelateScript-caller note in
+[merge-report-async-loading](merge-report-async-loading.md)) says a RelateScript caller's
+`RelateMergeReport` has it neither as a property nor as a method, so it is BSJS only.
 
-## Existing examples in pulled code
+## A report whose primary form is another form
 
-- `B.find.mergeReport(shortId, 'rs').id()` / `.displayName()` — direct id lookup of a relatescript report.
-- `optApplicableMergeReport("id", "<reportId>").get().viewUrl()` — record-scoped applicable lookup.
-- `BaseObject.viewUrl()` on a record.
-
-## Declarations source
-
-All in `declarations/B.d.ts`:
-- `B.find.mergeReport`: lines 23984-24001
-- `MergeReportMetaData`: line 11373
-- `MergeReport<T>` (printUrl 8398, profileUrl 8408, newEntryUrl 8413, copyUrl 8423): line 8389
-- `BaseObject.viewUrl()`: line 24613
-- `FormEntry.optApplicableBsJsMergeReport`: line 7585
-- `FormEntry.optApplicableMergeReport`: line 7573
-- `RecordNavItem.optLookupBsJsMergeReport`: line 10292
+`optApplicable*` finds a report only when called on an entry of the report's primary form (the
+Docs page above). For a sibling report whose primary form is not the current record's form, wire
+that form on the script (BlueStep Docs, Agent user manual, "Wire a script") and call
+`optApplicable*` on an entry of it, never on the current record's entry. Not run: the run behind
+the Docs called no entry of another form.

@@ -27,4 +27,4 @@ Response envelope is always `{ success, ...keys, ... }` with `sendError(status, 
 - Changing the date range clears caches and refetches.
 
 ## The reusable framework, in one line
-A stateless endpoint keyed by `(entity id, date range, action)` returning a `{success,...}` JSON envelope; a thin server that ships only an entity roster; a fat client that fans out throttled-parallel per-entity fetches over a user-chosen window, caches by id, and lazy-loads detail. Build on [merge report memo json](merge-report-memo-json.md)-style server-thin/client-fat, but feed the client from a params endpoint instead of a hidden memo.
+A stateless endpoint keyed by `(entity id, date range, action)` returning a `{success,...}` JSON envelope; a thin server that ships only an entity roster; a fat client that fans out throttled-parallel per-entity fetches over a user-chosen window, caches by id, and lazy-loads detail. Build on the memo-JSON widget's server-thin/client-fat split (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge reports in a form"), but feed the client from a params endpoint instead of a hidden memo.

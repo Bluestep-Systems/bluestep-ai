@@ -76,7 +76,7 @@ Best practices: always use `mergeTag()` with `fieldF`/`bsHorizFieldCol2F` (they 
 
 ## Query variables and the legacy registration
 
-A query in the script's import settings is a **bare top-level variable** in `app.ts`, named after the query FID (the overview says the group variable; which one is not settled) and walked directly, with no `.query()` call (how to read it, write through it and run a query by hand: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"):
+A query in the script's import settings is a **bare top-level variable** in `app.ts`, named with the name given when the query was wired, not the query's Fixed Id, and walked directly, with no `.query()` call (how to read it, write through it and run a query by hand: BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Read a query and its records"):
 
 ```typescript
 // app.ts — the query is a top-level variable (configured on the platform, generated into declarations)
@@ -137,7 +137,7 @@ window.submitForm = function() {
 };
 ```
 
-(See also [named-controls-submit](named-controls-submit.md).)
+The BlueStep Docs give the other fix for the same cause, and the one to prefer: give your own controls no `name` (BlueStep.js (BSJS) → Merge reports, "Merge reports in a form", which also has the `submitForm` wrapper that writes a widget's JSON into a memo field).
 
 ### Script timing — native fields below the widget
 

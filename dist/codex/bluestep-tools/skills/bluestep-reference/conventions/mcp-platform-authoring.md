@@ -470,8 +470,8 @@ What the Docs pages above do not have yet. Each bullet says when it was last see
     multi-entry form to the report when the code needs the current entry; with no Primary Form, add
     the form's MEFR and the binding is all the record's entries (the two bindings: BlueStep Docs,
     BlueStep.js (BSJS) → Forms and queries, "Pick all entries or the current entry");
-  - `useForEditing: true` — "Allow this merge report to be used to edit data" (see
-    [merge-report-editability-is-component-level.md](../gotchas/merge-report-editability-is-component-level.md));
+  - `useForEditing: true` — "Allow this merge report to be used to edit data" (what it does:
+    BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Edit entries from a merge report");
   - `availableFromQuery: true` — "Make this report available to Connect/HQ site designers for display
     in a pagelet" (the In Connect column of step 3). A new report starts with it off. A report meant
     for a page or pagelet needs it; without it the report can't be placed there (as reported 2026-10,

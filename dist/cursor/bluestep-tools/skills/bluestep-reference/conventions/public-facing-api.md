@@ -125,5 +125,5 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
 **Related traps.** A query's run unit is its GraphQL `unitKey`, not its `unit` — see
 the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Gate a merge report by a staff
 permission" (give the query a fixed run unit).
-Script logs land only on the pod that ran the script — see
-[../gotchas/merge-report-console-logs.md](../gotchas/merge-report-console-logs.md).
+Script logs are kept on the server that ran the script — see the BlueStep Docs, Agent user manual,
+"Platform tools over MCP", section "Read logs".

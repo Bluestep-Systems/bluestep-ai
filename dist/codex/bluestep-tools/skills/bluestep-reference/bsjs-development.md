@@ -45,7 +45,7 @@ Deep reference for BlueStep TypeScript development. Critical rules live in `AGEN
 
 A project may contain multiple Unit folders, each with multiple components of varying types. **Module split convention:** split complex logic into focused files under `scripts/`. `app.ts` is the entry point.
 
-**Multi-file components with ES imports are supported — and the import is the whole condition** (verified on a MergeReport, and again 2026-09 on an endpoint). A sibling file `export`s a symbol and `app.ts` pulls it in with a standard relative ES import (no file extension); the platform's build compiles each file to its own `.build/scripts/*.js` on every push and resolves the import at runtime. What does **not** work is a sibling that only declares top-level functions or consts and is never imported: TypeScript treats it as a script sharing globals with `app.ts`, so the code compiles and pushes clean, but the platform never loads that file and the first call fails at runtime with `… is not defined` — no earlier signal. Every runtime sibling must be reached through an `import` (type-only files are safe either way; see `conventions/single-script.md`). Use imports to split a large `app.ts` into focused modules:
+**Multi-file components with ES imports are supported — and the import is the whole condition** (verified on a MergeReport, and again 2026-09 on an endpoint). A sibling file `export`s a symbol and `app.ts` pulls it in with a standard relative ES import (no file extension); the platform's build compiles each file to its own `.build/scripts/*.js` on every push and resolves the import at runtime. What does **not** work is a sibling that only declares top-level functions or consts and is never imported: TypeScript treats it as a script sharing globals with `app.ts`, so the code compiles and pushes clean, but the platform never loads that file and the first call fails at runtime with `… is not defined` — no earlier signal. Every runtime sibling must be reached through an `import` (type-only files are said to be safe either way, not re-run; the import rule is in the BlueStep Docs, REST (script) → "Endpoint scripts", and for a merge report's client files in BSJS → Merge reports, "File layout"). Use imports to split a large `app.ts` into focused modules:
 
 ```typescript
 // scripts/cleanupDuplicates.ts
@@ -350,7 +350,7 @@ NDJSON pattern for streaming large datasets. `stream()` **takes a callback and r
 never returns a writable (`binaryStream(...)` has the same callback shape):
 
 ```typescript
-// largeQuery: a query bound by its FID (a top-level variable in declarations/index.d.ts)
+// largeQuery: a query, named as it was wired (a top-level variable in declarations/index.d.ts)
 B.net.response.contentType("application/x-ndjson");
 B.net.response.stream(out => {
   largeQuery.forEach(record => {
@@ -617,8 +617,9 @@ fail only at runtime:
 
 The platform surfaces uncaught exceptions in the script log. Log with `console` (declared in
 `declarations/console.graal.d.ts`); `log` is a RelateScript global and does not exist in BsJs.
-A MergeReport's console output lands only on the pod that rendered it, and may be missing for a
-pagelet embed — see [gotchas/merge-report-console-logs.md](gotchas/merge-report-console-logs.md).
+A MergeReport's `console.log` lines go to its Out log and `console.error` lines to its Error log,
+read with `read_log` (BlueStep Docs, Agent user manual → "Platform tools over MCP"); a pagelet
+embed has been reported to write none — see [gotchas/merge-report-console-logs.md](gotchas/merge-report-console-logs.md).
 Patterns:
 
 ```typescript

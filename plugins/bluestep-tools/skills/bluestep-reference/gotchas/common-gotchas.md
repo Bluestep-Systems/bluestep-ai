@@ -1,24 +1,10 @@
 # Common Gotchas
 
-> This page holds only the traps the BlueStep Docs do not have yet: the browser side of a merge report, the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
+> This page holds only the traps the BlueStep Docs do not have yet: the component library, the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
 
-## Server vs client separation
+## Server vs client, HTML structure, script timing
 
-`scripts/app.ts` runs on the server (has `B`, no DOM); `static/script.js` runs in the browser (has the DOM, no `B`). DOM access in server code, or `B` in client code, throws `not defined`. A file only runs if it is an automatic entry point or is explicitly imported — an unimported file never executes.
-
-→ Full execution model and entry points: [file-execution](../reference/file-execution.md).
-
-## Merge report HTML structure
-
-A merge report's `static/index.html` is embedded into an existing page — never emit `<!DOCTYPE html>` / `<html>` / `<head>` / `<body>`, only the content plus `<link>` / `<script>` references. Use `<script type="module">` when the client script uses ES imports, or it throws `Cannot use import statement outside a module`.
-
-→ Detail: [file-execution](../reference/file-execution.md#html-structure).
-
-## Merge report script timing race
-
-`DOMContentLoaded` fires *before* the inline `<script>` that `B.out` emits runs, so client code that reads a `window` global set by that inline script sees `undefined`. Push the value to a queue server-side and drain it from a lazy-init function client-side instead of relying on `DOMContentLoaded`.
-
-→ Full queue / lazy-init pattern: [code-patterns](../reference/code-patterns.md#passing-per-row-data-queue--lazy-init-pattern).
+Which file of a merge report runs on the server and which in the browser, `B` and the DOM, a fragment and not a full document in `index.html`, `type="module"` for imports, and what the client script sees at run and at `DOMContentLoaded`: the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout" and "The static bundle". A per-row queue / lazy-init pattern is in [code-patterns](../reference/code-patterns.md#passing-per-row-data-queue--lazy-init-pattern).
 
 ## Component library
 

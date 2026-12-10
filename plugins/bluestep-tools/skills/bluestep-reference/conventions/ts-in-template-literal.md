@@ -1,64 +1,22 @@
 ---
-description: "BlueStep merge reports emit HTML+CSS+JS via a B.out template literal; the inline <script> inside that string must be plain JS — any TypeScript syntax ships verbatim to the browser and breaks parsing, and backslash escapes are cooked before shipping (\\s becomes s) so embedded regexes must be double-escaped"
+description: "What the BlueStep Docs do not have yet about a script inside a merge report's B.out template literal: an unescaped backtick (also in a comment) ends the literal early and TypeScript then reports false errors far from the cause, and a four-scan lint of the literal; as reported, not re-run"
 ---
 
-BlueStep merge reports emit their entire frontend as a single template literal:
+# A backtick inside `B.out` — what the Docs do not have yet
 
-```ts
-B.out = `
-<style>...</style>
-<div>...</div>
-<script>
-(function() {
-  // ← this code is a STRING; the TS compiler does NOT process it
-})();
-</script>
-`;
-```
+> This page holds only what the BlueStep Docs do not have yet: a stray backtick inside the `B.out` template literal, and a lint for the literal. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Client script": a script inside `B.out` is plain JavaScript (a type after a name reaches the page unchanged and the browser throws `SyntaxError`), double each backslash (`\s` reaches the page as `s`), write `\${` for a `${` the browser must get, and the page's own jQuery under `$`. Where client code goes (`static/script.ts` or a script inside `B.out`) is on "File layout" in the same folder. Where this page and the Docs disagree, the Docs win.
 
-Use plain ES2015+ JavaScript only inside the template literal. The TypeScript compiler only processes code *outside* the literal. Anything between the opening backtick and closing backtick is treated as a plain string and shipped to the browser verbatim, so TS syntax there fails to parse as JavaScript.
+Everything below is as reported, not re-run here: the runs behind the Docs page put no backtick
+inside the literal.
 
-**Common leaks that break the inline script:**
+- **An unescaped backtick ends the literal early**, anywhere inside it, also inside a `//` or
+  `/* */` comment of the inline script. Quote words in a comment with single quotes; if the
+  client script needs a backtick, escape it as `` \` ``.
+- **Then TypeScript misreads the rest of the file**: many false errors far from the cause, such as
+  `"," expected` and `Cannot find name 'B'`. The first error sits at or just after the literal.
 
-- Type annotations: `var parts: string[] = [];` → `:` is invalid in JS at that position → `SyntaxError`.
-- `as` casts: `(x as any).foo` → invalid here.
-- Generics: `Foo<T>` → parsed as a `<` comparison, then garbage.
-- `interface`/`enum` declarations.
-- **An UNESCAPED backtick or `${` anywhere inside the literal — INCLUDING inside `//` or `/* */`
-  comments.** (Escaped forms — `` \` `` and `\${` — are legal and ship the literal character.)
-  A stray backtick closes the literal early and TypeScript misparses the rest of the **file**
-  (a cascade of bogus diagnostics — `"," expected`, `Cannot find name 'B'` — far from the real
-  cause); an unintended `${` interpolates server-side where you meant literal text. Shipped in
-  practice: comments quoting words in backticks inside the client literal broke the build,
-  and the publish still printed "Snapshot complete" (b6p 0.8; emit continues through errors),
-  deploying a broken `app.js`.
-- **Regex escapes are consumed by the template literal itself.** The literal cooks backslash
-  escapes before the browser ever sees the string: an unrecognized escape like `\s` becomes plain
-  `s`, so `.replace(/\s+$/, '')` in the source ships as `.replace(/s+$/, '')` — a regex that
-  strips trailing **"s" characters**. Likewise `\d` → `d`, `\w` → `w`, `\.` → `.` (matches any
-  character), and `\b` becomes a literal **backspace character**, not a word boundary.
-  **Double-escape every regex escape the literal carries to the browser** (`\\s`, `\\d`, `\\w`,
-  `\\b`, `\\.`). Shipped in practice: option labels arrived one character short (`"1. Yes"` →
-  `"1. Ye"` — the de-escaped trim regex ate trailing "s") and was misdiagnosed as a platform
-  truncation bug while storage, the native render, MCP reads, and every server-side value were
-  clean. When client-side data is subtly wrong but every server-side read of the same value is
-  clean, check the emitted JS for de-escaped regexes before suspecting the platform.
-
-**Symptom:** the dashboard sits forever on the initial "Loading…" because the bootstrap script never executes. `tsc` passes clean because the *source* file's TS is valid. No console error from the fetch — it never started. For the stray-backtick variant, the tell is instead a **diagnostic cascade in the source file** whose first error sits at (or just after) the literal.
-
-**How to apply:** When writing or editing the `B.out` template-literal block, keep the inline `<script>` JS-only — type your helper functions and outer code in TS all you want:
-
-- No `: Type` annotations on variables or params.
-- No `as Type` casts.
-- No `interface`/`enum`/`type` declarations.
-- Use `var` (or `let`/`const`) without type info.
-- **Zero UNESCAPED backticks inside the literal — comments included** (quote words in comments
-  with single quotes; if the client script genuinely needs a backtick, escape it: `` \` ``).
-  Every unescaped `${` must be an **intentional server-side interpolation** — ship a literal `${`
-  to the browser as `\${`; a `${` inside a comment is always a bug.
-- Be especially careful when porting helper code that was originally TS.
-
-Quick lint after big edits (comment contents count too, not just code):
+A quick check after large edits (comment text counts too). `txt` holds the text of `app.ts`; the
+scans were not run on a test file:
 
 ```js
 const inner = txt.slice(txt.indexOf('B.out = `') + 9, txt.lastIndexOf('`;'));
@@ -69,7 +27,3 @@ const inner = txt.slice(txt.indexOf('B.out = `') + 9, txt.lastIndexOf('`;'));
 // The ${ scan is a review list, not pass/fail — a hit inside a comment is by definition
 // unintended (fix it); hits in code are fine only if the interpolation is deliberate.
 ```
-
-Seen in practice on a dashboard merge report: a `var parts: string[] = [];` in inlined Gantt code froze the entire dashboard.
-
-Related: [single script](single-script.md) — BlueStep only compiles root `static/script.ts`, not subdirs. Merge reports inline their JS into `scripts/app.ts`'s string output instead — a different file but the same class of "TS doesn't process this content" problem.

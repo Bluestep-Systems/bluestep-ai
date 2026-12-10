@@ -34,4 +34,4 @@ rgba(26,107,181,.15-.25)`), outline = blue border that inverts on hover. Transit
 0.12–0.15s. No gradients (except subtle thumb backgrounds).
 
 Pairs with
-[merge report static index](merge-report-static-index.md) and [separate files](../conventions/separate-files.md).
+the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "The static bundle", and [separate files](../conventions/separate-files.md).
