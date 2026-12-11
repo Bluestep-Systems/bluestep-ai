@@ -11,6 +11,44 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.63.0] — 2026-12-11
+
+### Changed
+
+- **Vite apps in merge reports, and GitSites, moved to the BlueStep Docs.** This is the eighth set
+  of `bluestep-reference` pages to leave the plugin. **"BlueStep.js (BSJS)"** in the
+  [Docs](https://gateway.bluestep.net/support/docs) has a new folder, "Off-platform apps", with
+  "Build a merge report with Vite", "Publish a Vite build" and "A blank or unstyled Vite report".
+  "Set up a GitSite" (BlueStep Git) and "Serve an app from a GitSite" (Agent user manual) gained
+  what the plugin's GitSite page had. What those pages say was run on a test organization on
+  2026-12-11, including one Vite report published with b6p end to end.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Three pages are deleted**: `reference/vite-spa-merge-report.md`,
+  `conventions/deploy-lib-workflow.md` and `gotchas/vite-merge-report-gotchas.md`.
+- **`reference/git-site-spa.md` is cut down and stays**, with a note at the top that names the
+  Docs pages. It keeps what nobody ran: a GitSite bundle mounted into another page (and the `/b/`
+  proxy for another origin), github.com-only repository addresses, the `PENDING` and `FAILED`
+  states, and not force-pushing the deploy branch.
+- **deploy-lib's notes move to `skills/b6p-push/references/legacy-deploy-lib.md`**, as reported
+  and not re-run, for a project that still deploys with `npm run deploy`. `/b6p-push` points at
+  it, and at the Docs page for a Vite build.
+- **`/bluestep-vite-report` points at the three Docs pages**, and checks Node against Vite 8's
+  need (20.19 or 22.12 or newer; b6p from npm needs 24). React is no longer called documented: it
+  was not run.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has a
+  new line for apps built off the platform with Vite, and the GitSites line names its two pages.
+
+### Fixed
+
+- **A merge report keeps the whole built `index.html`, `<head>` included** (run 2026-12-11);
+  only `<title>` has no effect. The deleted pages said the report strips `<head>`.
+- **A Vite build in `static/` does not need `externallyBuilt`.** Published with b6p, the
+  platform's build left the Vite files alone with the setting off. `/b6p-push` and
+  `reference/server-side-compile.md` now say so.
+- **A mismatched mount id is not silent**: the console shows a `nodeType` TypeError.
+- `docs/decisions/off-platform-bundler-build-model.md` gets an update note: the pattern is in the
+  Docs, and its Node line was out of date.
+
 ## [plugin 0.62.0] — 2026-12-11
 
 ### Changed
