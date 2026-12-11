@@ -16,8 +16,14 @@ workaround (Option E). This ADR is now historical — kept for the rationale tra
 > on PATH (installed separately). The npm-devDependency model described in this ADR's "Cleanup" section
 > is retired along with the bspecs npm CLI path.
 
-> **Minimum CLI version raised again (plugin 0.52.0, 2026-12-05):** the skills rely on **b6p CLI
-> 1.8.0 or later**. The bundled gateway MCP gets its token from `b6p` (`b6p auth mcp-headers`, as
+> **Minimum CLI version raised to 1.9.0 (plugin 0.61.0, 2026-12-10):** the web release of
+> 2026-12-08 broke every b6p before 1.8.1 (script push, pull and audit fail with a GraphQL `TopId!`
+> error), so the minimum in `tool-versions.json` can no longer be 1.8.0. It goes to 1.9.0, the
+> newest release, which has the fix; the bootstrap pins the same version. A web release that needs
+> a newer b6p should raise this minimum before it ships, not after.
+>
+> **Minimum CLI version raised again (plugin 0.52.0, 2026-12-05):** the skills then relied on **b6p CLI
+> 1.8.0**. The bundled gateway MCP gets its token from `b6p` (`b6p auth mcp-headers`, as
 > Claude Code's `headersHelper` and Codex's `http_headers_helper`), and `/b6p-setup` checks it with
 > `b6p auth status --check`; both arrived in 1.7.0. See `platform-mcp-integration.md`, 2026-12-05
 > addendum. `/b6p-push` stops below it, as below; `/b6p-pull` and `/b6p-audit` say 1.8.0 too.

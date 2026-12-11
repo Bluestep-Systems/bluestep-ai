@@ -158,7 +158,7 @@ function Invoke-BlueStepBootstrap {
     )
 
     # Keep in step with bootstrap/version.json (the script cannot read that file under iex).
-    $ScriptVersion = '1.5.0'
+    $ScriptVersion = '1.5.1'
     $TokenDocsUrl = 'https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
     $RepoSlug = 'Bluestep-Systems/bluestep-ai'
     $VersionsPathInRepo = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
