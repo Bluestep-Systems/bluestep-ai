@@ -16,9 +16,11 @@ workaround (Option E). This ADR is now historical — kept for the rationale tra
 > on PATH (installed separately). The npm-devDependency model described in this ADR's "Cleanup" section
 > is retired along with the bspecs npm CLI path.
 
-> **Minimum CLI version raised to 1.8.1 (plugin 0.61.0, 2026-12-10):** the web release of
-> 2026-12-08 broke every b6p before 1.8.1 (script push, pull and audit fail with a GraphQL `TopId!`
-> error), so the minimum in `tool-versions.json` can no longer be 1.8.0. It goes to 1.8.1, the
+> **Minimum CLI version raised to 1.8.1 (plugin 0.61.0, 2026-12-10):** from web release
+> 26.12.07.00 on, an org refuses the script lookups of every b6p before 1.8.1, so script push and
+> pull fail with a GraphQL `TopId!` error (b6p-cli issue 58, first seen on 2026-12-08, reproduced on
+> b6p 1.0.0 and 1.8.0). Orgs get that release one at a time, but a skill cannot tell which org a
+> user will reach next, so the minimum in `tool-versions.json` can no longer be 1.8.0. It goes to 1.8.1, the
 > first release with the fix, not to the newest: some machines get b6p only through an
 > IT-managed app at the version IT approved, and a higher minimum would block a b6p that works.
 > `pinned` (what `/b6p-setup` and the bootstrap install) goes to 1.9.0, the newest release. The

@@ -17,9 +17,11 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
 
 - **The skills need b6p 1.8.1 or later, and setup installs 1.9.0.** In
   `skills/b6p-setup/assets/tool-versions.json`, `tools.b6p.min` moves from 1.8.0 to 1.8.1 and
-  `pinned` to 1.9.0, with the 1.9.0 download URLs, SHA-256 and npm integrity. The web release of
-  2026-12-08 broke every b6p before 1.8.1: script push, pull and audit failed with a GraphQL
-  `TopId!` error. The minimum stayed at 1.8.0, so `/b6p-push` let a broken b6p through and
+  `pinned` to 1.9.0, with the 1.9.0 download URLs, SHA-256 and npm integrity. From web release
+  26.12.07.00 on, an org refuses the script lookups of every b6p before 1.8.1, so script push and
+  pull fail with a GraphQL `TopId!` error (b6p-cli issue 58: first seen on 2026-12-08, reproduced
+  on b6p 1.0.0 and 1.8.0). Orgs get a web release one at a time, so an org still on an older
+  release keeps working with 1.8.0. The minimum stayed at 1.8.0, so `/b6p-push` let a broken b6p through and
   `/b6p-setup` and the bootstrap called it current. 1.8.1 is the first release with the fix, so
   it is the minimum: a machine whose b6p is managed by IT (a Company Portal app) and already has
   1.8.1 keeps working. 1.9.0, the newest release, is what a fresh install gets. `/b6p-push` stops
