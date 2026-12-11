@@ -15,18 +15,20 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
 
 ### Changed
 
-- **The skills need b6p 1.9.0 or later.** `tools.b6p.min` and `pinned` in
-  `skills/b6p-setup/assets/tool-versions.json` move from 1.8.0 to 1.9.0, with the 1.9.0 download
-  URLs, SHA-256 and npm integrity. The web release of 2026-12-08 broke every b6p before 1.8.1:
-  script push, pull and audit failed with a GraphQL `TopId!` error. The minimum stayed at 1.8.0,
-  so `/b6p-push` let a broken b6p through and `/b6p-setup` and the bootstrap called it current.
-  1.9.0 is the newest release and has the fix. `/b6p-push` stops below it, `/b6p-setup` hands over
-  the update, and `/b6p-pull` and `/b6p-audit` say 1.9.0. The machine bootstrap goes to 1.5.1 and
-  installs 1.9.0. → `docs/decisions/b6p-cli-distribution.md`
-- **Every page that names the minimum says 1.9.0**: the token and Codex setup references, the
+- **The skills need b6p 1.8.1 or later, and setup installs 1.9.0.** In
+  `skills/b6p-setup/assets/tool-versions.json`, `tools.b6p.min` moves from 1.8.0 to 1.8.1 and
+  `pinned` to 1.9.0, with the 1.9.0 download URLs, SHA-256 and npm integrity. The web release of
+  2026-12-08 broke every b6p before 1.8.1: script push, pull and audit failed with a GraphQL
+  `TopId!` error. The minimum stayed at 1.8.0, so `/b6p-push` let a broken b6p through and
+  `/b6p-setup` and the bootstrap called it current. 1.8.1 is the first release with the fix, so
+  it is the minimum: a machine whose b6p is managed by IT (a Company Portal app) and already has
+  1.8.1 keeps working. 1.9.0, the newest release, is what a fresh install gets. `/b6p-push` stops
+  below 1.8.1, `/b6p-setup` hands over the update, and `/b6p-pull` and `/b6p-audit` say 1.8.1. The
+  machine bootstrap goes to 1.5.1 and installs 1.9.0. → `docs/decisions/b6p-cli-distribution.md`
+- **Every page that names the minimum says 1.8.1**: the token and Codex setup references, the
   platform-authoring procedure, `/quick-task`, `/spec-execute`, both READMEs, and the message the
   gateway launcher (`mcp/b6p-mcp-headers`) prints when it finds no `b6p`. The generator's lint
-  (`B6P_CLI_FLOOR`) moves to 1.9.0, so phi-guard is released with it (0.1.7, no change of its own).
+  (`B6P_CLI_FLOOR`) moves to 1.8.1, so phi-guard is released with it (0.1.7, no change of its own).
 
 ## [plugin 0.60.0] — 2026-12-10
 

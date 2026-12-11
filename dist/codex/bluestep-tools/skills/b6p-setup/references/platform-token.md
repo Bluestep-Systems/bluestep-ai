@@ -19,7 +19,7 @@ the tool asks `b6p` for the `Authorization` header:
 - **Cursor** has no way to ask a program for a header, so it still reads the `B6PT_TOKEN` environment variable
   ("Cursor" below).
 
-This needs **`b6p` 1.9.0 or newer** (`b6p --version`); `b6p auth mcp-headers` and `b6p auth status --check` arrived
+This needs **`b6p` 1.8.1 or newer** (`b6p --version`); `b6p auth mcp-headers` and `b6p auth status --check` arrived
 in 1.7.0, and 1.8.0 adds `b6p auth login`.
 
 **First check whether the gateway already answers.** If the `bluestep-gateway` server's
@@ -52,7 +52,7 @@ JSON, not the exit code):
 - `not-permitted` → the gateway does not let this account use the MCP: see "Access reality" below.
 - `unreachable` → the gateway could not be asked (network, proxy, an outage); `check.error` says what
   happened. Try again later; nothing on this machine needs to change.
-- The command is unknown, or `b6p --version` is below 1.9.0 → update `b6p` (step 1's first item).
+- The command is unknown, or `b6p --version` is below 1.8.1 → update `b6p` (step 1's first item).
 
 **On Windows, the bootstrap is the first way.** The one-liner in `/b6p-setup` step 1 ("Windows:
 the bootstrap first") installs `b6p`, asks for the token with hidden input in the user's own PowerShell window,

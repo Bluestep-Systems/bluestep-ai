@@ -85,7 +85,7 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    from the marketplace and trust its hook; on the Claude desktop app give me the clicks
 >    (Customize → Plugins → Browse plugins → phi-guard → Install); on Cursor tell me to install
 >    phi-guard from the imported marketplace. If I say no, skip it.
-> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.9.0 or
+> 4. Check whether the `b6p` command is on my PATH and, if it is, that `b6p --version` is 1.8.1 or
 >    later, and that `b6p-legacy --version` is 0.8.2 (b6p 0.8.2 under its own name, for orgs that do
 >    not have the git-only web release yet; my setup installs it). If `b6p` is missing or older and
 >    Node.js 24 or newer is installed, run

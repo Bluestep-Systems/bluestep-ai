@@ -4,7 +4,7 @@
 
 **No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of
 every plugin changed for bluestep-tools 0.61.0 (its check of the b6p version the docs name moves
-to 1.9.0), and every cross-tool plugin is released with it. phi-guard's hook and its Cursor and
+to 1.8.1), and every cross-tool plugin is released with it. phi-guard's hook and its Cursor and
 Codex output are the same as in 0.1.6. Nothing to do but update.
 
 ## 0.1.6 — 2026-12-08
