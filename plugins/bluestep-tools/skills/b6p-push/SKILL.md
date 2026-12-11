@@ -79,7 +79,7 @@ If `$ARGUMENTS` contains a component path (relative to the project root), use it
 
 **Publish** (`--snapshot --message`) commits the change, lets the platform build it, and publishes the build: it updates the **live version**, and the published commit is the restore point in the script's history. **Save draft only** (plain push) commits the change and lets the platform build it, but the live version does not change — rarely what the user wants. Publish is the recommended default: pre-selected, never run without an explicit selection.
 
-The platform publishes only a build it vouches for. If the build is not clean, a plain push still succeeds with a warning, and a publish is refused until it builds cleanly (step 5). Diagnostics in the script's own sources are counted in `typeCheckDiagnostics` and listed in `typeCheckErrors`; they are warnings unless `--fail-on-type-errors` is passed. How the platform's build works: BlueStep Docs, Agent user manual → "Script builds"; what the Docs do not have yet: the `bluestep-reference` skill's `reference/server-side-compile.md`.
+The platform publishes only a build it vouches for. If the build is not clean, a plain push still succeeds with a warning, and a publish is refused until it builds cleanly (step 5). Diagnostics in the script's own sources are counted in `typeCheckDiagnostics` and listed in `typeCheckErrors`; they are warnings unless `--fail-on-type-errors` is passed. For a merge report's `static/` a push reported no type diagnostic at all, with or without the flag, for a global declared nowhere and for a plain type error; only a missing import came back, as a warning on a draft write (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Type checks on client code"). How the platform's build works: BlueStep Docs, Agent user manual → "Script builds"; what the Docs do not have yet: the `bluestep-reference` skill's `reference/server-side-compile.md`.
 
 Most users are non-technical, so present the choice in **plain language — avoid the words "snapshot" and "push" in what they see.** Show the one-line diff scope from step 2, then ask **two** structured questions with clickable options (`AskUserQuestion` in Claude Code) — one at a time, never as a numbered list to answer by hand:
 
@@ -110,7 +110,7 @@ Any existing file inside the component works for `--file`; `app.ts` is the usual
 
 `--yes` is **required**: without it b6p may ask a question you cannot answer and exit `1`. It takes the **safe answer of every question** — **Cancel** to overwriting, **No** to deleting — and prints each one on stderr (`[Cancel] / Overwrite all: Cancel  (answered by --yes: …)`); those lines are not errors. An overwrite or a delete happens only on the user's yes (step 5). `--json` puts the result on stdout as one object — step 5's success test.
 
-- Do not add `--fail-on-type-errors` unless the user asks for it; step 5 reads the diagnostics either way.
+- Do not add `--fail-on-type-errors` unless the user asks for it; step 5 reads the diagnostics either way. In a merge report's `static/` the flag did not fail the push on a type error ("Type checks on client code").
 - **`Missing metadata`** from `--file` means the component was never pulled with the CLI: read `${CLAUDE_PLUGIN_ROOT}/skills/b6p-push/references/root-fallback.md` for the `--root` push. The step-3 choice still applies.
 
 ### 5. Read the result and report
@@ -139,7 +139,7 @@ Find the row by `error.kind` (or, for the second shape, by the error text), then
 | `1` | `PUBLISH_FAILED` | Pushed and built; the publish failed | Show `publishError`; offer to re-run the publish once |
 | `1` | `NOT_PUBLISHED` | Pushed; the platform reported no published commit | Say so plainly: not live. Offer to re-run the publish once |
 | `1` | `LIVE_MISMATCH` (`liveVerified: false`) | Published, but the live branch reads back at another commit | Say the live version may not be this push; offer to re-run the publish |
-| `1` | `TYPE_ERRORS` | Only with `--fail-on-type-errors`: the build reported diagnostics in the script's own sources | As the `typeCheckDiagnostics` row |
+| `1` | `TYPE_ERRORS` | Only with `--fail-on-type-errors`: the build reported diagnostics in the script's own sources (a type error in a merge report's `static/` did not raise it) | As the `typeCheckDiagnostics` row |
 | `1` | `{"error", "errors"}` shape, none of the above | The command failed before it had a result (a question with no input, a network or git error) | Read the text; "If the CLI fails" |
 | also | `route.mode: push-only` on exit `0` | The server is older than the git build: the draft is saved, but the platform did not build it | Run step 0's pick again; say what it prints |
 | also | `buildVouched: false` on exit `0` | Pushed; the build is not clean. A publish will be refused until it is | Say so; show the diagnostics; publishing waits for a fix |

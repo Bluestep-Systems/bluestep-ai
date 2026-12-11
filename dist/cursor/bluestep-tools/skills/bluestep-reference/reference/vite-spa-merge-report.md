@@ -75,7 +75,8 @@ Two ways to get server data to the SPA:
 
 Both models are commonly combined: bootstrap the record id via `B.out`, then fetch the rest from the
 endpoint. For a related-but-different build model (a `B.out` JSON island + endpoint on a
-**platform-compiled** bundle, not an off-platform one), see [crm dashboard inspo](crm-dashboard-inspo.md).
+**platform-compiled** bundle, not an off-platform one), see the BlueStep Docs, BlueStep.js (BSJS) →
+Merge reports, "Build a dashboard".
 
 ## History in GitHub
 

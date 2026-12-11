@@ -1,6 +1,6 @@
 # API Patterns
 
-> This page holds only what the BlueStep Docs do not have yet: the `mergeTag()` option codes, how a wired query's variable is named and the legacy `objects/imports.ts` registration, starting an on-demand formula by name, the browser side of a merge report form, and a few smaller points. Everything else about the `B` API is in the BlueStep Docs: BlueStep.js (BSJS) → The B API ("Read a field's value", "Read, match and copy a choice field", "Commit your writes", "Escape text and encode bytes", "Read the signed-in user") and BlueStep.js (BSJS) → Forms and queries ("Read a query and its records", "Create, find and delete an entry"). An endpoint's request and response are in REST (script). Where this page and the Docs disagree, the Docs win.
+> This page holds only what the BlueStep Docs do not have yet: the `mergeTag()` option codes beyond what the Docs ran (BlueStep.js (BSJS) → Merge reports, "Edit entries from a merge report", section "The letter codes"), how a wired query's variable is named and the legacy `objects/imports.ts` registration, starting an on-demand formula by name, the browser side of a merge report form, and a few smaller points. Everything else about the `B` API is in the BlueStep Docs: BlueStep.js (BSJS) → The B API ("Read a field's value", "Read, match and copy a choice field", "Commit your writes", "Escape text and encode bytes", "Read the signed-in user") and BlueStep.js (BSJS) → Forms and queries ("Read a query and its records", "Create, find and delete an entry"). An endpoint's request and response are in REST (script). Where this page and the Docs disagree, the Docs win.
 
 ## Contents
 
@@ -34,6 +34,11 @@ separate call and place it elsewhere, for example beside a hard-coded label for 
 applies to that field. The one rule: never add a field's `"I"` unless that field's `"F"` is also
 somewhere on the page. (As reported 2026-10, not re-run here.)
 
+What `"F"`, `"L"`, `"I"`, `"H"`, `""` and `"LFI"` drew for a text field on a report's own page was
+run: BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Edit entries from a merge report", section
+"The letter codes". There `"H"` drew nothing, and a field drew its input only once per page: a
+second `"F"` of the same field drew text. Where this page and the Docs disagree, the Docs win.
+
 ⚠️ **Option fields render their own table.** Checkbox lists, radio lists and single boolean
 checkboxes draw their options inside a `<table>` (one `tr.cOptions` per option). A table is a block,
 so the image can't sit beside it: `"FI"` puts it on its own line below the options, `"IF"` on its
@@ -53,7 +58,9 @@ const complete = field.mergeTag("LFI"); // label + field + validation image
 ### Using with `fieldF` / `bsHorizFieldCol2F`
 
 ```typescript
-import { fieldF, bsHorizFormCol2F, bsHorizFieldCol2F } from 'genericComponents';
+// Import the library by its full address, not by the short name: BlueStep Docs, Merge reports,
+// "Use the component library", section "Import it by its full address".
+import { fieldF, bsHorizFormCol2F, bsHorizFieldCol2F } from 'https://files.bluestep.net/script/<library id>/static/genericComponents.js';
 
 const firstNameField = record.forms.userInfo.fields.firstName;
 
@@ -64,7 +71,8 @@ const fieldHtml = fieldF({
   field: firstNameField.mergeTag("F")
 });
 
-// More efficient: generate field + validation together with "FI"
+// More efficient: generate field + validation together with "FI".
+// Pick one of the two: a field draws its input once per page, a second "F" draws text.
 const fieldHtml2 = fieldF({
   label: firstNameField.mergeTag("L"),
   validationImg: '',
@@ -147,7 +155,8 @@ A merge report's `<script>` is injected mid-page. Native BlueStep fields that re
 document.addEventListener('DOMContentLoaded', function() {
   // Set a CSS class on the field first (here "widgetStateJson"; it can differ from the
   // formula id). The platform puts "widgetStateJsonLabel" on its label, which is drawn even
-  // when the field is read-only for the viewer; the input is not. See conventions/client-form-markup.md.
+  // when the field is read-only for the viewer; the input is not. See the BlueStep Docs, BlueStep.js
+  // (BSJS) → Client code on forms, "Fields the platform draws".
   var label = document.querySelector('.widgetStateJsonLabel');
   if (label) label.closest('tr').style.display = 'none';
 });

@@ -1,6 +1,6 @@
 # Common Gotchas
 
-> This page holds only the traps the BlueStep Docs do not have yet: the component library, the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
+> This page holds only the traps the BlueStep Docs do not have yet: the dialog library version, npm packages, GraalVM limits, matching options across fields, a post-save that runs only on a change, and grouping a report on a date-time. The traps of the `B` API (Java optionals, "Unknown identifier" when a script runs, what the type check misses) are in the BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error", which links the page for each. Where this page and the Docs disagree, the Docs win.
 
 ## Server vs client, HTML structure, script timing
 
@@ -8,9 +8,7 @@ Which file of a merge report runs on the server and which in the browser, `B` an
 
 ## Component library
 
-Use the generic component library (`tableF`, `svgF`, …) instead of hand-writing HTML for tables, icons, and other components that already exist.
-
-→ Catalog, registration, and the CSS anti-pattern: [component-library](../reference/component-library.md).
+Use the component library (`tableF`, `svgF`, `headF`, `moduleF`, …) instead of hand-writing HTML for tables, icons and other parts it already has. Its functions, importing it by its full address (not by the short name), icon names and why to add no CSS for what it draws: the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Use the component library".
 
 ## SweetAlert2 Version Differences
 

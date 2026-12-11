@@ -1,53 +1,29 @@
 ---
-description: "`<b-include>` is a browser custom element that fetches HTML from a URL and renders it inline — client-side `<jsp:include>`/SSI for dynamic async content; trusted-template only (neutralized in user-supplied HTML)"
+description: "What the BlueStep Docs do not have yet about <b-include>: a cross-origin include needs CORS headers from the other site (as reported, not re-run), and the rich-text editor lets the tag through with src, run-scripts and csrf (the tag seen kept on a test org; the platform still rewrites it when the entry is saved)"
 ---
 
-`<b-include>` is a **browser custom element** (defined in `dom.ts:432-560`) that
-**fetches HTML from a URL and renders it inline** — think client-side `<jsp:include>`
-/ server-side-include for the browser. Use it for dynamic, async page fragments.
+# `<b-include>` — what the Docs do not have yet
 
-**Syntax** — must use an explicit closing tag (it is **not** self-closing):
+> This page holds only what the BlueStep Docs do not have yet: the other site's CORS headers, and the rich-text editor. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Load a fragment with b-include": write it with a closing tag (it is not self-closing; what follows a self-closed tag is lost), the attributes `src`, `run-scripts` and `csrf` and the properties `el.src`, `el.runScripts` and `el.csrf`, the spinner and the "Failed to load content." box with **Reload** (a `/b/` path that does not exist answers 500), give it its `src` before it goes into the page (one given a `src` later never loads), a new `src` or taking it out of the page cancels the request, scripts in the fragment with `run-scripts="true"`, the CSRF token chosen by the address (`b6p-csrf-token`), only in HTML your script writes (a saved HTML field gets `<xxb-includexx>`), and loading a merge report's sections one by one with `contentOnlyUrl()`. A RelateScript caller cannot build that last one: [merge-report-async-loading](merge-report-async-loading.md). Where this page and the Docs disagree, the Docs win.
+
+## A cross-origin include
+
+As reported, not re-run here: the run loaded a file from another site but did not read that
+site's headers.
+
+For a cross-origin include, the other site must send CORS headers:
+
 ```html
-<b-include src="/path/to/fragment.jsp"></b-include>
-```
-
-**Attributes**
-
-| Attribute     | Values                | Purpose |
-| ------------- | --------------------- | ------- |
-| `src`         | URL                   | Content to fetch. **Reactive** — changing it re-fetches automatically. |
-| `run-scripts` | `"true"` \| (omit)    | When `"true"`, `<script>` tags in the fetched HTML are re-inserted so the browser executes them. Default: scripts are inert. |
-| `csrf`        | `"true"` \| `"false"` \| (omit) | Force CSRF handling. Omit for auto-detect: same-origin → `csrf.fetch`, cross-origin → plain fetch. |
-
-**Examples**
-```html
-<!-- Basic same-origin include (CSRF token auto-attached) -->
-<b-include src="/shared/content/fragment.jsp"></b-include>
-
-<!-- Include a fragment and run its <script> tags -->
-<b-include src="/path/with/scripts.html" run-scripts="true"></b-include>
-
-<!-- Cross-origin with forced CSRF off (remote must send CORS headers) -->
 <b-include src="https://other.example.com/widget" csrf="false"></b-include>
 ```
 
-**Behavior**
-- Shows a spinner while loading; shows an error box with a **"Reload"** link on failure.
-- Re-setting `src` aborts the in-flight request and re-fetches.
-- Removal from the DOM aborts any pending request.
-- Drivable from JS via properties: `el.src`, `el.runScripts`, `el.csrf`.
+## The rich-text editor lets the tag through
 
-**Security — trusted templates only.** `<b-include>` is **neutralized in user-supplied
-content** by `HTMLFilter.java:46` (rewritten to `<xxb-includexx>`) to prevent injection.
-Only use it in **trusted templates**, never in user-editable HTML. The Zesty editor
-whitelists it as `b-include[src|run-scripts|csrf]` (`zesty3.ts:130`).
+The rich-text editor lets `<b-include>` through, with its `src`, `run-scripts` and `csrf`
+attributes. Seen on a test org (2026-12-11): HTML set through the editor's source view kept
+`<b-include src="…"></b-include>`. That it keeps `run-scripts` and `csrf` too is as reported, not
+re-run.
 
-**Recipe — lazy-loading merge-report sections.** A common trusted-template use: a parent
-merge report emits one `<b-include src="…" run-scripts="true">` per sibling section (each
-section's `contentOnlyUrl()`) so sections load independently (`run-scripts="true"` here is as
-reported, not re-run). Get each `contentOnlyUrl()` from `optApplicable*` on an entry of the report's
-primary form: BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge report URLs". The
-**Asynchronous Loading** option, and what a child with that option did when brought in by
-`<b-include>` with no `run-scripts` (it stayed at "Waiting"), are in "Load a merge report after the
-page" in the same folder. A RelateScript caller cannot use this recipe:
-[merge-report-async-loading](merge-report-async-loading.md).
+The editor keeping the tag does not make it live: when the entry is saved the platform rewrites it
+to `<xxb-includexx>`, and it never loads from that field (the Docs page, "Only in HTML your script
+writes").

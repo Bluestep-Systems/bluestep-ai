@@ -11,6 +11,45 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.62.0] — 2026-12-11
+
+### Changed
+
+- **Merge report components, dashboards and client code on forms moved to the BlueStep Docs.**
+  This is the seventh set of `bluestep-reference` pages to leave the plugin. Their text is now in
+  the [Docs](https://gateway.bluestep.net/support/docs), under **"BlueStep.js (BSJS)"**. "Merge
+  reports" has six new pages: "Load a fragment with b-include", "Use the component library",
+  "Colors, theme classes and the dashboard look", "With two collapsible headers drawn after an
+  async load, the first one throws", "Build a dashboard" and "Type checks on client code". "Edit
+  entries from a merge report" gained what each `mergeTag` letter code draws. A new folder,
+  "Client code on forms", has "The form API in the browser" and "Fields the platform draws".
+
+  What those pages say was run on a test organization on 2026-12-11.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Nine pages are deleted**: `reference/client-side-form-api.md`,
+  `reference/component-library.md`, `reference/crm-dashboard-inspo.md`,
+  `reference/dashboard-design-system.md`, `reference/design-system.md`,
+  `reference/dpn-dashboard-framework.md`, `gotchas/headf-collapse-after-async-render.md`,
+  `gotchas/option-field-dom-value.md` and `gotchas/third-party-lib-type-noise.md`.
+- **Two pages are cut down and stay**, each with a note at the top that names the Docs page.
+  `reference/b-include-element.md` keeps the CORS headers a cross-origin include needs and what
+  the rich-text editor does with the tag; `conventions/client-form-markup.md` keeps where the
+  input sits per field type, `justSigned`, and the server half of a relationship field's value.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has a
+  new line for client code on forms, and the merge reports line names the new pages.
+
+### Fixed
+
+- **A push reports no type error in a merge report's `static/`** (run 2026-12-11). Not for a
+  global declared nowhere, not for a plain type error, and `--fail-on-type-errors` did not fail
+  the push. `/b6p-push` and its `references/type-check-diagnostics.md` said such errors show as
+  warnings; they now say a `0` there does not mean the client code type-checks.
+- **Import the component library by its full `.js` address.** The short name failed in the
+  build and in the browser, and the `models` entry in `info/config.json` changed nothing.
+  `reference/api-patterns.md` now imports it by the address.
+- **`getElementObj` takes the input's `name`, and there is no `showHide`.** The page that said
+  otherwise is deleted; the Docs page has the run.
+
 ## [plugin 0.61.0] — 2026-12-10
 
 ### Changed
