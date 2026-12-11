@@ -48,7 +48,7 @@ The platform token is **required**: the bundled gateway MCP, the plugin's main t
 building on the platform, does not start without it. You store it once, in `b6p` (`b6p auth set`),
 and the gateway gets it from `b6p` each time it connects: Claude Code runs the plugin's header helper
 (`mcp/b6p-mcp-headers`, which runs `b6p auth mcp-headers`) and Codex runs the same launcher from its plugin cache, so
-there is no environment variable to set. It needs `b6p` 1.8.0 or newer. `/b6p-setup` walks you
+there is no environment variable to set. It needs `b6p` 1.8.1 or newer. `/b6p-setup` walks you
 through it and calls the gateway to prove it answers; `b6p auth status --check` says what is wrong
 when it does not. Windows: the [machine bootstrap](../../bootstrap/README.md) stores it in `b6p`
 without putting it on a command line. **Cursor** has no way to ask a program for a header, so there
@@ -72,7 +72,7 @@ missing. Elsewhere, or by hand:
   `https://github.com/Bluestep-Systems/b6p-cli/releases` (Windows x64, macOS arm64 and x64; none for
   Linux). Every push is a git commit, so set a commit author once:
   `b6p config set author "Your Name <you@example.com>"` (or `git config user.name`/`user.email`).
-- **The platform token stored in `b6p`** (`b6p auth set`, b6p 1.8.0 or newer), for the bundled gateway
+- **The platform token stored in `b6p`** (`b6p auth set`, b6p 1.8.1 or newer), for the bundled gateway
   MCP (see above). Cursor also needs it in a `B6PT_TOKEN` environment variable.
 
 ## Keeping it updated

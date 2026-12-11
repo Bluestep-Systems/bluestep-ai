@@ -98,7 +98,7 @@ if [ -z "$found" ] && command -v cygpath >/dev/null 2>&1; then
   [ -n "$APPDATA" ] && try "$(cygpath -u "$APPDATA")/npm/b6p"
 fi
 
-[ -n "$found" ] || fail "b6p was not found on PATH or in the usual install folders; install b6p 1.8.0 or newer and run /b6p-setup."
+[ -n "$found" ] || fail "b6p was not found on PATH or in the usual install folders; install b6p 1.8.1 or newer and run /b6p-setup."
 
 # --url <url> or --url=<url>, the one argument passed on (Codex's command line gives it).
 url=""

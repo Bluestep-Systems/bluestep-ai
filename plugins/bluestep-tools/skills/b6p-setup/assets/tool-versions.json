@@ -29,17 +29,17 @@
       }
     },
     "b6p": {
-      "min": "1.8.0",
-      "pinned": "1.8.0",
+      "min": "1.8.1",
+      "pinned": "1.9.0",
       "assets": {
-        "windows-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-windows-x64.exe", "sha256": "cc61053afda5d26caf89f51c517e27610792b089761c23d4499fcfdec02de987" },
-        "macos-arm64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-macos-arm64", "sha256": "08946740056b0d1c3cadb9fa0b5e50f5d9f59cb88466fcc46dd62a158b71ef8a" },
-        "macos-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.8.0/b6p-macos-x64", "sha256": "191819ed9661bbd66c147f1cbf97d97f992bdaf9dc50b800f3c70f1f8ab1e814" }
+        "windows-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.9.0/b6p-windows-x64.exe", "sha256": "dbcf3dd1265f78b9aebd81e48eb46f294ee5d95b457792c060ba42337977534e" },
+        "macos-arm64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.9.0/b6p-macos-arm64", "sha256": "4c13b389652e50d8ef130546a03df4b82a10a2b3cfdc0a7b642d7fb27af2f33b" },
+        "macos-x64": { "url": "https://github.com/Bluestep-Systems/b6p-cli/releases/download/v1.9.0/b6p-macos-x64", "sha256": "d282bb7bf80d8ed0fe8a70b157072b8d5ca4d30505195cad931d556f111e7a0f" }
       },
       "npm": {
         "package": "@bluestep-systems/b6p-cli",
-        "version": "1.8.0",
-        "integrity": "sha512-YxAq+ZnHEKpeui/DdK/fkRu1Tjybmdf4hPclfMSjJd8wEQAu6SSX1n72BCBZ3MbQjz0SPCQbMfJIQvWJxhHOcQ=="
+        "version": "1.9.0",
+        "integrity": "sha512-sk3WMRb8IOskWD3u0f+m9JZeQuKXRZ5jwszkftCZKaUBgCZMtoTYtefrNT0fv0kr/5h02dyesw0L0VABxrFcKg=="
       }
     },
     "b6p-legacy": {

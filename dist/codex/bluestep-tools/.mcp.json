@@ -3,7 +3,7 @@
     "bluestep-gateway": {
       "type": "http",
       "url": "https://gateway.bluestep.net/mcp",
-      "http_headers_helper": "/bin/sh \"/$HOME/.codex/plugins/cache/bluestep/bluestep-tools/0.60.0/mcp/b6p-mcp-headers\" --url https://gateway.bluestep.net/mcp; exit $? # & \"%USERPROFILE%\\.codex\\plugins\\cache\\bluestep\\bluestep-tools\\0.60.0\\mcp\\b6p-mcp-headers.cmd\" --url https://gateway.bluestep.net/mcp"
+      "http_headers_helper": "/bin/sh \"/$HOME/.codex/plugins/cache/bluestep/bluestep-tools/0.61.0/mcp/b6p-mcp-headers\" --url https://gateway.bluestep.net/mcp; exit $? # & \"%USERPROFILE%\\.codex\\plugins\\cache\\bluestep\\bluestep-tools\\0.61.0\\mcp\\b6p-mcp-headers.cmd\" --url https://gateway.bluestep.net/mcp"
     }
   }
 }

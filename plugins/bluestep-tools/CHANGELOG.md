@@ -11,6 +11,27 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.61.0] — 2026-12-10
+
+### Changed
+
+- **The skills need b6p 1.8.1 or later, and setup installs 1.9.0.** In
+  `skills/b6p-setup/assets/tool-versions.json`, `tools.b6p.min` moves from 1.8.0 to 1.8.1 and
+  `pinned` to 1.9.0, with the 1.9.0 download URLs, SHA-256 and npm integrity. From web release
+  26.12.07.00 on, an org refuses the script lookups of every b6p before 1.8.1, so script push and
+  pull fail with a GraphQL `TopId!` error (b6p-cli issue 58: first seen on 2026-12-08, reproduced
+  on b6p 1.0.0 and 1.8.0). Orgs get a web release one at a time, so an org still on an older
+  release keeps working with 1.8.0. The minimum stayed at 1.8.0, so `/b6p-push` let a broken b6p through and
+  `/b6p-setup` and the bootstrap called it current. 1.8.1 is the first release with the fix, so
+  it is the minimum: a machine whose b6p is managed by IT (a Company Portal app) and already has
+  1.8.1 keeps working. 1.9.0, the newest release, is what a fresh install gets. `/b6p-push` stops
+  below 1.8.1, `/b6p-setup` hands over the update, and `/b6p-pull` and `/b6p-audit` say 1.8.1. The
+  machine bootstrap goes to 1.5.1 and installs 1.9.0. → `docs/decisions/b6p-cli-distribution.md`
+- **Every page that names the minimum says 1.8.1**: the token and Codex setup references, the
+  platform-authoring procedure, `/quick-task`, `/spec-execute`, both READMEs, and the message the
+  gateway launcher (`mcp/b6p-mcp-headers`) prints when it finds no `b6p`. The generator's lint
+  (`B6P_CLI_FLOOR`) moves to 1.8.1, so phi-guard is released with it (0.1.7, no change of its own).
+
 ## [plugin 0.60.0] — 2026-12-10
 
 ### Changed

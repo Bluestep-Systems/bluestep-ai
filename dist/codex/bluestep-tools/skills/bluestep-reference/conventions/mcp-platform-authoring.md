@@ -55,7 +55,7 @@ specifically `mcp__plugin_bluestep-tools_bluestep-gateway__available_tenants` an
 
 - **Not connected** → run `b6p --json auth status --check` (it asks the gateway whether it takes `b6p`'s
   token, never prints it). The fix is: **enable the `bluestep-tools` plugin, store the token in `b6p`
-  (`b6p auth login` or `b6p auth set`, b6p 1.8.0 or newer), then reconnect the gateway** (`/mcp` in Claude Code, or a new session; a new session
+  (`b6p auth login` or `b6p auth set`, b6p 1.8.1 or newer), then reconnect the gateway** (`/mcp` in Claude Code, or a new session; a new session
   in Codex). The gateway gets its token from `b6p` when it connects, so a `b6p` that is missing, too old or
   signed out is the most likely cause (the bundled server can't authenticate); the check's `reason` and
   `/b6p-setup`'s `references/platform-token.md` say which. On Cursor the gateway still reads the
