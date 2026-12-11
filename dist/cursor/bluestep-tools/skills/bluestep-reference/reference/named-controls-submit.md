@@ -1,11 +1,12 @@
 ---
-description: Merge-report settings UIs render inside the BlueStep form — any HTML control with a name attribute gets submitted and breaks the save
+description: "What the BlueStep Docs do not have yet about controls without a name in a merge report on a form: radios need no name when the code sets checked from its own state after each change; not run"
 ---
 
-When a BlueStep merge report renders an interactive UI (the JSON-in-memo settings pattern), the mount `<div>` lives **inside the BlueStep `<form>`**. On the native form Save, the browser submits every form control that has a `name` attribute. Any control YOU inject with a `name` becomes an unexpected POST field → BlueStep rejects the whole save with the generic **"There was a problem storing the data."**
+# Radios without a name — what the Docs do not have yet
 
-**Rule: never put a `name` attribute on controls you create in a merge-report UI.** Nameless `<input>`/`<select>`/`<textarea>` are not submitted, so they're safe (the proven reference framework never names any control). Persist state yourself by writing JSON into the one hidden memo field via the `submitForm` hook.
+> This page holds only what the BlueStep Docs do not have yet: radios with no `name`. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge reports in a form": the report's markup sits inside the form's own `<form>`, so give your own `<input>`, `<select>` and `<textarea>` no `name` (a named one makes **Save** fail with "There was a problem storing the data."), write `type="button"` on every button (a `<button>` with `type="submit"` or with no `type` submits the form), don't write a `<form>` of your own, and keep a widget's state in a memo field. Where this page and the Docs disagree, the Docs win.
 
-Gotcha seen in practice: assignment-mode radios were given `name="asgn_<id>"` for native radio grouping. Groups (nameless controls) saved fine; adding a subtask injected the named radios and every save failed. Fix: drop the `name` — mutual exclusivity is handled by the onchange→mutate→render loop that re-sets `checked` from state, so native grouping isn't needed. Symptom signature: save works until a specific control type appears, then "problem storing the data" — check for a stray `name`.
+As reported, not re-run here: radios were not part of the run.
 
-**Sibling gotcha — never wrap merge-report UI in your own `<form>` + submit button.** The host `<form>` already wraps your markup, and HTML can't nest `<form>`s, so the browser silently DROPS your inner `<form>` (its element/id vanishes → `getElementById` returns null → your submit handler never attaches). A `<button type="submit">` then submits the HOST form → the page navigates to a generic BlueStep error page. Symptom signature: clicking submit navigates away / shows a generic error, and your JS never ran. Fix: use a plain `<div>` container, `<button type="button">`, attach a click handler, and submit via `fetch()` to your endpoint — never let the host form submit. Combine with the no-`name` rule: build radio-like pickers as nameless buttons whose selected state you manage in JS (`.is-selected`), not native radio inputs.
+Radios need no `name` when your code sets `checked` from its own state after each change. The
+browser's grouping by `name` is then not needed, and the radios are not sent with the form.

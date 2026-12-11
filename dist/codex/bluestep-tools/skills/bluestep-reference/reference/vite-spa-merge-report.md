@@ -16,17 +16,17 @@ for the "why two models" rationale.
   (Preact, a charting library, etc.), hot-reload local dev, or source history in git. Build/deploy/history
   all live off-platform.
 - **platform-compiled `static/script.ts` (the existing docs)** — a simple report with hand-written client
-  JS and no npm dependency. BlueStep compiles root `static/script.ts` → `.build/script.js` on the platform;
-  nothing to install, no off-platform toolchain. See
-  [merge report static index](merge-report-static-index.md) and
-  [single script](../conventions/single-script.md).
+  JS and no npm dependency. BlueStep builds every `.ts` under `static/` (`static/script.ts` →
+  `static/.build/script.js`) on the platform; nothing to install, no off-platform toolchain. See the
+  BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout" and "The static bundle".
 - **Git site (`/spa/`) — a third hosting model, no MergeReport at all**: the SPA lives in a GitHub
   repo served directly under `/spa/` on the site's own domain (the repo is the deploy artifact).
   See [git site spa](git-site-spa.md).
 
 The two are distinct architectures with different toolchains and failure modes — pick one, don't mix.
-`single-script.md`'s rule (only root `static/script.ts` compiles) does **not** apply to a Vite bundle,
-because Vite does the bundling off-platform and the platform's `static/` build never runs.
+The platform-built path's rules (which `static/` files load, split files under `type="module"`) do
+**not** apply to a Vite bundle, because Vite does the bundling off-platform and the platform's
+`static/` build never runs.
 
 ## Architecture
 
@@ -40,8 +40,9 @@ because Vite does the bundling off-platform and the platform's `static/` build n
     (e.g. the current record id) — see [Data models](#data-models) below.
 - **`<head>` is stripped, but the body survives.** The report containerizes the served `index.html` down
   to body content — the `<script type="module">`, the `<link rel="stylesheet">`, and the mount `<div>` are
-  all preserved (the CSS `<link>` does apply on-platform). This fits the server/client split in
-  [file execution](file-execution.md): `app.ts` is the server side, `static/index.html` is the client side.
+  all preserved (the CSS `<link>` does apply on-platform). This fits the server/client split in the
+  BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout": `app.ts` is the server side,
+  `static/index.html` is the client side.
 - **The mount id in `index.html` must match `main.tsx`.** The `preact-ts` template mounts to `#app` and
   its `index.html` has `<div id="app">` — keep them in sync. A different app may pick a different id (as
   long as both sides agree). The failure modes (mount-id mismatch, `base: './'`, etc.) are in
@@ -105,5 +106,5 @@ framework and the `create-vite` template differ. Nothing in the off-platform mod
 - [vite merge report gotchas](../gotchas/vite-merge-report-gotchas.md) — the sharp edges (`base: './'`,
   `<head>` stripping, mount-id match, Node 20+, deploy-lib config-key casing, `Swal`/site-CSS absent in
   local dev).
-- [merge report static index](merge-report-static-index.md) and
-  [single script](../conventions/single-script.md) — the platform-compiled `static/script.ts` path.
+- The BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout" and "The static bundle" —
+  the platform-compiled `static/script.ts` path.

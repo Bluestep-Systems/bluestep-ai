@@ -1,59 +1,17 @@
 ---
-description: "In a MergeReport, entry().viewUrl() returns javascript:submitForm('Relate','commit','<url>'), not a URL — as an href it silently ignores target='_blank' and clicking it COMMITS the enclosing form; unwrap the real URL with a regex before rendering"
+description: "What the BlueStep Docs do not have yet about a wrapped javascript:submitForm(...) address used as a link: it ignores target=_blank, ctrl-click and Open in new tab do not work, and a click commits the form around it; as reported, not re-run"
 ---
 
-# `entry().viewUrl()` is a `javascript:` call, not a URL
+# Clicking a wrapped entry link — what the Docs do not have yet
 
-In a MergeReport, `entry().viewUrl()` on a form entry does not return a navigable URL. It returns:
+> This page holds only what the BlueStep Docs do not have yet: what a link does when its `href` is a wrapped `javascript:submitForm(...)` value. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge report URLs", section "Inside a form, some addresses come wrapped": which calls come back as `javascript:submitForm('Relate',null,'<address>')` (with the report inside a form: `entry.editUrl()` and the `viewUrl()` of a report from `B.find.mergeReport`; `entry.viewUrl()` stays plain, and on the report's own page or from an endpoint nothing is wrapped), the unwrap pattern that lets a plain value through, unwrap before you add or strip a parameter, and don't put a wrapped value in a link that opens a new tab or `fetch` it. Where this page and the Docs disagree, the Docs win.
 
-```text
-javascript:submitForm('Relate','commit','<real-url>')
-```
+Everything below is as reported, not re-run here: the run behind the Docs page clicked no link.
 
-The wrapper depends on the script type. From a Formula (for example the link in a post-save
-notification) the same call has been reported to return a plain relative URL,
-`/shared/relate/editdatarecord.jsp?_event=view&_id=...&_id2=...`, with no wrapper (as reported
-2026-10, not re-run here). Don't assume the wrapper everywhere, and don't wrap a Formula's URL by
-hand; the unwrap below passes a plain URL through, so it is safe in either context.
+A `javascript:` value runs in the current page instead of going to an address. As a link's `href`:
 
-A `javascript:` href **executes in the current document** instead of navigating, so rendering it
-as a link's `href`:
+- it ignores `target="_blank"`: the link never opens a new tab;
+- ctrl-click and right-click "Open in new tab" do not work on it;
+- **a click commits the form around it**: a save, from what looks like a plain "view" link.
 
-- silently ignores `target="_blank"` — the link can never open a new tab;
-- breaks ctrl-click and right-click "Open in new tab";
-- **commits the enclosing form when clicked** — a real side effect for what looks like a plain
-  "view the source record" affordance.
-
-The failure is expensive to diagnose because it presents as ordinary same-tab navigation — the
-obvious suspects (click interceptors, iframe nesting, `<base target>`) are all wrong, and a
-published `target="_blank"` that can never work looks like a rendering bug. Reading the live
-`href` in the DOM shows the cause immediately.
-
-The declarations won't warn you either: the `B.d.ts` doc comment for `viewUrl()` describes a plain
-relative URL and even shows it dropped straight into markup — the `javascript:` wrapper is runtime
-behavior the type docs don't mention.
-
-## The fix — unwrap before rendering
-
-Match the wrapper and take the inner URL, passing anything else through untouched so a future
-platform change that returns a real URL keeps working:
-
-```typescript
-const raw = entry.viewUrl();
-const m = /^javascript:submitForm\((?:[^,]*,){2}\s*'([^']+)'\s*\)\s*;?$/.exec(raw);
-const href = m ? m[1] : raw;
-```
-
-(Verified live 2026-08 against a page of rendered entry links.)
-
-**Unwrap first, then edit the URL.** Appending or stripping query params works on `?` and `&`. A
-param appended to a still-wrapped value lands outside the `submitForm(...)` call and silently does
-nothing, so run the unwrap before any other change to the URL.
-
-For `viewUrl()` / `editUrl()` on an imported single-entry form that has no entry yet, see
-[single-entry-no-entry.md](single-entry-no-entry.md).
-
-## Debugging rule
-
-When a rendered link behaves oddly — wrong tab behavior, unexpected form submits — **read the
-live `href` in the DOM first**, before theorizing about click handlers or embedding context.
+When a rendered link stays in the same tab or saves the form, read its `href` in the page first.

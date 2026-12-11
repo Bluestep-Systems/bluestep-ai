@@ -23,7 +23,7 @@ the session's unit if the lookup fails:
 ```typescript
 try {
   const rec = B.find.baseRecord("<data record id>");
-  dealsQuery.currentUnit(rec);     // dealsQuery: a query bound by its FID
+  dealsQuery.currentUnit(rec);     // dealsQuery: a query, named as it was wired
 } catch (e) {
   console.warn("Could not pin the query unit; using the session's");
 }

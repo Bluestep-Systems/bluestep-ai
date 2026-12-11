@@ -11,6 +11,47 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.60.0] — 2026-12-10
+
+### Changed
+
+- **Merge reports moved to the BlueStep Docs.** This is the sixth set of `bluestep-reference`
+  pages to leave the plugin. Their text is now in the
+  [Docs](https://gateway.bluestep.net/support/docs), under **"BlueStep.js (BSJS)" → "Merge
+  reports"**, a new section with seven pages: "File layout", "The static bundle", "Client
+  script", "Merge report URLs", "Edit entries from a merge report", "Merge reports in a form" and
+  "Load a merge report after the page". "Platform tools over MCP" gained how to read a merge
+  report's logs with `read_log`.
+
+  What those pages say was run on a test organization on 2026-12-09.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Six pages are deleted**: `reference/file-execution.md`, `conventions/single-script.md`,
+  `conventions/no-global-dollar.md`, `reference/merge-report-static-index.md`,
+  `reference/merge-report-entry-id-patch.md` and `gotchas/merge-report-in-form-field-width.md`.
+- **Nine pages are cut down and stay**, each with a note at the top that names the Docs page. They
+  keep only what was not run yet: the RelateScript side of merge report lookups and loading, an
+  unescaped backtick in `B.out`, what a click on a wrapped link does, radios with no `name`,
+  reading a widget's state back from its memo field, a pagelet's logs, and the rest listed on each
+  page.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has a
+  new line for merge reports, and the lines for platform tools over MCP and for forms and queries
+  name what they gained.
+
+### Fixed
+
+- **A wired query's variable has the name it was given in the script**, not the query's Fixed Id
+  (run 2026-12-09). `reference/api-patterns.md`, `bsjs-development.md` and
+  `gotchas/recordquery-session-unit.md` said it was the Fixed Id.
+- **Files in `static/` do not load by themselves.** `conventions/separate-files.md`,
+  `gotchas/common-gotchas.md` and `reference/code-patterns.md` said they did; only what
+  `static/index.html` names loads.
+- **`.ts` files in subfolders of `static/` build.** Two pages said only the root
+  `static/script.ts` builds.
+- **A merge report's logs are read from any server.** Three pages said they are only on the server
+  that drew the page; `read_log` looks on each one.
+- **Only two calls come back wrapped in `javascript:submitForm(...)`**, and only inside a form, with
+  `null` as the second argument, not `'commit'`.
+
 ## [plugin 0.59.1] — 2026-12-09
 
 ### Fixed

@@ -99,8 +99,8 @@ reported at 465px) and overflows a narrow column. To keep it inside the column, 
 `!important`; that it keeps the field inside its column is as reported 2026-10. Don't fight the platform rule
 with your own `!important`.
 
-A whole MergeReport shown inside a form field has its own width trap - see
-[merge-report-in-form-field-width.md](../gotchas/merge-report-in-form-field-width.md).
+A whole MergeReport shown inside a form field has its own width trap - see the BlueStep Docs,
+BlueStep.js (BSJS) → Merge reports, "Merge reports in a form" (a wide report makes the form scroll sideways).
 
 ### Typography
 

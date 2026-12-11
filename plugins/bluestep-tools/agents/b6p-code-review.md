@@ -27,7 +27,7 @@ Read each file completely — do not skim.
 
 ### Step 3 — Consult platform rules on demand
 
-For the BlueStep-specific items, open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read the relevant reference/convention/gotcha file (file-execution, server/client boundary, component-library, etc. — under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`) rather than relying on memory. The `B` API and the Optional/`.opt()` rules are in the BlueStep Docs (BlueStep.js (BSJS) → The B API, and Forms and queries); the index says where to read them; if the Docs copy is not on disk, `bsjs-development.md` holds the basics, and the `mergeTag` option codes are in `reference/api-patterns.md`. Cite the rule, don't restate the whole file.
+For the BlueStep-specific items, open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read the relevant reference/convention/gotcha file (component-library, etc. — under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`) rather than relying on memory. A merge report's server/client boundary and file layout are in the BlueStep Docs (BlueStep.js (BSJS) → Merge reports, "File layout"). The `B` API and the Optional/`.opt()` rules are in the BlueStep Docs (BlueStep.js (BSJS) → The B API, and Forms and queries); the index says where to read them; if the Docs copy is not on disk, `bsjs-development.md` holds the basics, and the `mergeTag` option codes are in `reference/api-patterns.md`. Cite the rule, don't restate the whole file.
 
 ### Step 4 — Print the report (before any edit)
 

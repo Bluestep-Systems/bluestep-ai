@@ -36,7 +36,7 @@ formula on a top-level query; it was not re-run from an endpoint or a merge repo
 
 ## Client enforcement on a memo-JSON widget
 
-For a gate in front of a [merge report memo json](merge-report-memo-json.md) or
+For a gate in front of a memo-JSON widget (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Merge reports in a form") or
 [multi entry in multi entry](multi-entry-in-multi-entry.md) widget:
 
 - **ALWAYS hide the memo field row first**, in every branch — even when the whole table is hidden (the hidden JSON must never be visible).

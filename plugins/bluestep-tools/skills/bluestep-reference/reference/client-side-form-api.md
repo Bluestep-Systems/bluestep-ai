@@ -4,7 +4,7 @@ description: "The client-side form API available to JS embedded in Relate merges
 
 # Client-side form API for JS embedded in Relate pages
 
-Client code on a Relate merge or form page has no `B` (see [file execution](file-execution.md)),
+Client code on a Relate merge or form page has no `B` (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "The static bundle"),
 but it is not bare DOM either. The page exposes a small form API. These four calls are the ones
 confirmed in use (2026-09); the surface is larger, and anything not listed here is unverified.
 

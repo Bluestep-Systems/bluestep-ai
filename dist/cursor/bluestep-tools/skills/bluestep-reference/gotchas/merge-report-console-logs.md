@@ -1,33 +1,22 @@
 ---
-description: "A MergeReport's console.log / console.error output is written to the script's Out / Error log only on the server (pod) that rendered the page, so reading one pod's log can show nothing for code that ran; a pagelet-embedded report has been reported to write nothing at all — check every pod, and verify a MergeReport change by what it renders, not by log lines"
+description: "What the BlueStep Docs do not have yet about a merge report's logs: a report embedded as a pagelet has been reported to write no Out or Error lines, the Out Log and Error Log links carry an id that is not the plain script id, and whether read_log needs ORG_LOGS for one script's log is not settled; not run"
 ---
 
-# A MergeReport's console output is per pod, and may not be there at all
+# A merge report's logs — what the Docs do not have yet
 
-## What happens
+> This page holds only what the BlueStep Docs do not have yet about a merge report's logs. The rest is in the BlueStep Docs, Agent user manual, "Platform tools over MCP", section "Read logs": `read_log` with `scope: SCRIPT` and `ext` (`OUT` or `ERR`), a script's log is kept on the server that ran it and `read_log` looks on each server and names the one that had it, an empty answer does not prove the script did not run (confirm by its effect too), and for a merge report each draw writes its lines again (`console.log` to the Out log, `console.error` and `B.io.printStackTrace(e)` to the Error log). Where this page and the Docs disagree, the Docs win.
 
-A BsJs MergeReport opened directly writes `console.log` to the script's **Out** log and
-`console.error` to its **Error** log (the file name carries the date), but **only on the server (pod)
-that rendered the page** (verified 2026-11 on a test org: the line was on the serving web pod; the
-other web pod had no log file for the script that day).
+Everything below is as reported, not re-run here.
 
-So "no line in the log" can mean the code ran on another pod. Open the logs from the **Out Log** /
-**Error Log** links on the script's editor or setup page: the log viewer lists the pods across the
-top, one link each. Open every pod before concluding anything. (The links' `id` is not the plain
-script id, so use the links rather than building the URL.)
-
-As reported (2026-10, not re-run here): a MergeReport **embedded as a pagelet** wrote no Out log and
-no new Error lines after a render that ran `console.log` and `console.error`. Whether that is the
-same per-pod split or nothing being written for pagelet embeds is not settled.
-
-The gateway's `read_log` describes itself as merging a SCRIPT log from every server, but it needs the
-`ORG_LOGS` endorsement on the token's account. On 2026-12-09 it returned an on-demand formula's
-log from the task server and named the server that had it; a MergeReport's log was not tried.
-
-## What to do
-
-- Verify a MergeReport change by what it **renders**: a visible debug block, or a `data-` attribute
-  on an element, read from the page.
-- Read the logs as a hint only. When a line is missing, check every pod in the log viewer before
-  saying the code did not run.
-- `B.io` has no logging method to use instead (as reported 2026-10).
+- **A pagelet.** A merge report embedded as a pagelet wrote no Out log and no new Error lines
+  after a draw that ran `console.log` and `console.error` (as reported 2026-10). A report drawn
+  through a pagelet was not run; `read_log` looks on each server, so one call would tell a
+  per-server split from nothing written.
+- **The log viewer's links.** The **Out Log** and **Error Log** links on the script's editor or
+  setup page open a viewer that names the server it reads and lists the servers to switch between.
+  The links' `id` is reported not to be the plain script id, so use the links rather than building
+  the address.
+- **`ORG_LOGS` for one script's log is not settled.** The Docs say two things: "Fix a script with
+  your agent" (How-to guides) says every log read is refused without the `ORG_LOGS` endorsement;
+  "Platform tools over MCP" names it for `scope: ORGANIZATION` only. Nobody has called `read_log`
+  with `scope: SCRIPT` from an account without it.
