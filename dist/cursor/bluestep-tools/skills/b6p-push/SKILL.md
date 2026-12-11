@@ -41,6 +41,8 @@ It reads the org's host from b6p's own store (`~/.b6p/state.json`, `b6p:u_cache`
 
 **A folder pulled with b6p 0.8 on an org that now has the release** (the pick says `b6p`, but `draft/` has no `.git`): push it with `b6p` as step 4 says. b6p binds the folder to the script's repository in place, moving the script to git if it is still on WebDAV, and pushes the local edits, asking before it overwrites a file the platform changed. Re-pulling first also works, but a re-pull can replace a local edit this machine has no sync record for: use it only when the folder has no local edits.
 
+**A Vite app in a merge report's `static/`**: build into the pulled draft's `static/` and push as this file says; the platform's build leaves the Vite files as they are (BlueStep Docs, BSJS → Off-platform apps, "Publish a Vite build"). A project that still deploys with deploy-lib (`npm run deploy`): read `references/legacy-deploy-lib.md`.
+
 **CLI version.** Run `b6p --version` (or `b6p-legacy --version` when step 0 picked it); it prints the bare version. The minimum is `tools.b6p.min` in `../b6p-setup/assets/tool-versions.json` (for `b6p-legacy`, `tools.b6p-legacy.pinned`, a 0.8 version) — read it there, never from memory. `b6p-legacy` missing → `/b6p-setup` hands over its install.
 
 - **At or above the minimum** → continue.
@@ -179,7 +181,7 @@ After checking them, overwrite them with your local files with:
 
 **Publish refused** (exit `1`, `PUBLISH_REFUSED`). The draft is pushed and the live version is unchanged. `error.howTo` says what to do.
 
-1. `BUILD_MANIFEST_MISSING` — the platform writes the manifest only after a clean build. Show the build's ERROR diagnostics (`typeCheckErrors`, stderr); fix them, then publish again. If the user says a bundler outside b6p builds this script, that needs the script's `externallyBuilt` setting on the platform — the user's decision, set over `/gql` (the `b6p-propagate` skill's `references/config-matrix.md`); b6p has no flag for it.
+1. `BUILD_MANIFEST_MISSING` — the platform writes the manifest only after a clean build. Show the build's ERROR diagnostics (`typeCheckErrors`, stderr); fix them, then publish again. If the user says a bundler outside b6p builds this script, that needs the script's `externallyBuilt` setting on the platform — the user's decision, set over `/gql` (the `b6p-propagate` skill's `references/config-matrix.md`); b6p has no flag for it. A Vite build in a merge report's `static/` does not need it: the build leaves those files alone ("Publish a Vite build").
 2. `BUILD_STALE` or `BUILD_MANIFEST_INVALID` — run the step-4 publish once more, unchanged: the platform rebuilds on every push. If it is refused again with the same reason, stop and show the user `publishRefusal.withheld`; do not loop.
 3. `DRAFT_MOVED` — **Draft moved**, above.
 4. Never edit `.b6p-build.json` by hand to get past a refusal.

@@ -23,7 +23,9 @@ what follows is as reported and was not re-run here; each point says so.
 
 Exempt from the manifest check, and never compiled on save or publish (as reported): a script with
 no `tsconfig.json`, a draft with no TypeScript source (a `.d.ts` does not count), and a script set
-`externallyBuilt` (its output is built somewhere else, such as a Vite bundle). That setting is the
+`externallyBuilt` (its output is built somewhere else). A Vite build in a merge report's `static/` does not need it:
+published with b6p, the build left the Vite files alone and did not trip (BlueStep Docs, BSJS →
+Off-platform apps, "Publish a Vite build"). That setting is the
 script's own, on the platform (set over `/gql`); b6p 1.0 has no flag for it and refuses an
 `externallyBuilt` key in a deploy config (no source given; not re-run here).
 
