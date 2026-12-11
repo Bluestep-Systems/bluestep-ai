@@ -18,6 +18,7 @@ did not read it back, tried no modal, and used no platform icon.
   cut short here, read the full one from a platform list page) and call `window.fixAllSVG()` after
   drawing, so they take the colour of the platform's lists.
 
-Hiding the memo field's row (from the label class of a CSS class set on the field) is in
-[client form markup](../conventions/client-form-markup.md); the platform's table, button and
-section header classes are in [design system](design-system.md).
+Hiding the memo field's row (from the label class of a CSS class set on the field) is in the
+BlueStep Docs, BlueStep.js (BSJS) → Client code on forms, "Fields the platform draws"; the
+platform's header classes and button colors are in Merge reports, "Colors, theme classes and the
+dashboard look".

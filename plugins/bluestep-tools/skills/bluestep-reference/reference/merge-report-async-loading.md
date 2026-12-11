@@ -19,5 +19,6 @@ Everything below is as reported 2026-08, not re-run here: no RelateScript caller
   bundle", sections "The entry's id in server code" and "Pass data from the server to the client
   script").
 
-The `<b-include>` recipe with `run-scripts="true"` (each section loads on its own) is in
-[b-include element](b-include-element.md).
+The `<b-include>` recipe with `run-scripts="true"` (each section loads on its own) is in the
+BlueStep Docs, Merge reports, "Load a fragment with b-include", section "Load the sections of a
+merge report one by one".

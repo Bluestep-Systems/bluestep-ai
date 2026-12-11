@@ -33,7 +33,7 @@ The BlueStep Platform is three web applications over one shared data layer:
 
 ### MergeReports are embedded, not standalone
 
-A MergeReport does not render a whole page. Connect (or Manage) supplies the page shell — `<html>`/`<head>`/`<body>`, site navigation, and branding — and the MergeReport's `static/index.html` and its `B.out` text are injected into it, in that order, in one table cell. Write MergeReport frontend assuming the host page already exists; do not emit a full HTML document. Detail: the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout" and "The static bundle"; `reference/component-library.md`.
+A MergeReport does not render a whole page. Connect (or Manage) supplies the page shell — `<html>`/`<head>`/`<body>`, site navigation, and branding — and the MergeReport's `static/index.html` and its `B.out` text are injected into it, in that order, in one table cell. Write MergeReport frontend assuming the host page already exists; do not emit a full HTML document. Detail: the BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "File layout" and "The static bundle"; the parts to build it from are on "Use the component library" in the same folder.
 
 - `B.siteNavigation()` — the host site's navigation tree.
 - `B.isLayout("MANAGE")` — branch on whether the page is a Manage or Connect layout.
