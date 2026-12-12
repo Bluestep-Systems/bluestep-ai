@@ -20,7 +20,7 @@ file carries only what a session needs before touching anything.
 .cursor-plugin/marketplace.json   ← GENERATED Cursor marketplace, serves dist/cursor/
 .agents/plugins/marketplace.json  ← GENERATED Codex marketplace, serves dist/codex/
 plugins/<name>/                   ← THE SOURCE OF TRUTH — author only here
-  .claude-plugin/plugin.json      ← manifest: `version` (one stream per plugin), `crossTool` (true → Cursor/Codex)
+  .claude-plugin/plugin.json      ← manifest: `version` (one stream per plugin), Claude Code's schema only
 plugins/bluestep-tools/           ← crossTool true
   skills/                         ← one folder per skill, incl. bluestep-reference (the platform reference)
   agents/                         ← three subagents
@@ -31,6 +31,9 @@ plugins/phi-guard/                ← crossTool true — hooks/phi-guard.sh + ho
 plugins/core-tools/               ← crossTool false (Claude Code only) — skills/, lane/, docs/, tools/
 plugins/bluestep-one/             ← crossTool false (Claude Code only) — skills/, tools/, hooks/ (Node + mod), config/
 tools/gen-cross-tool/             ← the generator over plugins/* — npm run gen / gen:check
+  cross-tool.json                 ← `crossTool` per plugin: true → Cursor/Codex, false → Claude Code only
+tools/release/                    ← release.mjs: `check` (CI fragment gate), `prepare` (release PR); copied into the internal plugin repo
+changes/<plugin>/<slug>.md        ← changelog fragments, outside plugins/ so they never ship (format: changes/README.md)
 bootstrap/                        ← bootstrap.ps1, the machine setup the user runs; bootstrap-v* tags from version.json
 dist/{cursor,codex}/<name>/       ← GENERATED per crossTool plugin, committed, never hand-edited
 .github/workflows/                ← ci.yml, release-tag.yml, publish.yml (manual-tag path)
@@ -134,14 +137,21 @@ ADR — before starting. Skip for questions and trivial edits.
 When a task is done and the user confirms, **propose** a commit message (title + body) from the
 diff. Do not run `git commit` unless the user says so.
 
+A change to a plugin adds a fragment under `changes/<plugin>/` (format in `changes/README.md`), not a
+version bump or a `CHANGELOG.md` edit; a reviewer releases it later.
+
 ## Releasing
 
-A release **is** a `version` bump in a plugin's `plugins/<name>/.claude-plugin/plugin.json`
-merged to `main` — CI tags that plugin `<name>-v<version>` (old `plugin-v*` tags count for
-bluestep-tools) and cuts its GitHub Release, so never push a tag by hand. A merge without a bump
-ships nothing for that plugin; a change under `tools/gen-cross-tool/**` needs a bump of every
-`crossTool: true` plugin; a plugin's own `CHANGELOG.md` needs no bump. Full procedure:
-**Releasing** under "For maintainers" in `README.md`.
+A release **is** a `version` bump in a plugin's `plugins/<name>/.claude-plugin/plugin.json`, made by
+a reviewed **release PR** and merged to `main`. Contributors never bump: a PR that changes a plugin
+adds a fragment, `changes/<name>/<slug>.md`, and CI's `plugin-change-notes` job fails it without one.
+A reviewer runs `/release <plugin>` (`.claude/skills/release/`), which opens the release PR locally
+(a `GITHUB_TOKEN` PR runs no CI); another reviewer approves it. CI then tags `<name>-v<version>` (old
+`plugin-v*` tags count for bluestep-tools) with its GitHub Release, plus `<name>--v<version>` with no
+Release (the tag Claude Code resolves dependency ranges against), so never push a tag by hand. A merge
+without a release ships nothing; a change under `tools/gen-cross-tool/**` needs a fragment for every
+`crossTool: true` plugin. Full procedure: **Releasing** under "For maintainers" in `README.md`;
+why: `plugin-dependencies-and-release.md`.
 
 ## ClickUp
 
