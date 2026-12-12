@@ -70,7 +70,7 @@ if (discoveryProblems.length) {
 
 const ctx = { repoRoot: REPO_ROOT, pluginsRoot: PLUGINS_ROOT };
 const fileCount = plugins.reduce((n, p) => n + p.tree.files.length, 0);
-const pluginList = plugins.map((p) => `${p.name}${p.manifest.crossTool ? '' : ' (crossTool false)'}`).join(', ');
+const pluginList = plugins.map((p) => `${p.name}${p.crossTool ? '' : ' (crossTool false)'}`).join(', ');
 
 const emitters = [];
 for (const spec of EMITTER_SPECIFIERS) {

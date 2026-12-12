@@ -40,11 +40,17 @@ export function readPluginTree(pluginRootAbs) {
 // The folder under the repo root that holds one folder per plugin.
 export const PLUGINS_DIR = 'plugins';
 
-// Every plugins/<name>/ folder, sorted, as { name, dir, manifest, tree }:
-// dir is the repo-root-relative POSIX path ('plugins/<name>'), manifest the
-// parsed .claude-plugin/plugin.json, tree the readPluginTree() result. Asserts
-// (design §2 "Discovery" / "The flag"): every folder holds a manifest that
-// parses, its "name" equals the folder name, "crossTool" is a boolean, and the
+// The generator's own config: { "<plugin>": true|false } — which plugins get
+// Cursor and Codex output. It lives beside the generator, not in plugin.json.
+export const CROSS_TOOL_CONFIG = 'tools/gen-cross-tool/cross-tool.json';
+
+// Every plugins/<name>/ folder, sorted, as { name, dir, manifest, crossTool,
+// tree }: dir is the repo-root-relative POSIX path ('plugins/<name>'),
+// manifest the parsed .claude-plugin/plugin.json, crossTool the boolean from
+// CROSS_TOOL_CONFIG, tree the readPluginTree() result. Asserts: every folder
+// holds a manifest that parses, its "name" equals the folder name, the config
+// has a boolean entry for it (and none without a folder), no manifest still
+// carries a "crossTool" key, and the
 // Claude marketplace has exactly one entry for it with source
 // ./plugins/<name>; a local ./plugins/* entry naming a missing folder or
 // another name fails too. Returns { plugins, problems } — any problem means
@@ -65,6 +71,16 @@ export function discoverPlugins(repoRootAbs) {
   } catch (err) {
     problems.push(`${marketplaceRel}: cannot read the marketplace — ${err.message}`);
     entries = [];
+  }
+  let crossToolConfig = {};
+  try {
+    crossToolConfig = JSON.parse(readFileSync(join(repoRootAbs, ...CROSS_TOOL_CONFIG.split('/')), 'utf8'));
+    if (crossToolConfig === null || typeof crossToolConfig !== 'object' || Array.isArray(crossToolConfig)) {
+      throw new Error('not an object of plugin name → boolean');
+    }
+  } catch (err) {
+    problems.push(`${CROSS_TOOL_CONFIG}: cannot read the cross-tool config — ${err.message}`);
+    crossToolConfig = {};
   }
   // A local source is a plain string path; remote sources are objects.
   const localSource = (e) => (typeof e?.source === 'string' ? e.source.replace(/\/+$/, '') : undefined);
@@ -93,8 +109,11 @@ export function discoverPlugins(repoRootAbs) {
     if (manifest.name !== folder) {
       problems.push(`${manifestRel}: "name" is ${JSON.stringify(manifest.name)} but the folder is "${folder}" — they must match`);
     }
-    if (typeof manifest.crossTool !== 'boolean') {
-      problems.push(`${manifestRel}: "crossTool" must be true or false — set crossTool in \`${manifestRel}\``);
+    if ('crossTool' in manifest) {
+      problems.push(`${manifestRel}: "crossTool" no longer lives in the manifest — remove it and set "${folder}" in \`${CROSS_TOOL_CONFIG}\``);
+    }
+    if (typeof crossToolConfig[folder] !== 'boolean') {
+      problems.push(`${CROSS_TOOL_CONFIG}: "${folder}" must be true or false — add an entry for it`);
     }
     const matching = entries.filter((e) => e?.name === folder);
     if (matching.length === 0) {
@@ -104,7 +123,13 @@ export function discoverPlugins(repoRootAbs) {
     } else if (localSource(matching[0]) !== `./${dir}`) {
       problems.push(`${marketplaceRel}: entry "${folder}" has source ${JSON.stringify(matching[0].source)}, expected "./${dir}"`);
     }
-    plugins.push({ name: folder, dir, manifest, tree: readPluginTree(join(pluginsAbs, folder)) });
+    plugins.push({ name: folder, dir, manifest, crossTool: crossToolConfig[folder], tree: readPluginTree(join(pluginsAbs, folder)) });
+  }
+
+  for (const key of Object.keys(crossToolConfig)) {
+    if (!folders.includes(key)) {
+      problems.push(`${CROSS_TOOL_CONFIG}: entry "${key}" has no folder under ${PLUGINS_DIR}/ — remove it`);
+    }
   }
 
   // Local entries pointing into plugins/ must name an existing folder, under
@@ -126,7 +151,7 @@ export function discoverPlugins(repoRootAbs) {
 // false are skipped by the emitters and left out of the generated
 // marketplaces; they still get the structure check and the lints.
 export function crossToolPlugins(plugins) {
-  return plugins.filter((p) => p.manifest.crossTool === true);
+  return plugins.filter((p) => p.crossTool === true);
 }
 
 // The emitted-shape view of a plugin tree, for the structure check and the
