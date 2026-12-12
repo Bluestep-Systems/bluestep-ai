@@ -11,7 +11,11 @@
 # release-tag.yml tags and releases on merge to main, but tags it pushes with
 # GITHUB_TOKEN never trigger this workflow.
 #
-# The one pattern below also matches the legacy bluestep-tools tags
+# Dependency tags `<name>--vX.Y.Z` (made by release-tag.yml so Claude Code can
+# resolve dependency version ranges) never get a Release: the `!*--v*` pattern
+# below excludes them, so even a hand-pushed one is ignored here.
+#
+# The include pattern below also matches the legacy bluestep-tools tags
 # `plugin-vX.Y.Z` (its leading `*` matches `plugin`), so a hand-pushed
 # legacy tag still gets its Release. It does not match the historic
 # npm-package tags (`v0.2.0`..`v0.15.0`, nothing before the `-v`), which
@@ -24,6 +28,7 @@ on:
   push:
     tags:
       - '*-v[0-9]+.[0-9]+.[0-9]+*'  # core-tools-v0.5.0, phi-guard-v1.2.3-rc.1, plugin-v0.41.0, ...
+      - '!*--v*'                    # dependency tags (core-tools--v0.5.0): no Release
 
 # Least privilege at the top; the job elevates to contents: write to cut the release.
 permissions:

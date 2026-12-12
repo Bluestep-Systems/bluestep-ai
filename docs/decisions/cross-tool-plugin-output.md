@@ -2,7 +2,10 @@
 
 **Status:** Accepted. **Amended 2026-11**: the source is one folder per plugin under `plugins/`,
 with one version stream and one tag namespace per plugin (see the notes under decisions 2, 5
-and 6).
+and 6). **Amended 2026-12-11** by [`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md): `crossTool` lives in
+`tools/gen-cross-tool/cross-tool.json`, not the manifest; the `plugin-version-bump` job became
+`plugin-change-notes` (a fragment check); each version gets a second `<name>--v<version>` tag (see
+the notes under decisions 5 and 6).
 
 **Date:** 2026-08-12
 
@@ -111,6 +114,13 @@ plugin is skipped, or every later PR would fail on its existing tag. A new plugi
 needs no bump. Per-*tool* streams are still rejected: a plugin's Cursor and Codex output carries
 that plugin's one version.)*
 
+*(**Amended 2026-12-11:** the manifest no longer carries `crossTool`; the flag is in
+`tools/gen-cross-tool/cross-tool.json`, which the generator and CI read. The `plugin-version-bump`
+job is `plugin-change-notes`: a PR that changes `plugins/<name>/**` adds a fragment under
+`changes/<name>/` instead of bumping, and a change to `tools/gen-cross-tool/**` needs a fragment
+for every `crossTool` plugin. The version is bumped by a reviewed release PR. See
+[`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md).)*
+
 ### 6. Tag-on-merge release automation
 
 Merging a version-bumped PR to `main` **is** the release: `release-tag.yml` reads the manifest
@@ -121,6 +131,10 @@ because tags pushed with the default `GITHUB_TOKEN` never trigger other workflow
 recursive-workflow guard) — `publish.yml`'s `on: push: tags` cannot fire from the automation.
 `publish.yml` stays untouched serving the manual path (a human-pushed tag pre-empts the
 automation cleanly), and both paths produce the same Release shape.
+
+*(**Amended 2026-12-11:** the workflow also writes `<name>--v<version>` on the same commit, with no
+Release; `publish.yml` ignores `*--v*`. The merge that triggers it is now a release PR. See
+[`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md).)*
 
 *(**Amended 2026-11:** same mechanics, now in a loop over `plugins/*/.claude-plugin/plugin.json`.
 Tags are `<name>-v<version>` (`bluestep-tools-v0.42.0`, `phi-guard-v0.1.0`, …). For each plugin

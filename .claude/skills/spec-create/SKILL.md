@@ -59,7 +59,7 @@ Report any match — already planned, already shipped, or covered by an ADR — 
    - It makes **no new design decisions** and adds **no new structure or dependencies** — pure copy-adapt-verify.
 
    `/spec-execute` maps the tag to a cheaper model tier when delegating, so the user's tasks-phase review is the approval gate for that cheaper tier — adding or removing `[mechanical]` tags is part of reviewing tasks.md. When in doubt, leave the tag off; an untagged task just runs on the session model.
-5. Note in the tasks any docs that must stay in sync: `CLAUDE.md`, the root `README.md` (the plugin catalog) and/or the plugin's own `plugins/<name>/README.md`, the plugin's `CHANGELOG.md`, `TODO.md`. When adding a topic file under `plugins/bluestep-tools/skills/bluestep-reference/`, remember to add a matching one-line entry in its `SKILL.md`. A change under `plugins/**` also needs `npm run gen` and the regenerated `dist/` committed.
+5. Note in the tasks any docs that must stay in sync: `CLAUDE.md`, the root `README.md` (the plugin catalog) and/or the plugin's own `plugins/<name>/README.md`, `TODO.md`, and a changelog fragment under `changes/<plugin>/` for each plugin changed (format: `changes/README.md`; not a version bump or a `CHANGELOG.md` edit). When adding a topic file under `plugins/bluestep-tools/skills/bluestep-reference/`, remember to add a matching one-line entry in its `SKILL.md`. A change under `plugins/**` also needs `npm run gen` and the regenerated `dist/` committed.
 6. **STOP. Ask the user to approve tasks before implementation begins.**
 
 ## After approval

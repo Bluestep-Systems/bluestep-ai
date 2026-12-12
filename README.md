@@ -150,61 +150,78 @@ that once scaffolded these files has been deleted; its old `vX.Y.Z` tags stay (s
 and
 [`docs/decisions/content-sanitization-for-public-tooling.md`](docs/decisions/content-sanitization-for-public-tooling.md).
 
-**`crossTool`.** Each manifest carries `"crossTool": true` or `false`. With `true`, the generator
+**`crossTool`.** `tools/gen-cross-tool/cross-tool.json` holds `true` or `false` per plugin (it is not in
+the manifest, which keeps only Claude Code's schema). With `true`, the generator
 emits that plugin for Cursor and Codex and lists it in their marketplaces (bluestep-tools,
 phi-guard). With `false`, it is Claude Code-only: nothing under `dist/` and no generated
 marketplace entry (core-tools, until its `lane/`, `docs/` and `tools/` folders are emitted too;
 bluestep-one, whose Node hooks and mod are Claude Code features).
 
-**Releasing.** Merging a version-bumped PR to `main` **is** the release — the tag and GitHub
-Release are automated, one version stream per plugin. The `version` in
-`plugins/<name>/.claude-plugin/plugin.json` is that plugin's single update signal for every tool
-it ships to: the generated manifests mirror it, and each tool caches installs by it and **skips the
-plugin on update when it is unchanged**. Merged changes stay dormant until a version bump ships them.
+**Releasing.** A release is a reviewed **release PR** that bumps a plugin's `version`; merging it
+to `main` ships the plugin. The tag and GitHub Release are automated, one version stream per
+plugin. The `version` in `plugins/<name>/.claude-plugin/plugin.json` is that plugin's single update
+signal for every tool it ships to: the generated manifests mirror it, and each tool caches installs
+by it and **skips the plugin on update when it is unchanged**. Merged changes stay dormant until a
+release ships them. Why it works this way: [`docs/decisions/plugin-dependencies-and-release.md`](docs/decisions/plugin-dependencies-and-release.md).
 
-1. Bump `version` in the manifest of each plugin you changed (semver — patch = fix, minor =
-   feature, major = breaking). Bump it for **any** change that alters what the plugin ships: every
-   file in its folder counts, its README included, except its own `CHANGELOG.md`. A change under
-   `tools/gen-cross-tool/` needs a bump of **every** plugin with `crossTool` on (a plugin whose
-   output did not change gets a harmless no-op update).
-2. Add the entry to that plugin's `CHANGELOG.md`
-   ([bluestep-tools](plugins/bluestep-tools/CHANGELOG.md),
-   [core-tools](plugins/core-tools/CHANGELOG.md),
-   [bluestep-one](plugins/bluestep-one/CHANGELOG.md),
-   [phi-guard](plugins/phi-guard/CHANGELOG.md)). If the release changes a **hook**, say so — Codex users must re-trust hooks after a
-   hook-changing update or the guardrails silently stop running.
-3. Run `npm run gen` and commit the regenerated `dist/` and marketplace manifests alongside the
+*Contributors* do not bump versions or edit changelogs:
+
+1. Change what you need under `plugins/<name>/`, and add a **fragment**,
+   `changes/<name>/<slug>.md`: the change as it should read in the changelog, plus its semver
+   `level` (patch = fix, minor = feature, major = breaking) and `section`. The format is in
+   [`changes/README.md`](changes/README.md). Every change that alters what the plugin ships needs
+   one, its README included; a change under `tools/gen-cross-tool/` needs a fragment for **every**
+   plugin with `crossTool` on (a plugin whose output did not change gets a harmless no-op update).
+   If the change touches a **hook**, say so in the fragment: Codex users must re-trust hooks after
+   a hook-changing update or the guardrails silently stop running.
+2. Run `npm run gen` and commit the regenerated `dist/` and marketplace manifests alongside the
    source change; `npm run test:hooks` after touching a hook. The `cross-tool-drift` CI job
    regenerates and fails the PR on any diff, so stale output can't merge.
-4. Merge to `main`. Done: users get everything since the previous version on their next update
-   (Claude Code `autoUpdate` / `/plugin marketplace update`, Cursor marketplace auto-refresh, Codex
-   update), and `.github/workflows/release-tag.yml` pushes a `<name>-vX.Y.Z` tag for each plugin
-   whose version has none yet **and** creates its GitHub Release — no terminal step.
+3. Merge to `main` (one approval). Nothing ships yet: no tag, no Release.
 
-**Tags.** Each plugin has its own namespace, `<name>-vX.Y.Z` (`bluestep-tools-v0.42.0`,
-`core-tools-v0.5.0`, `phi-guard-v0.1.0`). Only bluestep-tools releases are marked "Latest". The
+*Reviewers* ship it. `/release <plugin>…` (`.claude/skills/release/`) branches `release/<plugin>-<ver>`
+from `origin/main`, runs `node tools/release/release.mjs prepare`, which bumps `version` by the
+highest fragment level (while a plugin is `0.x`, `major` moves the minor), writes the entry in that
+plugin's `CHANGELOG.md`
+([bluestep-tools](plugins/bluestep-tools/CHANGELOG.md),
+[core-tools](plugins/core-tools/CHANGELOG.md),
+[bluestep-one](plugins/bluestep-one/CHANGELOG.md),
+[phi-guard](plugins/phi-guard/CHANGELOG.md)) and deletes the fragments, then opens the PR with the
+reviewer's own `gh`. It is opened locally because a PR that a workflow opens with `GITHUB_TOKEN`
+runs no CI, and the ruleset has no bypass actor. **A different reviewer approves it.** On merge,
+users get everything since the previous version on their next update (Claude Code `autoUpdate` /
+`/plugin marketplace update`, Cursor marketplace auto-refresh, Codex update), and
+`.github/workflows/release-tag.yml` pushes the tags for each plugin whose version has none yet
+**and** creates its GitHub Release: no terminal step.
+
+**Tags.** Each plugin version has two tags on the same commit, in its own namespace: `<name>-vX.Y.Z`
+(`bluestep-tools-v0.42.0`, `core-tools-v0.5.0`, `phi-guard-v0.1.0`), which gets the GitHub Release,
+and `<name>--vX.Y.Z`, the form Claude Code resolves a plugin dependency's version range against,
+which gets no Release. Only bluestep-tools releases are marked "Latest". The
 `plugin-vX.Y.Z` tags from before the `plugins/` layout belong to bluestep-tools: they count as its
 released versions and start its release notes until its first `bluestep-tools-v*` tag exists. The
 plain `vX.Y.Z` tags (`v0.2.0`..`v0.15.0`) belong to the frozen npm-package history and must not be
-reused. A Release's notes run from the plugin's previous tag, so the **first release of a new
+reused. A Release's notes run from the plugin's previous `-v` tag, so the **first release of a new
 plugin** has notes that cover only the PR that added it.
 
 Manual tagging still works and simply pre-empts the automation for that plugin
 (`git tag core-tools-v0.5.1 && git push origin core-tools-v0.5.1` —
-`.github/workflows/publish.yml` cuts the Release for a human-pushed tag; both paths produce the
-same Release shape).
+`.github/workflows/publish.yml` cuts the Release for a human-pushed tag, and ignores `*--v*`; both
+paths produce the same Release shape). Never use `claude plugin tag`: CI writes both tags.
 
-CI's `plugin-version-bump` job fails a PR that changes `plugins/<name>/**` (other than that
-plugin's `CHANGELOG.md`) without bumping that plugin, or `tools/gen-cross-tool/**` without bumping
-every `crossTool` plugin, and fails a version whose tag already exists. Repo-only changes (docs,
-CI, this README) need no bump and don't affect installs — and a merge to `main`
-without a version change creates no tag and no Release, which is correct: nothing shipped.
+CI's `plugin-change-notes` job (`tools/release/release.mjs check`) fails a PR that changes
+`plugins/<name>/**` (other than that plugin's `CHANGELOG.md`) without a fragment for that plugin, or
+`tools/gen-cross-tool/**` without one for every `crossTool` plugin, or that changes a `version`
+outside a well-formed release PR, and fails a version whose tag already exists. A separate
+`validate-strict` job runs `claude plugin validate --strict` on every plugin and the marketplace.
+Repo-only changes (docs, CI, this README) need no fragment and don't affect installs.
 
 **Adding a plugin.** Create `plugins/<name>/` with a `.claude-plugin/plugin.json` (`name` equal to
-the folder, a `version`, `crossTool`), a README and, from its second release, a `CHANGELOG.md`; add
+the folder, a `version`, an `author`), a README and, from its second release, a `CHANGELOG.md`; add
 an entry to the `plugins[]` array in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json)
 (`name`, `source: ./plugins/<name>`, `description`) — CI fails a folder with no entry, or an entry
-whose name differs. Run `npm run gen`, and add a row to the [Plugins](#plugins) table above.
+whose name differs. Add its `true`/`false` entry to `tools/gen-cross-tool/cross-tool.json` (CI fails a
+folder with none). Run `npm run gen`, and add a row to the [Plugins](#plugins) table above.
 
 **Feedback pipeline.** `/bspecs-feedback` POSTs to a public BlueHQ intake
 endpoint that files a ClickUp task on AI.List **and** a routed GitHub issue via
