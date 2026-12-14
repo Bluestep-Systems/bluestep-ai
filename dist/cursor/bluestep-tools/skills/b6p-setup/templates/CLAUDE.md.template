@@ -4,7 +4,8 @@
 
 <!-- required-plugins-check: optional. If your team's own rules come from a plugin (an organization rules plugin),
 fill in the block below and remove the comment markers around it, so the session says so when the plugin is not loaded.
-Keep it in this file: Claude Code follows it here, but read it as plain content from AGENTS.md or from a file AGENTS.md imports.
+This is a best-effort hint: a model follows it about half the time, so it complements the session-start hook /b6p-setup can add, and does not replace it.
+Keep it in this file: Claude Code reads CLAUDE.md directly, and it fired least often when it sat only in AGENTS.md.
 Describe the rules by what they cover. Never quote the opening words of the rules: this line is in the session too, so a
 quoted phrase would always be found. Declare the plugin itself in .claude/settings.json under enabledPlugins; /b6p-setup checks it.
 

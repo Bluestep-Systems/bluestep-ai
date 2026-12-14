@@ -11,7 +11,7 @@ a teammate on another tool sees none of them.
 
 **What is not "real rules".** HTML comments, and a load-check block under a `required-plugins-check` marker
 (`required-plugins-check.md`), are not rules to move. That block stays in `CLAUDE.md` after any move: Claude Code
-follows it there, and reads it as plain content from `AGENTS.md`.
+is read there directly, and fires less often from `AGENTS.md` alone.
 
 ## No `AGENTS.md` yet? Offer the move; do it only on an explicit yes.
 

@@ -3,7 +3,7 @@
 A team can put its own rules on top of BlueStep's: an organization plugin whose `SessionStart` hook injects them, plus
 project files. When that plugin is off, missing, out of date or (on Codex) not trusted, the session runs without the
 rules and says nothing, because a plugin cannot report its own absence. This check is the machine half of the answer;
-the project's `CLAUDE.md` load check (the commented block in `templates/CLAUDE.md.template`) is the session half.
+the session half is a best-effort `CLAUDE.md` hint (the commented block in `templates/CLAUDE.md.template`, followed about half the time) and, reliably, an optional project SessionStart hook (`assets/required-plugins/required-plugins-check.sh`, added by the `required-plugins-check` migration) that shows the person a message.
 
 **Read-only.** Report and hand over commands. Never install, enable or edit a settings file here.
 
@@ -57,4 +57,4 @@ never report them as trusted.
 
 ## What it cannot see
 
-Whether the plugin's hook actually injected the rules in a given session. That is the `CLAUDE.md` load check's job.
+Whether the plugin's hook actually injected the rules in a given session. That is the session-start hook's job (a hint in `CLAUDE.md` helps when it is not installed).

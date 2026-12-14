@@ -22,14 +22,21 @@ kit solves it once, generically.
    plugin, installed, enabled, and installed version against the marketplace's current one as of its last refresh, green or
    red with the exact command on each red. It never installs or edits settings. On Codex there is no declaration to read, so
    it can only remind that plugin hooks need trust, and never reports them trusted.
-3. **The project template carries an optional load check.** `CLAUDE.md.template` holds a commented-out block (comments are
-   stripped from context, so it costs nothing until used) that a team fills in. Two rules come from testing with Claude Code
-   2.1.346: the line must be in `CLAUDE.md` (a line only in `AGENTS.md`, or in a file `AGENTS.md` imports, was read as content
-   and not followed), and it must not quote text the injected rules start with (the line itself is in context, so a quoted
-   phrase is always found). It describes the rules by what they cover and tells the model to look at its context.
-4. **Existing projects get it through a migration** (`required-plugins-check`): a project that enables a plugin of its own
-   and has no marker is asked what the rules cover, once, and the block is written.
-5. **The block is not "rules to move".** The `rules-file-bridge` migration leaves it in `CLAUDE.md`.
+3. **The project template carries an optional model hint.** `CLAUDE.md.template` holds a commented-out block (comments are
+   stripped from context, so it costs nothing until used) that a team fills in. It describes the rules by what they cover and
+   tells the model to look at its context, never quoting the rules' opening text (the line itself is in context, so a quoted
+   phrase is always found). It is best effort: retested on Claude Code 2.1.346 (Sonnet, 2 runs each) it warned 1 of 2 from
+   `CLAUDE.md`, 1 of 2 from an `AGENTS.md` that `CLAUDE.md` imports, and 0 of 2 from `AGENTS.md` alone, with no false warning
+   in 4 runs with the plugin loaded. (An earlier test, run in a folder that loaded no project instruction files, wrongly
+   concluded imports are read as plain content.) So the block stays in `CLAUDE.md` and is never the only layer.
+4. **The deterministic half is a project SessionStart hook.** `/b6p-setup` can ship `scripts/hooks/required-plugins-check.sh`
+   into the project (committed, like the git client-data hooks) and register it under `hooks.SessionStart` in the project's
+   `.claude/settings.json`, so it runs for a teammate with no plugin at all. It reads the declared `enabledPlugins`,
+   `.claude/settings.local.json` and `installed_plugins.json`; when a declared plugin is not installed or is switched off it
+   prints JSON with `systemMessage` (shown to the person) and `hookSpecificOutput.additionalContext` (for Claude). POSIX sh, any of
+   jq, python3, python or node for parsing, silent when all is well, fails open and always exits 0: a warning, not a guardrail.
+   Opt-in, offered by the migration below; new projects' settings stay hook-free.
+7. **The block is not "rules to move".** The `rules-file-bridge` migration leaves it in `CLAUDE.md`.
 
 ## Alternatives
 
@@ -42,7 +49,7 @@ kit solves it once, generically.
 
 ## Consequences
 
-- The load check is model-followed, best effort, like every always-on rule; it is the one line that still loads when the
-  plugin does not.
+- The `CLAUDE.md` hint is model-followed and fires about half the time; the hook is the reliable layer, but it exists only where
+  someone opted in, and it cannot see a plugin that is installed and on yet whose hook failed to inject (Codex never runs it).
 - Codex does not read `CLAUDE.md`, so the check does not run there; only the hook-trust reminder applies.
-- Not verified here: that Codex hook trust can be detected from files (it cannot, as far as the docs say).
+- Not verified here: the SessionStart output shape beyond the general hook output rules (the docs page was read up to its general rules); that Codex hook trust can be detected from files (it cannot, as far as the docs say).
