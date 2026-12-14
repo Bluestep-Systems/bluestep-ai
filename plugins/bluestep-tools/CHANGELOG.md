@@ -11,6 +11,17 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.65.2] — 2026-12-14
+
+### Changed
+
+- **`gotchas/recordquery-session-unit.md` is cut down to what the Docs lack.** The rule and the
+  fix (set a query's unit on every request, never from an id written into the code) are now in
+  the [Docs](https://gateway.bluestep.net/support/docs), "Write an endpoint script", section "A
+  query reads the session's current unit". The plugin page keeps what was reported and not run:
+  the unit follows the last site or page the user loaded, a Git Site inherits it, and a
+  top-level query as a source for the unit.
+
 ## [plugin 0.65.1] — 2026-12-14
 
 ### Changed
