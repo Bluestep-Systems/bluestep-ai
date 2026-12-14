@@ -11,6 +11,18 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.62.0] — 2026-12-14
+
+### Removed
+
+- **Answers no longer end with a "Not verified" list.** The `## Answering` section of the project
+  rules file (`skills/b6p-setup/templates/AGENTS.md.template`) loses two bullets: the last list of
+  claims not checked in the session, and the list of unchecked facts under a draft for someone
+  else. The opt-in **Plain answers** output style loses its "What you did not check" section. In
+  14 days of one maintainer's sessions the list closed about four answers in ten and made them
+  longer to read. The rules template goes to 9; `/b6p-setup` offers the swap in a project on
+  template 8 or older, and the `rules-template` migration needs no other step for it.
+
 ## [plugin 0.61.0] — 2026-12-10
 
 ### Changed
