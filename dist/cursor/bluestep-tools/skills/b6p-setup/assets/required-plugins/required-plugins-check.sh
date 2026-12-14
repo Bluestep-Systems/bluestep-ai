@@ -68,9 +68,15 @@ missing=${missing# }; disabled=${disabled# }
 [ -n "$missing$disabled" ] || exit 0
 
 msg="This project needs plugins that are not loaded, so its team rules are not in this session."
-[ -n "$missing" ] && msg="$msg Not installed: $missing (run: claude plugin install <name> --scope user; the project's .claude/settings.json names the marketplace)."
-[ -n "$disabled" ] && msg="$msg Switched off for you in .claude/settings.local.json: $disabled."
-msg="$msg Fix it, then start a new session; /b6p-setup shows the details."
+if [ -n "$missing" ]; then
+  cmds=""; for id in $missing; do cmds="$cmds claude plugin install $id --scope user;"; done
+  msg="$msg Not installed: $missing. Run:${cmds} the project's .claude/settings.json names the marketplace if it is not registered yet."
+fi
+if [ -n "$disabled" ]; then
+  keys=""; for id in $disabled; do keys="$keys \\\"$id\\\","; done
+  msg="$msg Switched off for you in .claude/settings.local.json: remove the enabledPlugins entry${keys%,}."
+fi
+msg="$msg Then start a new session; /b6p-setup shows the details."
 ctx="Before any other work, tell the user in one line that these project plugins are not loaded and the project's rules from them are missing in this session. Not installed: ${missing:-none}. Switched off in .claude/settings.local.json: ${disabled:-none}. Then wait for their answer."
 printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$msg" "$ctx"
 exit 0

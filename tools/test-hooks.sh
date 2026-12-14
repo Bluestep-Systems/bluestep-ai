@@ -1673,6 +1673,11 @@ for parser in jq python3 python node; do
   if [ "$rc" = 0 ] && [[ "$out" == *'"systemMessage"'* ]]; then echo "  PASS  parser $parser alone on PATH reads the files and warns"; pass=$((pass+1)); else echo "  FAIL  parser $parser alone: rc=$rc ${out:0:100}"; fail=$((fail+1)); fi
   rm -rf "$RB"
 done
+echo '{"enabledPlugins":{"acme-rules@acme":true,"off-one@acme":true,"bad id;x@acme":true}}' > "$RT/p/.claude/settings.json"
+echo '{"enabledPlugins":{"off-one@acme":false}}' > "$RT/p/.claude/settings.local.json"
+mkdir -p "$RT/h/plugins"; echo '{"plugins":{"off-one@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
+out=$(CLAUDE_PROJECT_DIR="$RT/p" CLAUDE_CONFIG_DIR="$RT/h" sh "$RPC" 2>&1)
+if [[ "$out" == *"claude plugin install acme-rules@acme --scope user"* && "$out" == *'remove the enabledPlugins entry \"off-one@acme\"'* && "$out" != *"bad id"* && "$out" != *"install bad"* && "$out" != *"install id"* && "$out" != *"install x@acme"* ]]; then echo "  PASS  message carries the real install command per missing plugin and the key to remove; a bad id is in no command"; pass=$((pass+1)); else echo "  FAIL  commands in the message: ${out:0:300}"; fail=$((fail+1)); fi
 rm -rf "$RT"
 
 echo
