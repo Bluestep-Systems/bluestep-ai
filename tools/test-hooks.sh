@@ -479,6 +479,26 @@ pg "Bash: clean text" 0 "$B6" "$(jbash 'echo "call (395) 555-0142" > f.md')"
 pg "Bash: no write at all" 0 "$B6" "$(jbash 'git status && ls -la')"
 pg "Bash: phi-ok line" 0 "$B6" "$(jbash 'echo "fixture (395) 482-1335 phi-ok" > g.md')"
 pg "Bash: outside a B6P project" 0 "$NB" "$(jbash 'echo "(395) 482-1335" > h.md')"
+# The project root is found by walking up from the session folder.
+mkdir -p "$B6/U123456/Comp/draft" "$NB/sub/deeper" "$AG/docs"
+pg "walk-up: session in a component folder, write there" 2 "$B6/U123456/Comp/draft" "$(jw file_path "$B6/U123456/Comp/draft/README.md" content "$PHONE")"
+pg "walk-up: session in a subfolder, write at the project root" 2 "$B6/U123456/Comp" "$(jw file_path "$B6/notes.md" content "$PHONE")"
+pg "walk-up: a project marked only by AGENTS.md" 2 "$AG/docs" "$(jw file_path "$AG/docs/x.md" content "$PHONE")"
+pg "walk-up: skip paths count from the project root" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/.claude/scratch/dump.md" content "$PHONE")"
+pg "walk-up: Bash relative target counts from the project root" 2 "$B6/U123456" "$(jbash 'echo "(395) 482-1335" > notes.md')"
+printf '(395) 482-1335\n' > "$B6/.phi-allow"
+pg "walk-up: .phi-allow at the project root applies" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/U123456/Comp/README.md" content "$PHONE")"
+rm -f "$B6/.phi-allow"
+pg "walk-up: an unrelated folder stays silent" 0 "$NB/sub/deeper" "$(jw file_path "$NB/sub/deeper/notes.md" content "$PHONE")"
+out=$(jw file_path "$B6/U123456/Comp/notes.md" content "$PHONE" | HOME="$B6" CLAUDE_PROJECT_DIR="$B6/U123456/Comp" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  walk-up: never takes \$HOME as the project (stops below it)"; pass=$((pass+1));
+else echo "  FAIL  walk-up: \$HOME holding a U###### folder was taken as the project (exit $rc)"; fail=$((fail+1)); fi
+out=$(jw file_path "$B6/notes.md" content "$PHONE" | HOME="$B6" CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  walk-up: a session in \$HOME itself stays silent"; pass=$((pass+1));
+else echo "  FAIL  walk-up: a session in \$HOME was taken as a project (exit $rc)"; fail=$((fail+1)); fi
+out=$(cd "$B6/U123456/Comp" && jw file_path "$B6/notes.md" content "$PHONE" | env -u CLAUDE_PROJECT_DIR bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 2 ]; then echo "  PASS  walk-up: no CLAUDE_PROJECT_DIR, walks up from the working directory"; pass=$((pass+1));
+else echo "  FAIL  walk-up from PWD gave exit $rc"; fail=$((fail+1)); fi
 out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$NB" bash "$PG/phi-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 0 ]; then echo "  PASS  outside a B6P project the input is not even read"; pass=$((pass+1));
 else echo "  FAIL  outside a B6P project, unparseable input gave exit $rc"; fail=$((fail+1)); fi

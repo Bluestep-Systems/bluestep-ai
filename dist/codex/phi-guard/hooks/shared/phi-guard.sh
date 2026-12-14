@@ -12,25 +12,43 @@
 # placeholders. It never rewrites the text itself. The pre-commit hook /b6p-setup installs is the
 # gate for everything this one cannot see (hand edits, other tools, every other shell write).
 #
-# This is the phi-guard plugin's one hook. Silent outside B6P projects: the project root must hold
-# a U######/ unit folder or an AGENTS.md with the rules-template marker /b6p-setup writes (the text
-# "bluestep-tools rules-template") — the same test /b6p-setup uses.
+# This is the phi-guard plugin's one hook. Silent outside B6P projects. The project root is the
+# first folder, from the session folder up, that holds a U######/ unit folder or an AGENTS.md with
+# the rules-template marker /b6p-setup writes (the text "bluestep-tools rules-template") — the
+# same test /b6p-setup uses. The walk stops below $HOME and below the filesystem root: neither is
+# ever taken as a project.
 
-# The project root, with forward slashes for the file tests below (Git Bash reads C:/x and
-# //wsl.localhost/x fine; a backslash path it does not always).
-ROOT_RAW="${CLAUDE_PROJECT_DIR:-$PWD}"
-ROOT=$(printf '%s' "$ROOT_RAW" | tr '\\' '/')
+# _is_b6p <dir> -> 0 when <dir> is a B6P project root.
+_is_b6p() {
+  local d
+  for d in "$1"/U[0-9][0-9][0-9][0-9][0-9][0-9]; do
+    [ -d "$d" ] && return 0
+  done
+  [ -f "$1/AGENTS.md" ] && grep -q 'bluestep-tools rules-template' "$1/AGENTS.md" 2>/dev/null
+}
 
-# Not a B6P project: stay out of the way. This runs before the input is read, so outside a
-# project the hook costs next to nothing on Bash calls, which are many.
-is_b6p=""
-for d in "$ROOT"/U[0-9][0-9][0-9][0-9][0-9][0-9]; do
-  if [ -d "$d" ]; then is_b6p=1; break; fi
+# The project root: from the session folder up to the first B6P project, with forward slashes
+# for the file tests (Git Bash reads C:/x and //wsl.localhost/x fine; a backslash path it does
+# not always). A session started in a component folder, or in docs/, is still guarded. The walk
+# never checks $HOME (compared with -ef, so /c/Users/x and C:/Users/x are the same place), the
+# filesystem root or a bare drive: a stray U###### folder there must not turn every folder below
+# it into a project. No external command per step, so the walk is cheap on every Bash call.
+START=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | tr '\\' '/')
+while [ "${#START}" -gt 1 ] && [ "${START%/}" != "$START" ]; do START=${START%/}; done
+ROOT=""
+d=$START
+while [ -n "$d" ] && [ "$d" != "/" ]; do
+  case "$d" in [A-Za-z]:) break ;; esac
+  if [ -n "${HOME:-}" ] && [ "$d" -ef "$HOME" ]; then break; fi
+  if _is_b6p "$d"; then ROOT=$d; break; fi
+  p=${d%/*}
+  [ "$p" != "$d" ] || break
+  d=$p
 done
-if [ -z "$is_b6p" ] && [ -f "$ROOT/AGENTS.md" ] && grep -q 'bluestep-tools rules-template' "$ROOT/AGENTS.md" 2>/dev/null; then
-  is_b6p=1
-fi
-[ -n "$is_b6p" ] || exit 0
+
+# Not in a B6P project: stay out of the way. This runs before the input is read, so outside a
+# project the hook costs next to nothing on Bash calls, which are many.
+[ -n "$ROOT" ] || exit 0
 
 HOOK_NAME="phi-guard"
 HOOK_DIR="${BASH_SOURCE[0]%/*}"

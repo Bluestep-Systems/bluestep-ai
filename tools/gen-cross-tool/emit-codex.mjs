@@ -965,9 +965,9 @@ const GUARDRAIL_NOTES = {
   'block-generated-files.sh':
     '(The `Bash`-matcher `block-tsc` hook that proved this path live was removed in 0.37.0.)',
   'phi-guard.sh':
-    'blocks a write that looks like real client data in a B6P project. The project root is the hook\'s ' +
-    'working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live seat; the git `pre-commit` ' +
-    'check is the gate either way',
+    'blocks a write that looks like real client data in a B6P project. The project root is the first B6P ' +
+    'project at or above the hook\'s working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live ' +
+    'seat; the git `pre-commit` check is the gate either way',
   'phi-guard.sh:shell':
     'checks the obvious shell file writes (a heredoc, echo or printf into `>` / `>>` or `tee`) the same way, ' +
     'in its own wrapper (`phi-guard-bash-codex.sh`); every other shell write is left to the git `pre-commit` ' +

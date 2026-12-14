@@ -310,8 +310,8 @@ const GUARDRAIL_NOTES = {
   'block-generated-files.sh': '**Blocks** before the edit lands (pending the live check below)',
   'phi-guard.sh':
     '**Blocks** a write that looks like real client data in a B6P project (pending the live check below). ' +
-    "The project root is the hook's working directory, since Cursor sets no `CLAUDE_PROJECT_DIR`; if that is " +
-    'not the project, the hook stays silent and the git `pre-commit` check is the gate. Its Claude Code `Bash` check (file writes in shell commands) is not wired on Cursor: a ' +
+    "The project root is the first B6P project at or above the hook's working directory, since Cursor sets no " +
+    '`CLAUDE_PROJECT_DIR`; if there is none, the hook stays silent and the git `pre-commit` check is the gate. Its Claude Code `Bash` check (file writes in shell commands) is not wired on Cursor: a ' +
     'Shell hook would answer `allow` to every other command (see token-guard); the `pre-commit` check covers those',
   'canary.sh': "Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Cursor",
   'docs-refresh.sh':
