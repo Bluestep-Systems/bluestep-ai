@@ -461,6 +461,27 @@ pg ".phi-allow literal does not cover another number" 2 "$B6" "$(jw file_path "$
 printf '*\n' > "$B6/.phi-allow"
 pg "allows everything with .phi-allow *" 0 "$B6" "$(jw file_path "$B6/README.md" content "$PHONE (CL) Testcase, Alpha")"
 rm -f "$B6/.phi-allow"
+# Bash calls: the obvious file writes in a command are checked; everything else passes.
+jbash() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+pg "Bash: heredoc into a file (cat > f <<'EOF')" 2 "$B6" "$(jbash "$(printf 'cat > notes.md <<%sEOF%s\nfirst\ncall (395) 482-1335\nEOF' "'" "'")")"
+pg "Bash: heredoc with tee, <<-" 2 "$B6" "$(jbash "$(printf 'tee -a U123456/a.md <<-END\n\tDOB: 3/12/1984\n\tEND')")"
+pg "Bash: heredoc piped to tee" 2 "$B6" "$(jbash "$(printf 'cat <<EOF | tee b.md >/dev/null\nMRN: 4417-2209\nEOF')")"
+pg "Bash: echo >>" 2 "$B6" "$(jbash 'cd x && echo "mail alpha.testcase@someclinic-invented.org" >> "docs/my notes.md"')"
+pg "Bash: printf with \\n | tee" 2 "$B6" "$(jbash "printf 'x\\nSSN 412-36-7781\\n' | tee c.md")"
+pg "Bash: an absolute path inside the project" 2 "$B6" "$(jbash "echo '395 482 1335' > $B6/d.md")"
+pg "Bash: heredoc into a program, not a file" 0 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(\"(395) 482-1335\")\nEOF\necho done')")"
+pg "Bash: echo into a pipe that is not tee" 0 "$B6" "$(jbash 'echo "(395) 482-1335" | grep 395; echo ok > e.md')"
+pg "Bash: echo to stderr or /dev/null" 0 "$B6" "$(jbash 'echo "(395) 482-1335" >&2; echo "(395) 482-1335" > /dev/null')"
+pg "Bash: a 2> redirect is not the text's target" 0 "$B6" "$(jbash 'grep -r "(395) 482-1335" . 2> err.md')"
+pg "Bash: write under .claude/scratch/" 0 "$B6" "$(jbash "$(printf 'cat > .claude/scratch/dump.md <<EOF\n(395) 482-1335\nEOF')")"
+pg "Bash: write outside the project" 0 "$B6" "$(jbash "echo '(395) 482-1335' > $NB/x.md")"
+pg "Bash: clean text" 0 "$B6" "$(jbash 'echo "call (395) 555-0142" > f.md')"
+pg "Bash: no write at all" 0 "$B6" "$(jbash 'git status && ls -la')"
+pg "Bash: phi-ok line" 0 "$B6" "$(jbash 'echo "fixture (395) 482-1335 phi-ok" > g.md')"
+pg "Bash: outside a B6P project" 0 "$NB" "$(jbash 'echo "(395) 482-1335" > h.md')"
+out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$NB" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  outside a B6P project the input is not even read"; pass=$((pass+1));
+else echo "  FAIL  outside a B6P project, unparseable input gave exit $rc"; fail=$((fail+1)); fi
 out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unparseable input blocks"; pass=$((pass+1));
 else echo "  FAIL  unparseable input gave exit $rc"; fail=$((fail+1)); fi
@@ -986,6 +1007,15 @@ else
   PGW="$ROOT/dist/codex/phi-guard/hooks/phi-guard-codex.sh"
   NB=$(mktemp -d)
   c "phi-guard wrapper: apply_patch outside a B6P project → allow" allow "$(cd "$NB" && pj apply_patch command '*** Begin Patch\n*** Add File: notes.md\n+hello\n*** End Patch' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGW" | dec)"
+  # phi-guard's Bash check runs through its own shell wrapper (the edit wrapper ignores Bash).
+  PGB="$ROOT/dist/codex/phi-guard/hooks/phi-guard-bash-codex.sh"
+  P6=$(mktemp -d); mkdir -p "$P6/U123456"
+  if [ ! -f "$PGB" ]; then echo "  FAIL  $PGB missing — run npm run gen"; fail=$((fail+1)); else
+    c "phi-guard Bash wrapper: echo of a phone into a file in a B6P project → deny" deny "$(cd "$P6" && pj Bash command 'echo "(395) 482-1335" > notes.md' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+    c "phi-guard Bash wrapper: ls in a B6P project → allow" allow "$(cd "$P6" && pj Bash command 'ls -la' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+    c "phi-guard Bash wrapper: outside a B6P project → allow" allow "$(cd "$NB" && pj Bash command 'echo "(395) 482-1335" > notes.md' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+  fi
+  rm -rf "$P6"
   rmdir "$NB" 2>/dev/null
 fi
 

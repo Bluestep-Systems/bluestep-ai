@@ -7,13 +7,30 @@
 # While debugging, agents copy real phone numbers, emails and record titles into docs, specs,
 # comments and README examples, and from there they land in git history, where cleaning them up
 # is expensive. This hook runs the shared detector (lib/phi-detect.sh) on the text an Edit or
-# Write is about to put in a file and blocks with exit 2, so the agent rewrites it with
+# Write is about to put in a file, or that a Bash command writes the obvious way (a heredoc, an
+# echo or printf into > / >> or tee), and blocks with exit 2, so the agent rewrites it with
 # placeholders. It never rewrites the text itself. The pre-commit hook /b6p-setup installs is the
-# gate for everything this one cannot see (hand edits, other tools).
+# gate for everything this one cannot see (hand edits, other tools, every other shell write).
 #
 # This is the phi-guard plugin's one hook. Silent outside B6P projects: the project root must hold
 # a U######/ unit folder or an AGENTS.md with the rules-template marker /b6p-setup writes (the text
 # "bluestep-tools rules-template") — the same test /b6p-setup uses.
+
+# The project root, with forward slashes for the file tests below (Git Bash reads C:/x and
+# //wsl.localhost/x fine; a backslash path it does not always).
+ROOT_RAW="${CLAUDE_PROJECT_DIR:-$PWD}"
+ROOT=$(printf '%s' "$ROOT_RAW" | tr '\\' '/')
+
+# Not a B6P project: stay out of the way. This runs before the input is read, so outside a
+# project the hook costs next to nothing on Bash calls, which are many.
+is_b6p=""
+for d in "$ROOT"/U[0-9][0-9][0-9][0-9][0-9][0-9]; do
+  if [ -d "$d" ]; then is_b6p=1; break; fi
+done
+if [ -z "$is_b6p" ] && [ -f "$ROOT/AGENTS.md" ] && grep -q 'bluestep-tools rules-template' "$ROOT/AGENTS.md" 2>/dev/null; then
+  is_b6p=1
+fi
+[ -n "$is_b6p" ] || exit 0
 
 HOOK_NAME="phi-guard"
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
@@ -61,20 +78,6 @@ _norm() {
   printf '%s' "$p"
 }
 
-# The project root, with forward slashes for the file tests below (Git Bash reads C:/x and
-# //wsl.localhost/x fine; a backslash path it does not always).
-ROOT_RAW="${CLAUDE_PROJECT_DIR:-$PWD}"
-ROOT=$(printf '%s' "$ROOT_RAW" | tr '\\' '/')
-
-# Not a B6P project: stay out of the way.
-is_b6p=""
-for d in "$ROOT"/U[0-9][0-9][0-9][0-9][0-9][0-9]; do
-  if [ -d "$d" ]; then is_b6p=1; break; fi
-done
-if [ -z "$is_b6p" ] && [ -f "$ROOT/AGENTS.md" ] && grep -q 'bluestep-tools rules-template' "$ROOT/AGENTS.md" 2>/dev/null; then
-  is_b6p=1
-fi
-[ -n "$is_b6p" ] || exit 0
 
 # file_path / path: Claude Code and Codex. target_file / relative_workspace_path: the names
 # Cursor's agent tools have used (see block-generated-files.sh). Text: content (Write),
@@ -82,73 +85,244 @@ fi
 # path key is notebook_path), and for MultiEdit the new_string of each entry in edits — never an
 # old_string, so an edit that takes client data OUT of a file is not blocked for the text it
 # removes. The line numbers a MultiEdit block reports count through those new_strings in order.
+# A Bash call has no path, only a command; the shell part at the end reads it.
 FILE=$(hook_field_path file_path path target_file relative_workspace_path notebook_path)
-TEXT=$(hook_field content new_string new_source)
-[ -n "$TEXT" ] || TEXT=$(hook_field_items edits new_string)
-[ -n "$TEXT" ] || exit 0
-
-# Where the file is, relative to the project root. A relative path is taken as inside the root.
-F=$(_norm "$FILE")
-R=$(_norm "$ROOT")
-case "$F" in
-  /*)
-    if [ "$R" = "/" ]; then
-      REL=${F#/}
-    else
-      case "$F/" in
-        "$R"/*) REL=${F#"$R"} ; REL=${REL#/} ;;
-        *) exit 0 ;;  # outside the project: memory files, temp files — never committed from here
-      esac
-    fi ;;
-  *) REL=$F ;;
-esac
-while [ "${REL#./}" != "$REL" ]; do REL=${REL#./}; done
-
-# Paths that are allowed to hold anything: the scratch folder (git-ignored, for real data while
-# debugging), platform-generated and build output, dependencies, lockfiles, and the allowlist.
-case "/$REL" in
-  */.claude/scratch/* | */declarations/* | */.build/* | */static/assets/* | */node_modules/*) exit 0 ;;
-  */package-lock.json | */yarn.lock | */pnpm-lock.yaml) exit 0 ;;
-esac
-[ "$REL" = "$ALLOW_NAME" ] && exit 0
-
-[ "${#TEXT}" -gt "$MAX_BYTES" ] && exit 0
-
-DETECT="$HOOK_DIR/lib/phi-detect.sh"
-if [ ! -f "$DETECT" ]; then
-  echo "BLOCKED: the BlueStep client-data hook could not find its detector ($DETECT), so it cannot check this write. Reinstall or update the phi-guard plugin." >&2
-  exit 2
+CMD=""
+[ -n "$FILE" ] || CMD=$(hook_field command)
+if [ -z "$CMD" ]; then
+  TEXT=$(hook_field content new_string new_source)
+  [ -n "$TEXT" ] || TEXT=$(hook_field_items edits new_string)
+  [ -n "$TEXT" ] || exit 0
 fi
 
-ALLOW_ARGS=()
-[ -f "$ROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$ROOT/$ALLOW_NAME")
+# check_one: FILE and TEXT hold one write. Returns when it is fine; blocks (exit 2) when not.
+check_one() {
+  local F R REL FOUND rc n line kind masked
+  # Where the file is, relative to the project root. A relative path is taken as inside the root.
+  F=$(_norm "$FILE")
+  R=$(_norm "$ROOT")
+  case "$F" in
+    /*)
+      if [ "$R" = "/" ]; then
+        REL=${F#/}
+      else
+        case "$F/" in
+          "$R"/*) REL=${F#"$R"} ; REL=${REL#/} ;;
+          *) return 0 ;;  # outside the project: memory files, temp files — never committed from here
+        esac
+      fi ;;
+    *) REL=$F ;;
+  esac
+  while [ "${REL#./}" != "$REL" ]; do REL=${REL#./}; done
 
-FOUND=$(printf '%s\n' "$TEXT" | sh "$DETECT" "${ALLOW_ARGS[@]}" 2>&1)
-rc=$?
-case "$rc" in
-  0) exit 0 ;;
-  1) ;;
-  *)
-    echo "BLOCKED: the BlueStep client-data detector failed (exit $rc), so this write could not be checked. Reinstall or update the phi-guard plugin. Detector said: ${FOUND:0:200}" >&2
-    exit 2 ;;
+  # Paths that are allowed to hold anything: the scratch folder (git-ignored, for real data while
+  # debugging), platform-generated and build output, dependencies, lockfiles, and the allowlist.
+  case "/$REL" in
+    */.claude/scratch/* | */declarations/* | */.build/* | */static/assets/* | */node_modules/*) return 0 ;;
+    */package-lock.json | */yarn.lock | */pnpm-lock.yaml) return 0 ;;
+  esac
+  [ "$REL" = "$ALLOW_NAME" ] && return 0
+
+  [ "${#TEXT}" -gt "$MAX_BYTES" ] && return 0
+
+  DETECT="$HOOK_DIR/lib/phi-detect.sh"
+  if [ ! -f "$DETECT" ]; then
+    echo "BLOCKED: the BlueStep client-data hook could not find its detector ($DETECT), so it cannot check this write. Reinstall or update the phi-guard plugin." >&2
+    exit 2
+  fi
+
+  ALLOW_ARGS=()
+  [ -f "$ROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$ROOT/$ALLOW_NAME")
+
+  FOUND=$(printf '%s\n' "$TEXT" | sh "$DETECT" "${ALLOW_ARGS[@]}" 2>&1)
+  rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) ;;
+    *)
+      echo "BLOCKED: the BlueStep client-data detector failed (exit $rc), so this write could not be checked. Reinstall or update the phi-guard plugin. Detector said: ${FOUND:0:200}" >&2
+      exit 2 ;;
+  esac
+
+  # Findings: "<line>\t<kind>\t<masked>" — the value is already cut to two characters, so the
+  # message never echoes the data back into the transcript.
+  {
+    if [ -n "$CMD" ]; then
+      echo "BLOCKED: this command writes what looks like real client data to '${FILE:-a file}' (line numbers count from the first line it writes there). Values are cut short on purpose:"
+    else
+      echo "BLOCKED: this write to '${FILE:-the file}' has what looks like real client data. Values are cut short on purpose:"
+    fi
+    n=0
+    while IFS=$'\t' read -r line kind masked; do
+      [ -n "$kind" ] || continue
+      n=$((n+1))
+      [ "$n" -le 10 ] && echo "  line $line: $kind $masked"
+    done <<< "$FOUND"
+    [ "$n" -gt 10 ] && echo "  ... and $((n-10)) more"
+    echo "Project files get committed, so real client or contact data does not go in them. Instead:"
+    echo "  - use placeholders: <client A>, a 555-01xx phone number, name@example.com"
+    echo "  - keep real data you need for debugging in .claude/scratch/ (git-ignored, not checked)"
+    echo "  - if this is test data that only looks real, add phi-ok to the line"
+    echo "  - if it is a public number or domain (the org's own front desk), list it in $ALLOW_NAME at the project root (the number as is, or domain:<domain>)"
+    echo "More: the bluestep-reference skill, conventions/client-data.md."
+  } >&2
+  exit 2
+}
+
+if [ -z "$CMD" ]; then
+  check_one
+  exit 0
+fi
+
+# A Bash call. Only the obvious ways a command writes a file are read: a heredoc whose command
+# sends its output to a file (cat > f <<EOF, tee f <<EOF, cat <<EOF | tee f), and echo / printf
+# into > / >> or | tee. Each gives a target and the text that lands there, checked like an
+# Edit. Everything else a command can do (sed -i, cp, curl -o, a script, text built up in a
+# variable first, a program that writes the file itself) is not parsed here: the pre-commit
+# check sees what of it gets committed. A target with a variable in it is taken as it is, so
+# $X/notes.md counts as inside the project and gets checked.
+case "$CMD" in
+  *'<<'* | *'>'* | *tee*) ;;
+  *) exit 0 ;;
 esac
+[ "${#CMD}" -gt "$MAX_BYTES" ] && exit 0
+WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
+  # Find the obvious file writes in a shell command and print, for each, "P\t<target>" then one
+  # "T\t<line>" per line of text that would land in the file. Everything else is left alone.
+  function emit_target(t) { printf "P\t%s\n", t }
+  function emit_text(s,   n, parts, i) {
+    gsub(/\\n/, "\n", s); gsub(/\\t/, " ", s)
+    n = split(s, parts, "\n")
+    for (i = 1; i <= n; i++) printf "T\t%s\n", parts[i]
+  }
+  # word_at(s, i) -> one shell word starting at i (quotes removed), sets WEND to the index after it.
+  function word_at(s, i,   c, q, out) {
+    out = ""; q = ""
+    while (i <= length(s)) {
+      c = substr(s, i, 1)
+      if (q != "") { if (c == q) q = ""; else out = out c; i++; continue }
+      if (c == "\047" || c == "\"") { q = c; i++; continue }
+      if (c ~ /[ \t;|&<>()]/) break
+      if (c == "\\" && i < length(s)) { out = out substr(s, i + 1, 1); i += 2; continue }
+      out = out c; i++
+    }
+    WEND = i
+    return out
+  }
+  function skip_blanks(s, i) { while (i <= length(s) && substr(s, i, 1) ~ /[ \t]/) i++; return i }
+  # redir_at(s, i) -> with s[i] == ">", the file this redirect writes to, or "" for >& and >(.
+  # Sets REND to the index after it.
+  function redir_at(s, i,   t) {
+    if (substr(s, i + 1, 1) == ">") i++
+    if (substr(s, i + 1, 1) == "&" || substr(s, i + 1, 1) == "(") { REND = i + 2; return "" }
+    t = word_at(s, skip_blanks(s, i + 1)); REND = WEND
+    return t
+  }
+  # fd_before(s, i) -> the file descriptor digit written right before the ">" at i ("2>"), or "".
+  function fd_before(s, i,   p) {
+    p = substr(s, i - 1, 1)
+    if (i > 1 && p ~ /[0-9]/ && (i == 2 || substr(s, i - 2, 1) ~ /[ \t]/)) return p
+    return ""
+  }
+  # tee_at(s, i) -> with s[i] == "|", the first file of a "| tee [-a] <file>" right after it, or "".
+  function tee_at(s, i,   p) {
+    p = skip_blanks(s, i + 1)
+    if (substr(s, p, 3) != "tee" || substr(s, p + 3, 1) !~ /[ \t]/) return ""
+    p = skip_blanks(s, p + 3)
+    while (substr(s, p, 1) == "-") { word_at(s, p); p = skip_blanks(s, WEND) }
+    return word_at(s, p)
+  }
+  # target_on(line) -> the file a heredoc line writes to: its first stdout redirect, a "tee <file>"
+  # at the start of a command, or a "| tee <file>"; "" when there is none.
+  function target_on(s,   i, c, q, fd, t) {
+    q = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (q != "") { if (c == q) q = ""; continue }
+      if (c == "\047" || c == "\"") { q = c; continue }
+      if (c == ">") {
+        fd = fd_before(s, i)
+        t = redir_at(s, i); i = REND - 1
+        if (t != "" && (fd == "" || fd == "1")) return t
+        continue
+      }
+      if (c == "|") { t = tee_at(s, i); if (t != "") return t; continue }
+      if (substr(s, i, 4) ~ /^tee[ \t]/ && (i == 1 || substr(s, i - 1, 1) ~ /[ \t;&(]/)) {
+        t = tee_at(" " substr(s, i), 1); if (t != "") return t
+      }
+    }
+    return ""
+  }
+  # echo_writes(line): every echo/printf on the line whose output goes to a file, through a
+  # redirect in the same command or a "| tee <file>" right after it.
+  function echo_writes(s,   off, st, i, c, q, txt, t, fd) {
+    off = 0
+    while (match(substr(s, off + 1), /(^|[ \t;&|(])(echo|printf)[ \t]/)) {
+      st = off + RSTART + RLENGTH
+      txt = ""; q = ""; t = ""
+      for (i = st; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (q != "") { if (c == q) q = ""; else txt = txt c; continue }
+        if (c == "\047" || c == "\"") { q = c; continue }
+        if (c == ";" || c == "&" || c == ")") break
+        if (c == ">") {
+          fd = fd_before(s, i)
+          if (fd != "") txt = substr(txt, 1, length(txt) - 1)
+          c = redir_at(s, i); i = REND - 1
+          if (c != "" && (fd == "" || fd == "1") && t == "") t = c
+          continue
+        }
+        if (c == "|") { if (t == "") t = tee_at(s, i); break }
+        txt = txt c
+      }
+      if (t != "") { emit_target(t); emit_text(txt) }
+      off = i
+      if (off >= length(s)) break
+    }
+  }
+  BEGIN { inbody = 0 }
+  {
+    line = $0; sub(/\r$/, "", line)
+    if (inbody) {
+      chk = line
+      if (strip) sub(/^\t+/, "", chk)
+      if (chk == delim) { inbody = 0; next }
+      if (capture) printf "T\t%s\n", line
+      next
+    }
+    # A heredoc: <<WORD, <<-WORD, or the word quoted (not <<< here-strings).
+    h = index(line, "<<")
+    while (h > 0 && substr(line, h + 2, 1) == "<") { nh = index(substr(line, h + 3), "<<"); h = nh ? h + 2 + nh : 0 }
+    if (h > 0) {
+      p = h + 2; strip = 0
+      if (substr(line, p, 1) == "-") { strip = 1; p++ }
+      delim = word_at(line, skip_blanks(line, p))
+      if (delim != "") {
+        t = target_on(line)
+        inbody = 1; capture = (t != "")
+        if (capture) emit_target(t)
+        next
+      }
+    }
+    echo_writes(line)
+  }
+' 2>/dev/null) || {
+  echo "BLOCKED: the BlueStep client-data hook could not read the file writes in this command (awk failed), so it cannot check them. Reinstall or update the phi-guard plugin, or check that awk runs." >&2
+  exit 2
+}
+[ -n "$WRITES" ] || exit 0
 
-# Findings: "<line>\t<kind>\t<masked>" — the value is already cut to two characters, so the
-# message never echoes the data back into the transcript.
-{
-  echo "BLOCKED: this write to '${FILE:-the file}' has what looks like real client data. Values are cut short on purpose:"
-  n=0
-  while IFS=$'\t' read -r line kind masked; do
-    [ -n "$kind" ] || continue
-    n=$((n+1))
-    [ "$n" -le 10 ] && echo "  line $line: $kind $masked"
-  done <<< "$FOUND"
-  [ "$n" -gt 10 ] && echo "  ... and $((n-10)) more"
-  echo "Project files get committed, so real client or contact data does not go in them. Instead:"
-  echo "  - use placeholders: <client A>, a 555-01xx phone number, name@example.com"
-  echo "  - keep real data you need for debugging in .claude/scratch/ (git-ignored, not checked)"
-  echo "  - if this is test data that only looks real, add phi-ok to the line"
-  echo "  - if it is a public number or domain (the org's own front desk), list it in $ALLOW_NAME at the project root (the number as is, or domain:<domain>)"
-  echo "More: the bluestep-reference skill, conventions/client-data.md."
-} >&2
-exit 2
+# "P<tab><target>" starts a write, "T<tab><line>" adds a line to its text.
+FILE=""; TEXT=""; have=""
+while IFS= read -r rec; do
+  case "$rec" in
+    P$'\t'*)
+      [ -z "$have" ] || check_one
+      FILE=${rec#P?}; TEXT=""; have=1
+      case "$FILE" in "~/"*) FILE="$HOME/${FILE#"~/"}" ;; esac ;;
+    T$'\t'*)
+      if [ -n "$TEXT" ]; then TEXT="$TEXT"$'\n'"${rec#T?}"; else TEXT="${rec#T?}"; fi ;;
+  esac
+done <<< "$WRITES"
+[ -z "$have" ] || check_one
+exit 0

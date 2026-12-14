@@ -622,8 +622,7 @@ const blockedText = (plugin, script, what, why, fix = `Reinstall or update the $
 // PATH entry names. Without one it cannot run the guardrail, so the shell
 // launcher denies (fail closed) and the edit launcher denies a file edit and
 // lets every other call through.
-function hookLauncherCmd(plugin, script, kind) {
-  const wrapper = script.replace(/\.sh$/, '-codex.sh');
+function hookLauncherCmd(plugin, script, kind, wrapper) {
   // No %, !, &, |, < or > in this text: cmd.exe echoes it as it is.
   const denyLine = (what) =>
     `echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED: the BlueStep guardrail hook (${script}) cannot find Git for Windows to run in, so it cannot tell whether this ${what} is safe. Install Git for Windows (the machine bootstrap does it), then retry."}}`;
@@ -669,6 +668,14 @@ if not "%DRIVE%"==":\\" if not "%HEAD%"=="\\\\" exit /b 0
 if exist "%ENTRY%\\git.exe" if exist "%ENTRY%\\..\\bin\\sh.exe" set "SH=%ENTRY%\\..\\bin\\sh.exe"
 exit /b 0
 `;
+}
+
+// The wrapper file for one script in one group. A script wired for edits AND for Bash (phi-guard:
+// Edit|Write plus Bash) gets two wrappers of different kinds, so the Bash one is named apart:
+// <name>-bash-codex.sh beside <name>-codex.sh.
+function wrapperName(script, kind, groups) {
+  const twice = groups.some((g) => g.kind !== kind && g.scripts.includes(script));
+  return script.replace(/\.sh$/, twice && kind === 'shell' ? '-bash-codex.sh' : '-codex.sh');
 }
 
 // Generated POSIX-sh wrapper around one shared guardrail script. `kind` is
@@ -961,6 +968,11 @@ const GUARDRAIL_NOTES = {
     'blocks a write that looks like real client data in a B6P project. The project root is the hook\'s ' +
     'working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live seat; the git `pre-commit` ' +
     'check is the gate either way',
+  'phi-guard.sh:shell':
+    'checks the obvious shell file writes (a heredoc, echo or printf into `>` / `>>` or `tee`) the same way, ' +
+    'in its own wrapper (`phi-guard-bash-codex.sh`); every other shell write is left to the git `pre-commit` ' +
+    'check. Like every shell wrapper it fails closed on every `Bash` call in a B6P project; outside one the ' +
+    'shared script exits before reading anything',
   'canary.sh': "Claude Code-only SessionStart check; `shared/canary.sh` ships but nothing runs it on Codex",
   'docs-refresh.sh':
     'Claude Code-only `SessionStart` refresh of the local Docs copy; `shared/docs-refresh.sh` ships but nothing ' +
@@ -1000,14 +1012,15 @@ function guardrailRows(plugin, groups) {
   const wired = [];
   for (const group of groups) {
     for (const script of group.scripts) {
-      if (!wired.some((w) => w.script === script)) wired.push({ script, matcher: group.matcher, kind: group.kind });
+      if (!wired.some((w) => w.script === script && w.kind === group.kind)) wired.push({ script, matcher: group.matcher, kind: group.kind });
     }
   }
   const unwired = scripts
     .filter((s) => !wired.some((w) => w.script === s))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const note = (script) => {
-    const text = GUARDRAIL_NOTES[script];
+  // A script wired twice (edit and shell) has a second note under "<script>:shell".
+  const note = (script, kind) => {
+    const text = (kind && GUARDRAIL_NOTES[`${script}:${kind}`]) ?? GUARDRAIL_NOTES[script];
     if (text === undefined) {
       throw new Error(`emit-codex: ${plugin.dir}/hooks/${script}: no GUARDRAIL_NOTES entry — say what it does on Codex`);
     }
@@ -1016,12 +1029,14 @@ function guardrailRows(plugin, groups) {
   const rows = [];
   let lastKind;
   for (const { script, matcher, kind } of wired) {
-    const text = note(script);
+    const text = note(script, kind);
     const status = kind === lastKind
       ? `Same wrapper shape; ${text}`
       : `${WRAPPER_SHAPE[kind]}${text ? ` ${text[0].toUpperCase()}${text.slice(1)}` : ''}`;
     lastKind = kind;
-    rows.push(`| ${script.replace(/\.sh$/, '')} | ${matcher ? `\`${matcher}\`` : '*(none)*'} | ${status} |`);
+    const twice = wired.filter((w) => w.script === script).length > 1;
+    const label = `${script.replace(/\.sh$/, '')}${twice && kind === 'shell' ? ' (Bash)' : ''}`;
+    rows.push(`| ${label} | ${matcher ? `\`${matcher}\`` : '*(none)*'} | ${status} |`);
   }
   for (const script of unwired) {
     rows.push(`| ${script.replace(/\.sh$/, '')} | *(not wired)* | ${note(script)} |`);
@@ -1194,10 +1209,10 @@ function emitPlugin(plugin) {
       const entry = {};
       if (group.matcher) entry.matcher = group.matcher;
       entry.hooks = group.scripts.map((script) => {
-        const wrapper = script.replace(/\.sh$/, '-codex.sh');
+        const wrapper = wrapperName(script, group.kind, groups);
         files[`${out}/hooks/${wrapper}`] = { text: hookWrapper(plugin, script, group.kind), mode: 0o755 };
         // The Windows launcher beside it (codexHookCommand says why).
-        files[`${out}/hooks/${wrapper.replace(/\.sh$/, '.cmd')}`] = hookLauncherCmd(plugin, script, group.kind);
+        files[`${out}/hooks/${wrapper.replace(/\.sh$/, '.cmd')}`] = hookLauncherCmd(plugin, script, group.kind, wrapper);
         // One string for a POSIX shell and for PowerShell, both through
         // PLUGIN_ROOT (X3: commands run from the session cwd, so a
         // plugin-relative path never resolves).

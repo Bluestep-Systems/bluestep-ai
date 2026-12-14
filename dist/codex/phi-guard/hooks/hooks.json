@@ -8,6 +8,15 @@
             "command": "exec sh \"$PLUGIN_ROOT/hooks/phi-guard-codex.sh\"; cmd /d /c \"$env:PLUGIN_ROOT\\hooks\\phi-guard-codex.cmd\""
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec sh \"$PLUGIN_ROOT/hooks/phi-guard-bash-codex.sh\"; cmd /d /c \"$env:PLUGIN_ROOT\\hooks\\phi-guard-bash-codex.cmd\""
+          }
+        ]
       }
     ]
   }

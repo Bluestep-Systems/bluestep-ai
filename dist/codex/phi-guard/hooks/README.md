@@ -59,12 +59,18 @@ read) is a deny. It needs no jq: it reads the call with jq, python3, python or
 node, whichever runs. On Windows without Git for Windows the launcher cannot
 run the wrapper at all: it denies an `apply_patch` call and lets the rest
 through.
+A shell wrapper sees only `Bash` calls and **fails closed** on all of them: a
+missing shared script, no input, a crash, or no Git for Windows is a deny, not
+an allow. It needs no jq either (the shared script parses with jq, python3,
+python or node and blocks when none runs; the deny JSON is built with tr and
+sed).
 
 ## What is wired, and what is still provisional
 
 | Guardrail | Matcher | Status |
 |---|---|---|
 | phi-guard | *(none)* | Fires on every PreToolUse; the wrapper filters. Blocks a write that looks like real client data in a B6P project. The project root is the hook's working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live seat; the git `pre-commit` check is the gate either way |
+| phi-guard (Bash) | `Bash` | Fires on `Bash` calls only; stdin passes through unchanged. Checks the obvious shell file writes (a heredoc, echo or printf into `>` / `>>` or `tee`) the same way, in its own wrapper (`phi-guard-bash-codex.sh`); every other shell write is left to the git `pre-commit` check. Like every shell wrapper it fails closed on every `Bash` call in a B6P project; outside one the shared script exits before reading anything |
 
 The edit guardrail is matcher-less on purpose. Codex edits files
 through **`apply_patch`**, and the wrapper accepts two forms:
