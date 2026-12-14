@@ -213,8 +213,8 @@ What is specific to this plugin:
 - Its version is `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json); it is
   tagged `bluestep-tools-vX.Y.Z`, and its releases are the repo's "Latest". Tags from before the
   `plugins/` layout are `plugin-vX.Y.Z` and count as released versions of this plugin.
-- `crossTool` is on, so a change under `tools/gen-cross-tool/` needs a bump here too.
+- `crossTool` is on (in `tools/gen-cross-tool/cross-tool.json`), so a change under `tools/gen-cross-tool/` needs a fragment for this plugin too (`changes/README.md`).
 - If a release changes a hook, say so in the [changelog](CHANGELOG.md) entry — Codex users must
   re-trust hooks after a hook-changing update or the guardrails silently stop running.
-- This README ships with the plugin: editing it needs a version bump like any other file in this
+- This README ships with the plugin: editing it needs a fragment like any other file in this
   folder.

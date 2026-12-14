@@ -50,6 +50,13 @@ hold no client data.
    yet. Cross-tool output is opt-in per plugin with a top-level `"crossTool"` boolean in its
    manifest; the generator walks `plugins/*` and emits `dist/cursor/<name>/` and
    `dist/codex/<name>/` only for plugins that set it. Adding a plugin is a folder, not a repo.
+
+   *(**Amended 2026-12-11** by [`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md):
+   `crossTool` is no longer in the manifest; it is the per-plugin boolean in
+   `tools/gen-cross-tool/cross-tool.json`. Each version also gets a second tag,
+   `<name>--v<version>`, on the same commit. A merge that bumps a version is still the release, but
+   the bump now arrives in a reviewed release PR that folds `changes/<name>/` fragments into the
+   changelog; feature PRs add a fragment and do not bump.)*
 4. **Names stay.** The marketplace stays `bluestep` and every plugin keeps its name. Renaming a
    plugin would break the `enabledPlugins` keys in project settings, the plugin checks in the setup
    skills and the migrations, all in the same move. Two invariants follow, and any later change to
@@ -115,6 +122,8 @@ hold no client data.
   the canary line and `/b6p-setup` say so in the project, and the git check still runs.
 - A change to one plugin releases that plugin only. A change to the generator bumps every plugin
   with `"crossTool": true`.
+  *(Amended 2026-12-11: "bumps" now means "needs a fragment"; the release PR does the bump. See
+  [`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md).)*
 - The generator, CI and the hook tests walk `plugins/*`, so a new plugin needs a folder, a manifest
   with `crossTool`, and a marketplace entry; CI fails if folder name, manifest name and entry
   name disagree.

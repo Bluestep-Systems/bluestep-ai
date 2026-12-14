@@ -47,4 +47,4 @@ description: Execute one task from a feature spec. By default delegates implemen
 
 ## When all tasks are done
 
-Once every task is `[x]`, remind the user: propose a commit message (title + body) based on the diff per `CLAUDE.md`, and note any `CHANGELOG.md` (`plugins/bluestep-tools/CHANGELOG.md`, or `plugins/core-tools/CHANGELOG.md` for core-tools) / `TODO.md` updates that should accompany it. Do not run `git commit` unless the user says so.
+Once every task is `[x]`, remind the user: propose a commit message (title + body) based on the diff per `CLAUDE.md`, and check that every changed plugin has a changelog fragment under `changes/<plugin>/` (format: `changes/README.md`; never a version bump or a `CHANGELOG.md` edit) and note any `TODO.md` update that should accompany it. Do not run `git commit` unless the user says so.
