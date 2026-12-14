@@ -59,4 +59,5 @@ formEntry.optApplicableBsJsMergeReport("FID", "clientHeader") // custom-prop loo
 - The `__FID_<name>` encoding, `altIds()`, and `optApplicable*` lookups: BlueStep Docs,
   BlueStep.js (BSJS) → Merge reports, "Merge report URLs".
 - Invoking an on-demand formula by name (`runFormula` / the `FormulaScheduler` builder):
-  [bsjs-development.md](../bsjs-development.md) → "OnDemand / Field Formula".
+  BlueStep Docs, BlueStep.js (BSJS) → Formulas, "Start an on-demand formula" (the call takes the
+  on-demand Identifier, not the FID).

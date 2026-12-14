@@ -13,7 +13,7 @@ The skill POSTs to this endpoint (a concrete, live URL — not a placeholder). A
 FEEDBACK_ENDPOINT_URL="https://bluehq.bluestep.net/b/bspecs-feedback"
 ```
 
-**Scope check first.** This skill is for the **bluestep-tools plugin** (a skill is wrong, a hook misfires, a `bluestep-reference` file is misleading, a shipped `AGENTS.md` rule is stale, a missing capability), for the **bluestep-one plugin** (its build, reference or setup skill, its tab guard, a BlueStep One rule that holds for any component), or for a B6P rule general enough to belong in **every** project. For project-local B6P domain knowledge that only matters here, capture it locally instead — a rule specific to the project goes in the project's own `AGENTS.md`.
+**Scope check first.** This skill is for the **bluestep-tools plugin** (a skill is wrong, a hook misfires, a `bluestep-reference` file is misleading, a shipped `AGENTS.md` rule is stale, a missing capability), for the **bluestep-one plugin** (its build, reference or setup skill, its tab guard, a BlueStep One rule that holds for any component), or for a B6P rule general enough to belong in **every** project. A platform fact that is wrong or missing goes here too, but its fix now lands in the public BlueStep Docs, not in the plugin: name the Docs page in the description (the `bluestep-reference` skill keeps only the few files its `SKILL.md` lists). For project-local B6P domain knowledge that only matters here, capture it locally instead — a rule specific to the project goes in the project's own `AGENTS.md`.
 
 ## Steps
 

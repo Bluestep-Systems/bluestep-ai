@@ -33,7 +33,7 @@ If the user names files/components, use those. Otherwise Glob for recently modif
 
 ### Step 3 — Consult platform rules on demand
 
-When a BlueStep-specific quirk affects the explanation (why `.opt().orElse()` instead of `.get()`, why server/client code is split, endpoint output channel, etc.), open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read only the relevant file (under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`). Use it to explain *why*, but do not paste platform rules into the README.
+When a BlueStep-specific quirk affects the explanation (why `.opt().orElse()` instead of `.get()`, why server/client code is split, endpoint output channel, etc.), open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md`: it says where to read the BlueStep Docs, which hold most of these, and names the few files they lack. Read only the page or file that applies. Use it to explain *why*, but do not paste platform rules into the README.
 
 ### Step 4 — Fill in the README
 

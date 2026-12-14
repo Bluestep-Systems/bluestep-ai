@@ -31,6 +31,15 @@ data marker could be inserted from the browser pane.
   Each marker's `title` attribute names its type and owning form (`Field Edit: <field> / Form:
   <form>`). Read that instead of decoding ids.
 
-When you extend a RelateScript formula instead of porting it, it needs no per-field imports — see
-"RelateScript formulas need no per-field imports" in
-[reference/import-scope.md](../reference/import-scope.md) (as reported, not re-run).
+## Extending a RelateScript formula: no per-field imports
+
+As reported 2026-10, not re-run here. A BSJS script needs each field it reads granted to it
+(BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Decide where a form or field import
+goes"). A RelateScript formula works differently: once a form is attached with a formula id, the
+formula reads every field of that form that has a formula id, with no per-field step. A field
+with no formula id can't be named, the same as in BSJS, where it does not show in the
+declarations.
+
+So when a change extends an existing RelateScript formula instead of porting it, don't plan
+per-field imports. Check only that the form is attached and that the formula's scope reaches the
+right records.

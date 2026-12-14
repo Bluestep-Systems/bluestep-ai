@@ -116,7 +116,7 @@ Cross-record writes need the target form set writable in the import settings on 
 
 ## Starting an on-demand formula by name
 
-**The named `runFormula("name")` is the OnDemand trigger.** In RelateScript, `runFormula("name")` / `System.runFormula("name")` dispatches the named OnDemand formula to the task pod, detached from the current save transaction — it does not run the target inline within the save, so the caller needs no async handling. (Distinct from RelateScript's **no-arg** `runFormula()`, which synchronously computes a field formula's own value and dispatches nothing; BsJs declares no no-arg form.) Execution characteristics (task pod, ~5 s scheduler-queue delay) and the BsJs payload-carrying `FormulaScheduler` builder (`<formEntry>.runFormula(fid).message(…).start()`, inside try/catch, checking the string `start()` returns) are in [bsjs-development.md](../bsjs-development.md) → "OnDemand / Field Formula". How the target formula acquires the name that resolves it: [fid-alternate-identifier](fid-alternate-identifier.md).
+**The named `runFormula("name")` is the OnDemand trigger.** In RelateScript, `runFormula("name")` / `System.runFormula("name")` dispatches the named OnDemand formula to the task pod, detached from the current save transaction — it does not run the target inline within the save, so the caller needs no async handling. (Distinct from RelateScript's **no-arg** `runFormula()`, which synchronously computes a field formula's own value and dispatches nothing; BsJs declares no no-arg form.) The BsJs `FormulaScheduler` builder (`<formEntry>.runFormula("<identifier>").message(…).start()`, inside try/catch, checking the string `start()` returns) and when the run starts: BlueStep Docs, BlueStep.js (BSJS) → Formulas, "Start an on-demand formula". How the target formula acquires the name that resolves it: [fid-alternate-identifier](fid-alternate-identifier.md).
 
 ## Merge Report Client-Side Integration
 
@@ -175,4 +175,4 @@ document.addEventListener('DOMContentLoaded', function() {
   The other ways to write a date or a date-time field are in the BlueStep Docs, BlueStep.js (BSJS) → Dates, times and ids.
 - **There is no `B.request` or `B.response`.** An endpoint reads `B.net.request` and answers through `B.net.response` (BlueStep Docs, REST (script)).
 - **`user.credential()` is not the login.** The login is `user.userName()`. `user.credential()` is the professional suffix, usually empty, so an allowlist checked against it refuses everyone (reported 2026-09 from production, not re-run here; see [conventions/public-facing-api.md](../conventions/public-facing-api.md)).
-- For broader TypeScript guidance, see the [BsJs development overview](../bsjs-development.md).
+- For broader TypeScript guidance, read the start page of "BlueStep.js (BSJS)" in the BlueStep Docs.

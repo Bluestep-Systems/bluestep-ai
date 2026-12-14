@@ -50,3 +50,14 @@ On a draft-only push `typeCheckDiagnostics` and `liveVerified` are `null` — no
 **Kept files** (`keptPlatformOnly` lists files). With 0.8.2 the files stay on the platform only (they are not copied into the local draft). Ask: keep them (recommended), pull them (`/b6p-pull`), or delete them from the platform. Only on *Delete*: run the printed command (`printf 'Yes\n' | b6p --json push …`, or `'Yes' | b6p …` under PowerShell) with `b6p` changed to `b6p-legacy`. If that run stops at an overwrite question, run the publish or draft push again instead and follow what it prints.
 
 **Report.** Published → live, with a restore point in the component's version history; then `references/verify-live-build.md`. Saved a draft only → not live yet.
+
+## Older folders and files
+
+What a script folder from before the git-only release can still hold. Read it as how to interpret what you find, never as something to expect, require or create.
+
+- **`draft/info/`** (`config.json`, `metadata.json`, `permissions.json`) is deprecated and absent from most scripts; new formulas never get one. Its absence is normal, not a broken pull. Never make a step depend on it and never write or recreate it. When it is there, `metadata.json` names the script type (`"triggerType"`: `POST_SAVE`, `ENDPOINT`, `ON_DEMAND`, `SCHEDULED`), `config.json` the language and entry point (`scripts/app.ts`), and `permissions.json` who may run and see the script (managed on the platform). Otherwise read the script's setup page (BlueStep Docs, b6p user manual → Scripts, `b6p script setup`) or infer the type from `draft/scripts/app.ts`.
+- **`draft/objects/imports.ts`** is a file of older modules. A pull does not update it: don't edit it, and don't use it to check a name. Names are in `declarations/index.d.ts`.
+- **`snapshot/`**: the local folder is no longer refreshed.
+- **A folder pulled before git** (files, no `draft/.git`) is bound to the repository in place on the next pull; a file that differs is replaced unless its old sync record says it was edited here.
+- **`.b6p_metadata.json`** in the workspace is an old sync file; b6p keeps sync records internally now and moves an old file on first run.
+- **WebDAV and hand uploads** into `draft/` or `snapshot/` of a git-only script are refused with HTTP 403, as reported; not run here. The VS Code b6p extension has not been updated for git-only scripts and is not a fallback.

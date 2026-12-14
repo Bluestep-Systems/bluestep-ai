@@ -11,6 +11,37 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.64.0] — 2026-12-14
+
+### Changed
+
+- **The platform overviews moved to the BlueStep Docs, and the manifest is gone.** This is the
+  last set of `bluestep-reference` pages to leave the plugin. `bsjs-development.md`,
+  `b6p-platform.md`, `reference/import-scope.md` and `conventions/separate-files.md` went to
+  the [Docs](https://gateway.bluestep.net/support/docs), mostly under **"BlueStep.js (BSJS)"**.
+  Two Docs pages are new: "On-demand formulas" and "Push a message to an open page". "Client
+  script" and "Common mistakes" gained what was run on a test organization on 2026-12-14 (the
+  key of a head script, and what the server's GraalVM does not have, like `structuredClone`).
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **The `bluestep-reference` skill is now a guide to the Docs**, about 6.5 KB instead of a 46 KB
+  manifest. It says where to read them (the local copy, the refresh script, the network), names
+  the start pages, and lists in one short line each of the 47 files the Docs do not cover yet. On
+  the three fixed tasks the measurement uses, an agent now loads about half the tokens it did
+  before the move (the decision record has the numbers).
+- **The four moved pages leave a stub** at their old path, which says the page moved to the Docs.
+  The stubs go in a later release.
+- **Rules template 9.** The `AGENTS.md` `/b6p-setup` writes points at the Docs instead of
+  `bluestep-reference` files, and a Reading rule no longer names `draft/info/metadata.json`.
+  `/b6p-setup` brings a project on template 2 to 8 up to 9 with no other change.
+- **Two pages are deleted**: `gotchas/b-exports-proxy-map.md` and
+  `reference/version-stream-previous-value.md`. Neither held when it was run.
+- **Older `b6p` folders and files** (`draft/info/`, `imports.ts`, `snapshot/`,
+  `.b6p_metadata.json`) are now in `skills/b6p-push/references/legacy-082.md`, as reported and
+  not re-run. `/b6p-pull` and `/b6p-push` point there.
+- **Skills, subagents and a hook point at the Docs**: the three subagents, `/quick-task`,
+  `/spec-create` and its design template, and the compaction reminder. `/bspecs-feedback`
+  says the fix for a wrong or missing platform fact lands in the Docs, and asks for the page.
+
 ## [plugin 0.63.0] — 2026-12-11
 
 ### Changed
