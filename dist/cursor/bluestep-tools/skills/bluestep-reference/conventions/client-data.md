@@ -80,6 +80,15 @@ required gate.
    anywhere, written exactly as it appears in the files. `domain:<d>` allows emails at `<d>` and
    its subdomains. A line with just `*` turns every check off for the project; use it only when a
    project truly holds no client data.
+
+   `path:<glob>` marks files that hold made-up test data, so a fixture or seed folder does not
+   need `phi-ok` on every line: `path:tests/fixtures/` (a trailing `/` is the folder and all in
+   it), `path:db/seed-*.sql`, `path:**/*.fixture.json`. The glob is relative to the project root;
+   `*` stays within one folder name, `**` crosses folders. No check reads those files, the git
+   hooks included, so **a path allowance is a hole the team agrees to**: add one only for a folder
+   that exists to hold invented data, in a reviewed commit, never on an agent's own initiative.
+   An absolute glob, one with `..`, or one that matches everything (`**`, `**/*`) is ignored with
+   a warning.
 5. **`git commit --no-verify` / `git push --no-verify`** skip the git hooks. Last resort, for a
    broken hook on a line you know is safe. Whatever it lets through is in history for good.
 

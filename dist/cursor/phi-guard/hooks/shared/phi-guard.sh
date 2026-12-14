@@ -149,11 +149,27 @@ check_one() {
     exit 2
   fi
 
+  # The allowlist, and the file's place for its path: entries. The detector decides whether a
+  # path: entry covers REL, by the same rules the git check uses (phi-detect.sh --help), so the
+  # two never disagree about which files hold test data.
   ALLOW_ARGS=()
-  [ -f "$ROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$ROOT/$ALLOW_NAME")
+  [ -f "$ROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$ROOT/$ALLOW_NAME" --path "$REL")
 
   FOUND=$(printf '%s\n' "$TEXT" | sh "$DETECT" "${ALLOW_ARGS[@]}" 2>&1)
   rc=$?
+  # Warnings about ignored path: entries go to stderr as they are, ahead of any block message.
+  WARN=""
+  if [[ "$FOUND" == *"phi-detect: warning:"* ]]; then
+    local rest=""
+    while IFS= read -r line; do
+      case "$line" in
+        "phi-detect: warning:"*) WARN="$WARN$line"$'\n' ;;
+        *) rest="$rest$line"$'\n' ;;
+      esac
+    done <<< "$FOUND"
+    FOUND=$rest
+    printf '%s' "$WARN" >&2
+  fi
   case "$rc" in
     0) return 0 ;;
     1) ;;
@@ -182,6 +198,7 @@ check_one() {
     echo "  - keep real data you need for debugging in .claude/scratch/ (git-ignored, not checked)"
     echo "  - if this is test data that only looks real, add phi-ok to the line"
     echo "  - if it is a public number or domain (the org's own front desk), list it in $ALLOW_NAME at the project root (the number as is, or domain:<domain>)"
+    echo "  - if this whole file or folder holds made-up test data, the team can agree to a path:<glob> line in $ALLOW_NAME (path:tests/fixtures/); ask the user, do not add one yourself"
     echo "More: the bluestep-reference skill, conventions/client-data.md."
   } >&2
   exit 2

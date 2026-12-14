@@ -56,8 +56,38 @@ installs it. It runs on Claude Code, and on Cursor and Codex through their gener
   `.build/`, `static/assets/`, `node_modules/`, lockfiles and `.phi-allow`, all counted from the
   project root, and any file outside the project.
 - **Escape hatches**: `phi-ok` on a line (test data that only looks real), and a committed
-  `.phi-allow` at the project root (a literal value, `domain:<domain>`, or `*` to turn the check
-  off for the project).
+  `.phi-allow` at the project root, one entry per line:
+  - a literal value, allowed anywhere (the org's public front-desk number);
+  - `domain:<domain>`, emails at that domain;
+  - `path:<glob>`, files that hold made-up test data, not checked at all;
+  - `*`, the check off for the whole project.
+
+### Path allowances
+
+A fixture or seed file full of invented but realistic values (labelled dates of birth, record
+numbers) would need `phi-ok` on every line. A `path:` line says the whole file or folder holds
+test data instead:
+
+```text
+# .phi-allow — committed, reviewed like code
+path:tests/fixtures/
+```
+
+**A path allowance is a hole the team agrees to.** Nothing under it is checked, by this hook or
+by the git `pre-commit` / `pre-push` checks, so real data pasted there later goes through too.
+Add one only for a folder whose whole purpose is invented data, and treat the line like code:
+committed, in a reviewed change. Nothing is allowed by default.
+
+- The glob is relative to the project root (where `.phi-allow` lives). `*` matches within one
+  folder name, `**` across folders, and a trailing `/` means the folder and everything in it
+  (`path:tests/fixtures/`). Without the `/` the glob must match the whole file path
+  (`path:db/seed-*.sql`, `path:**/*.fixture.json`). Letter case is ignored and `\` reads as `/`.
+- Ignored, with a warning, when the glob is absolute, contains `..`, or matches everything
+  (`*`, `**`, `**/*`, `./`). A `*` line on its own keeps its meaning: the whole check off.
+- Never covers `.phi-allow` itself or a path outside the project.
+- The agent hook and the git checks read the line through the same code (the detector's
+  `--path` / `--paths`), so they always agree about which files it covers. The optional model
+  review is not sent those files either.
 
 ## Shell writes
 
@@ -111,8 +141,8 @@ git config bluestep.phiReview true
 ```
 
 - **What it sends:** only the lines the pushed commits add, each prefixed with `file:line`. Lines
-  with `phi-ok` or a `.phi-allow` literal, and the skipped paths above, are left out. Over about
-  100 KB it sends nothing and warns.
+  with `phi-ok` or a `.phi-allow` literal, the skipped paths and the `path:` files above are left
+  out. Over about 100 KB it sends nothing and warns.
 - **Where:** to Claude, through `claude -p` on the user's own Claude Code login (Haiku, no tools,
   no MCP servers, no project settings, not saved as a session). That is the provider the agent
   sessions already use; no other service sees the lines.

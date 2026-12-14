@@ -407,6 +407,64 @@ else echo "  FAIL  line number — expected 2, got rc=$rc: ${out:0:60}"; fail=$(
 out=$(printf 'x\n' | sh "$PD" --bogus 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unknown argument exits 2"; pass=$((pass+1));
 else echo "  FAIL  unknown argument gave exit $rc"; fail=$((fail+1)); fi
+# path:<glob> entries. The same cases feed the hook and the git check below (PATH_CASES), so the
+# three layers are held to one table: "<path>\t<1 covered | 0 not>".
+PATH_ALLOW='# test data the team agreed to
+path:tests/fixtures/
+path:db/seed-*.sql
+path:**/*.fixture.json
+path:Docs\Samples/
+path:/etc/fixtures/
+path:C:/fixtures/
+path:../shared/fixtures/
+path:tests/../../x/
+path:*
+path:**
+path:**/*
+path:**/
+path:./
+(395) 482-1335'
+PATH_CASES='tests/fixtures/patients.json	1
+tests/fixtures/deep/more/seed.sql	1
+TESTS/Fixtures/upper.json	1
+tests/fixturesX/a.json	0
+tests/a.json	0
+db/seed-01.sql	1
+db/x/seed-01.sql	0
+db/seed-01.sql.bak	0
+a.fixture.json	1
+U123456/Comp/x.fixture.json	1
+docs/samples/visit.md	1
+.phi-allow	0
+README.md	0
+src/patients.json	0'
+PAF=$(mktemp); printf '%s\n' "$PATH_ALLOW" > "$PAF"
+want=$(printf '%s\n' "$PATH_CASES" | awk -F '\t' '$2 == 1 { print $1 }')
+got=$(printf '%s\n' "$PATH_CASES" | cut -f1 | sh "$PD" --allow "$PAF" --paths 2>/dev/null); rc=$?
+if [ "$rc" = 0 ] && [ "$got" = "$want" ]; then echo "  PASS  --paths: path: globs cover exactly the expected files"; pass=$((pass+1));
+else echo "  FAIL  --paths: want [$(echo $want)] got rc=$rc [$(echo $got)]"; fail=$((fail+1)); fi
+got=$(printf '../tests/fixtures/a.json\n/abs/tests/fixtures/a.json\ntests/fixtures/../../a.json\n./tests/fixtures/a.json\n' | sh "$PD" --allow "$PAF" --paths 2>/dev/null)
+if [ "$got" = "./tests/fixtures/a.json" ]; then echo "  PASS  --paths: never covers .., an absolute path or a path that climbs out"; pass=$((pass+1));
+else echo "  FAIL  --paths: outside-the-root paths covered: [$(echo $got)]"; fail=$((fail+1)); fi
+warn=$(printf 'x\n' | sh "$PD" --allow "$PAF" --paths 2>&1 >/dev/null)
+for e in 'path:/etc/fixtures/' 'path:C:/fixtures/' 'path:../shared/fixtures/' 'path:tests/../../x/' 'path:*' 'path:**' 'path:**/*' 'path:**/' 'path:./'; do
+  if [[ "$warn" == *"\"$e\" is ignored"* ]]; then echo "  PASS  rejected entry warns: $e"; pass=$((pass+1));
+  else echo "  FAIL  no warning for $e: ${warn:0:200}"; fail=$((fail+1)); fi
+done
+n=$(printf '%s\n' "$warn" | grep -c 'is ignored')
+if [ "$n" = 9 ]; then echo "  PASS  no warning for a valid entry"; pass=$((pass+1));
+else echo "  FAIL  expected 9 warnings, got $n: ${warn:0:300}"; fail=$((fail+1)); fi
+out=$(printf 'DOB: 3/12/1984 call 495-271-0846\n' | sh "$PD" --allow "$PAF" --path tests/fixtures/patients.json 2>/dev/null); rc=$?
+if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "  PASS  --path: a covered file is not read"; pass=$((pass+1));
+else echo "  FAIL  --path: covered file gave $rc: ${out:0:80}"; fail=$((fail+1)); fi
+pc "--path: the same text in another file" dob 'DOB: 3/12/1984' --allow "$PAF" --path src/patients.json
+pc "--path: a path entry is not a literal" phone '495-271-0846 path:tests/fixtures/' --allow "$PAF"
+out=$(printf 'DOB: 3/12/1984\n' | sh "$PD" --allow "$PAF" 2>&1)
+if [[ "$out" != *warning* ]]; then echo "  PASS  plain text mode prints no path warnings"; pass=$((pass+1));
+else echo "  FAIL  text mode warned: ${out:0:120}"; fail=$((fail+1)); fi
+printf '*\npath:tests/fixtures/\n' > "$PA"
+pn "* still turns everything off next to a path entry" 'DOB: 3/12/1984' --allow "$PA" --path src/a.json
+rm -f "$PA"
 
 echo "=== phi-guard.sh ==="
 # Same synthetic fixtures as the detector section. A value starting with "json:" is parsed, so
@@ -461,8 +519,26 @@ pg ".phi-allow literal does not cover another number" 2 "$B6" "$(jw file_path "$
 printf '*\n' > "$B6/.phi-allow"
 pg "allows everything with .phi-allow *" 0 "$B6" "$(jw file_path "$B6/README.md" content "$PHONE (CL) Testcase, Alpha")"
 rm -f "$B6/.phi-allow"
-# Bash calls: the obvious file writes in a command are checked; everything else passes.
+# path:<glob> entries: the table the detector section checked, through the hook.
 jbash() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+cp "$PAF" "$B6/.phi-allow"
+FIX='{"name": "Alpha Testcase", "dob": "1984-03-12", "mrn": "4417-2209"}'
+while IFS=$'\t' read -r rel cov; do
+  [ "$rel" = .phi-allow ] && continue   # never checked at all (see above)
+  if [ "$cov" = 1 ]; then pg "path: entry covers $rel" 0 "$B6" "$(jw file_path "$B6/$rel" content "$FIX")"
+  else pg "path: entries do not cover $rel" 2 "$B6" "$(jw file_path "$B6/$rel" content "$FIX")"; fi
+done <<< "$PATH_CASES"
+pg "path: entry, relative file_path" 0 "$B6" "$(jw file_path 'tests/fixtures/rel.json' content "$FIX")"
+pg "path: entry, Edit new_string" 0 "$B6" "$(jw file_path "$B6/tests/fixtures/a.json" old_string x new_string "$FIX")"
+pg "path: entry, MultiEdit" 0 "$B6" "$(jw file_path "$B6/tests/fixtures/a.json" edits 'json:[{"old_string":"a","new_string":"DOB: 3/12/1984"}]')"
+pg "path: entry, Bash heredoc into a covered folder" 0 "$B6" "$(jbash "$(printf 'cat > tests/fixtures/b.json <<EOF\nDOB: 3/12/1984\nEOF')")"
+pg "path: entry, Bash echo outside it still blocks" 2 "$B6" "$(jbash 'echo "DOB: 3/12/1984" > tests/b.json')"
+pg "path: entry, a ../ climb out of the folder still blocks" 2 "$B6" "$(jw file_path 'tests/fixtures/../../notes.md' content "$FIX")"
+out=$(jw file_path "$B6/src/x.json" content "$FIX" | CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *'"path:**" is ignored'* ]] && [[ "$out" == *"path:<glob>"* ]]; then echo "  PASS  the block shows the ignored-entry warnings and names path:"; pass=$((pass+1));
+else echo "  FAIL  block message lacks warnings or the path: hint (rc=$rc): ${out:0:200}"; fail=$((fail+1)); fi
+rm -f "$B6/.phi-allow"
+# Bash calls: the obvious file writes in a command are checked; everything else passes.
 pg "Bash: heredoc into a file (cat > f <<'EOF')" 2 "$B6" "$(jbash "$(printf 'cat > notes.md <<%sEOF%s\nfirst\ncall (395) 482-1335\nEOF' "'" "'")")"
 pg "Bash: heredoc with tee, <<-" 2 "$B6" "$(jbash "$(printf 'tee -a U123456/a.md <<-END\n\tDOB: 3/12/1984\n\tEND')")"
 pg "Bash: heredoc piped to tee" 2 "$B6" "$(jbash "$(printf 'cat <<EOF | tee b.md >/dev/null\nMRN: 4417-2209\nEOF')")"
@@ -615,6 +691,45 @@ else
   else echo "  FAIL  bad TMPDIR gave exit $rc: ${out:0:120}"; fail=$((fail+1)); fi
   rm -f "$PCR/scripts/hooks/phi-detect.sh"
   ck "missing detector → exit 1, says re-run /b6p-setup" 1 "Re-run /b6p-setup" --staged
+  rm -rf "$PCR"
+
+  # path:<glob> entries: the detector section's table again, so the git check and the agent
+  # hook are held to the same cases. Every file gets the same fixture text.
+  newrepo
+  cp "$PAF" "$PCR/.phi-allow"
+  while IFS=$'\t' read -r rel cov; do
+    [ "$rel" = .phi-allow ] && continue
+    mkdir -p "$PCR/$(dirname "$rel")"; printf 'x\n%s\n' "$FIX" > "$PCR/$rel"
+  done <<< "$PATH_CASES"
+  (cd "$PCR" && git add -A)
+  out=$(cd "$PCR" && sh scripts/hooks/phi-check.sh --staged 2>&1); rc=$?
+  agree=1; why=""
+  while IFS=$'\t' read -r rel cov; do
+    [ "$rel" = .phi-allow ] && continue
+    if [ "$cov" = 1 ] && [[ "$out" == *" $rel:2 "* ]]; then agree=0; why="$why $rel(reported)"; fi
+    if [ "$cov" = 0 ] && [[ "$out" != *" $rel:2 dob"* ]]; then agree=0; why="$why $rel(missed)"; fi
+  done <<< "$PATH_CASES"
+  if [ "$rc" = 1 ] && [ "$agree" = 1 ]; then echo "  PASS  --staged: path: entries cover the same files the hook allows"; pass=$((pass+1));
+  else echo "  FAIL  --staged and the path: table disagree (rc=$rc):$why"; fail=$((fail+1)); fi
+  if [[ "$out" == *'"path:**" is ignored'* ]] && [[ "$out" == *'"path:../shared/fixtures/" is ignored'* ]]; then echo "  PASS  --staged warns about ignored entries"; pass=$((pass+1));
+  else echo "  FAIL  --staged printed no warnings: ${out:0:200}"; fail=$((fail+1)); fi
+  if [[ "$out" == *"path:<glob>"* ]]; then echo "  PASS  the block names the path: line"; pass=$((pass+1));
+  else echo "  FAIL  the block does not name path:"; fail=$((fail+1)); fi
+  out=$(cd "$PCR" && sh scripts/hooks/phi-check.sh --staged --emit-lines 2>/dev/null)
+  if [[ "$out" == *"src/patients.json:2:"* ]] && ! printf '%s\n' "$out" | grep -qiE '^(tests/fixtures/|db/seed-01[.]sql:|[^:]*[.]fixture[.]json:|docs/samples/|[.]phi-allow:)'; then echo "  PASS  --emit-lines leaves covered files out"; pass=$((pass+1));
+  else echo "  FAIL  --emit-lines: ${out:0:200}"; fail=$((fail+1)); fi
+  gc fixtures
+  ck "--all skips covered files too" 1 "12 finding(s) in 6 file(s)" --all
+  # Only covered files staged: the commit goes through the real hook.
+  (cd "$PCR" && git config core.hooksPath scripts/hooks)
+  printf 'DOB: 3/12/1984\n' > "$PCR/tests/fixtures/new.json"
+  out=$(cd "$PCR" && git add -A && git commit -q -m fixture 2>&1); rc=$?
+  if [ "$rc" = 0 ]; then echo "  PASS  git commit of a fixture under a path: folder goes through"; pass=$((pass+1));
+  else echo "  FAIL  covered fixture commit blocked (rc=$rc): ${out:0:160}"; fail=$((fail+1)); fi
+  printf 'DOB: 3/12/1984\n' > "$PCR/tests/new.json"
+  out=$(cd "$PCR" && git add -A && git commit -q -m fixture2 2>&1); rc=$?
+  if [ "$rc" != 0 ] && [[ "$out" == *"tests/new.json:1 dob"* ]]; then echo "  PASS  the same text one folder up is blocked"; pass=$((pass+1));
+  else echo "  FAIL  uncovered commit went through (rc=$rc): ${out:0:160}"; fail=$((fail+1)); fi
   rm -rf "$PCR"
 
   # The real thing: git commit with core.hooksPath pointing at the copy.

@@ -17,7 +17,8 @@
 #   --emit-lines                 with any of the above: print the added lines the check would read
 #                                as "<file>:<line>: <text>" on stdout and exit 0, without checking
 #                                them. pre-push feeds these to the optional model review. Lines with
-#                                phi-ok or a .phi-allow literal are left out; .phi-allow * prints none.
+#                                phi-ok or a .phi-allow literal, and files a path: entry covers, are
+#                                left out; .phi-allow * prints none.
 #
 # The rules live in phi-detect.sh, which must sit next to this file. A project allowlist is read
 # from .phi-allow at the repo root (format: phi-detect.sh --help). A line containing phi-ok is
@@ -25,7 +26,8 @@
 #
 # Not checked (same list as the agent-side guardrail): .claude/scratch/, declarations/, .build/,
 # static/assets/, node_modules/, lockfiles, .phi-allow itself, and binary files (git shows no
-# lines for them). Also the phi-detect.sh next to this file, whose notes describe the shapes.
+# lines for them). Also the phi-detect.sh next to this file, whose notes describe the shapes,
+# and files a path:<glob> entry in .phi-allow covers (test data the team agreed to).
 #
 # Output: "<file>:<line> <kind> <masked value>", the value cut to two characters so the data
 # never lands in terminal scrollback or a CI log.
@@ -142,6 +144,33 @@ inh && /^ / { ln++ }
 END { close(map) }
 ' "$T/diff" > "$T/text"
 
+# Files a path: entry in .phi-allow covers (test data the team agreed to) drop out here, before
+# anything reads the text. The detector decides which ones, by the same rules the agent-side
+# guardrail uses (phi-detect.sh --help); it warns on stderr about entries it ignores.
+if [ -f "$ALLOW_NAME" ] && [ -s "$T/map" ]; then
+  LC_ALL=C awk -F '\t' '!seen[$1]++ { print $1 }' "$T/map" |
+    sh "$DETECT" --allow "$ALLOW_NAME" --paths > "$T/allowed" || {
+    echo "BLOCKED: the client-data check cannot run: the detector failed on the path: entries in $ALLOW_NAME. Re-run /b6p-setup to restore scripts/hooks/." >&2
+    exit 1
+  }
+  if [ -s "$T/allowed" ]; then
+    PHI_ALLOWED="$T/allowed" PHI_MAP="$T/map.kept" LC_ALL=C awk -F '\t' '
+BEGIN {
+  f = ENVIRON["PHI_ALLOWED"]; out = ENVIRON["PHI_MAP"]
+  while ((getline ln < f) > 0) ok[ln] = 1
+  close(f)
+}
+FILENAME == ARGV[1] { drop[FNR] = ($1 in ok); m[FNR] = $0; next }
+!drop[FNR] { print; print m[FNR] > out }
+END { close(out) }' "$T/map" "$T/text" > "$T/text.kept" || {
+      echo "BLOCKED: the client-data check cannot run: awk failed while applying $ALLOW_NAME." >&2
+      exit 1
+    }
+    [ -f "$T/map.kept" ] || : > "$T/map.kept"
+    mv "$T/map.kept" "$T/map" && mv "$T/text.kept" "$T/text" || exit 1
+  fi
+fi
+
 # --emit-lines: the same added lines, skip list already applied, with their place in front.
 # Allowlist literals and * are read the way phi-detect.sh reads them; domain: entries are not
 # applied here (a line with an allowed address can still name a person).
@@ -153,7 +182,7 @@ BEGIN {
   if (f != "") {
     while ((getline ln < f) > 0) {
       sub(/\r$/, "", ln); sub(/^[ \t]+/, "", ln); sub(/[ \t]+$/, "", ln)
-      if (ln == "" || substr(ln, 1, 1) == "#" || substr(ln, 1, 7) == "domain:") continue
+      if (ln == "" || substr(ln, 1, 1) == "#" || substr(ln, 1, 7) == "domain:" || substr(ln, 1, 5) == "path:") continue
       if (ln == "*") exit
       lit[++nlit] = ln
     }
@@ -225,6 +254,7 @@ else what="these commits add"; skip_cmd="git push --no-verify"; fi
   echo "  - keep real data you need for debugging in .claude/scratch/ (git-ignored, not checked)"
   echo "  - if this is test data that only looks real, add phi-ok to the line"
   echo "  - if it is a public number or domain (the org's own front desk), list it in $ALLOW_NAME at the project root (the number as is, or domain:<domain>)"
+  echo "  - if a whole file or folder holds made-up test data, the team can agree to a path:<glob> line in $ALLOW_NAME (path:tests/fixtures/)"
   echo "  - $skip_cmd skips this check. Try the options above first, and never use it to get real data through."
   echo "More: the bluestep-reference skill, conventions/client-data.md."
 } >&2

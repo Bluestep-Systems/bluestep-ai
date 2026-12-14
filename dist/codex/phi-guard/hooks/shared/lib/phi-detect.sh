@@ -15,14 +15,30 @@
 # counts like {3} (some awks don't support them), no grep -P, no jq.
 #
 # Usage:
-#   phi-detect.sh [--allow <file>] [--domains <list>] < text
+#   phi-detect.sh [--allow <file>] [--domains <list>] [--path <rel>] < text
+#   phi-detect.sh --allow <file> --paths < paths
 #
 #   --allow <file>    project allowlist, one entry per line, '#' starts a comment line:
 #                       <literal>      this exact text is fine anywhere (a public support number)
 #                       domain:<d>     emails at <d> (and its subdomains) are fine
+#                       path:<glob>    files under this path hold test data and are not checked
 #                       *              the whole check is off for this project
 #                     A missing file is the same as an empty one.
 #   --domains <list>  more allowed email domains, comma- or space-separated.
+#   --path <rel>      the file the text is going into, relative to the project root. When a
+#                     path: entry covers it, nothing is read or reported (exit 0).
+#   --paths           instead of checking text: read relative paths on stdin, one per line, and
+#                     print the ones a path: entry covers. The git check uses this; the agent
+#                     hook uses --path. Both go through the same rules below.
+#
+# path:<glob> entries. Relative to the project root (the folder that holds .phi-allow). Letter
+# case is ignored and \ reads as /, as everywhere else in phi-guard. A * matches within one
+# folder name, ** matches any number of folders, and a trailing / means the folder and
+# everything under it (path:tests/fixtures/). Without a trailing / the glob must match the whole
+# path (path:db/seed-*.sql). Nothing else is special. An entry is ignored, with a warning on
+# stderr, when it is absolute, contains .., or is only * and / (it would match everything: use
+# a * line for that). A path entry never covers .phi-allow itself, a path with a .. folder or an
+# absolute path. Warnings are printed only with --path or --paths, so a caller sees them once.
 #
 # Output: one line per finding, "<line number>\t<kind>\t<masked value>", where kind is one of
 # the names below and the value is cut to its first two characters plus "…" — so a block
@@ -66,11 +82,18 @@
 
 allow_file=""
 domains=""
+one_path=""
+mode=text
 while [ $# -gt 0 ]; do
   case "$1" in
     --allow)
       [ $# -ge 2 ] || { echo "phi-detect: --allow needs a file" >&2; exit 2; }
       allow_file=$2; shift 2 ;;
+    --path)
+      [ $# -ge 2 ] || { echo "phi-detect: --path needs a path" >&2; exit 2; }
+      one_path=$2; mode=path; shift 2 ;;
+    --paths)
+      mode=paths; shift ;;
     --domains)
       [ $# -ge 2 ] || { echo "phi-detect: --domains needs a list" >&2; exit 2; }
       domains=$2; shift 2 ;;
@@ -78,14 +101,62 @@ while [ $# -gt 0 ]; do
       sed -n '3,/^$/p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     *)
-      echo "phi-detect: unknown argument '$1' (use --allow <file> or --domains <list>)" >&2
+      echo "phi-detect: unknown argument '$1' (use --allow <file>, --domains <list>, --path <rel> or --paths)" >&2
       exit 2 ;;
   esac
 done
 
 # Paths and lists go in through the environment, not awk -v: -v treats backslashes as escapes,
 # which mangles a Windows path. LC_ALL=C makes [A-Z] mean A to Z in every awk and locale.
-PHI_ALLOW_FILE=$allow_file PHI_DOMAINS=$domains LC_ALL=C awk '
+PHI_ALLOW_FILE=$allow_file PHI_DOMAINS=$domains PHI_PATH=$one_path PHI_MODE=$mode LC_ALL=C awk '
+# glob_re(g) -> an anchored regex for a path: glob (already lower-cased, / only, no leading ./).
+function glob_re(g,   folder, re, i, c) {
+  folder = 0
+  if (substr(g, length(g)) == "/") { folder = 1; sub(/\/+$/, "", g) }
+  if (g ~ /\/\*\*$/) { folder = 1; g = substr(g, 1, length(g) - 3) }   # a/** is the folder a/
+  re = ""
+  for (i = 1; i <= length(g); i++) {
+    c = substr(g, i, 1)
+    if (c == "*" && substr(g, i + 1, 1) == "*") {
+      if (substr(g, i + 2, 1) == "/") { re = re "(.*/)?"; i += 2 } else { re = re ".*"; i++ }
+    }
+    else if (c == "*") re = re "[^/]*"
+    else if (c == "^") re = re "\\^"
+    else if (c == "]") re = re "[]]"
+    else if (c ~ /[.+?(){}|$[]/) re = re "[" c "]"
+    else re = re c
+  }
+  return "^" re (folder ? "/" : "$")
+}
+
+# path_warn(entry, why): a path: entry that is ignored. Only when paths are being checked.
+function path_warn(e, why) {
+  if (ENVIRON["PHI_MODE"] != "text")
+    printf "phi-detect: warning: .phi-allow entry \"%s\" is ignored: %s\n", e, why | "cat 1>&2"
+}
+
+# add_path(entry): validate one path: entry and keep its regex.
+function add_path(e,   g) {
+  g = substr(e, 6); sub(/^[ \t]+/, "", g)
+  gsub(/\\/, "/", g); g = tolower(g)
+  if (g ~ /^\// || g ~ /^[a-z]:/ || g ~ /^~/) { path_warn(e, "an absolute path (write it relative to the project root)"); return }
+  if (index(g, "..")) { path_warn(e, "it contains .. (a path entry stays inside the project)"); return }
+  while (substr(g, 1, 2) == "./") g = substr(g, 3)
+  if (g == "" || g ~ /^[*\/]+$/) { path_warn(e, "it would match every file (a * line turns the whole check off, if that is meant)"); return }
+  pre[++npre] = glob_re(g)
+}
+
+# path_ok(p) -> 1 when a path: entry covers p (relative to the project root).
+function path_ok(p,   i) {
+  gsub(/\\/, "/", p); p = tolower(p)
+  while (substr(p, 1, 2) == "./") p = substr(p, 3)
+  sub(/\/+$/, "", p)
+  if (p == "" || p ~ /^\// || p ~ /^[a-z]:/ || ("/" p "/") ~ /\/\.\.\//) return 0
+  if (p == ".phi-allow") return 0
+  for (i = 1; i <= npre; i++) if (p ~ pre[i]) return 1
+  return 0
+}
+
 BEGIN {
   # Allowed email domains (suffix match: sub.example.com counts) and top-level names.
   nd = split("example.com example.org example.net bluestep.net", dom, " ")
@@ -99,7 +170,7 @@ BEGIN {
   for (i in t) img_ext[t[i]] = 1
 
   # The project allowlist.
-  nlit = 0; off = 0
+  nlit = 0; off = 0; npre = 0
   f = ENVIRON["PHI_ALLOW_FILE"]
   if (f != "") {
     while ((getline ln < f) > 0) {
@@ -112,10 +183,14 @@ BEGIN {
         if (d != "") dom[++nd] = tolower(d)
         continue
       }
+      if (substr(ln, 1, 5) == "path:") { add_path(ln); continue }
       lit[++nlit] = ln
     }
     close(f)
   }
+  mode = ENVIRON["PHI_MODE"]
+  # The file this text goes into is covered by a path: entry: nothing to check.
+  if (mode == "path" && path_ok(ENVIRON["PHI_PATH"])) exit 0
 
   # Patterns, built from pieces because there are no {n} counts. N = 2-9, D = any digit.
   D = "[0-9]"; N = "[2-9]"
@@ -318,6 +393,12 @@ function scan(re, kind,   from, rest, st, len, v, ok) {
     blank(st, len)
     from = st + len
   }
+}
+
+mode == "paths" {
+  w = $0; sub(/\r$/, "", w)
+  if (path_ok(w)) print w
+  next
 }
 
 {
