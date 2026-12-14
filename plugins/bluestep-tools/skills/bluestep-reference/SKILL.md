@@ -19,7 +19,7 @@ The public BlueStep Docs are the source for platform facts. Read the page before
 
 Start at the top `README.md` and follow its links; each link says when to read the page. For script work (a formula, an endpoint script, a merge report) open `Building/BSJS/README.md` first and its "Read these first" list. The usual path is three reads: section README, sub-folder README, page.
 
-## 4. No index line matches
+## 4. No README link matches
 
 Search the local copy for the exact symbol or error text, for example `grep -ril "<term>" ~/.bluestep/docs-copy/files/`, then this skill's folder.
 

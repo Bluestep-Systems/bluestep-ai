@@ -185,7 +185,9 @@ How the reference pages get into the Docs. Decisions 1 to 10 stand; these carry 
 ## The result
 
 Nine batches, 0 to 8, from 2026-12-07 to 2026-12-14, each behind the gate of decision 12. Every
-batch passed in the end; three passed only after a fix. Three fixed tasks (F1 an endpoint script,
+batch passed in the end. Five did not pass the first time: three passed after a fix to the pages
+(2, 3 and 8), and two after a change to the gate itself (0, the token margin; 1, what counts as
+found). Three fixed tasks (F1 an endpoint script,
 F2 reading fields, F3 a gateway-tool change) ran in every batch, three runs each on Claude Code
 with `claude-opus-5-5`; each batch added two tasks of its own.
 
@@ -206,7 +208,7 @@ with `claude-opus-5-5`; each batch added two tasks of its own.
   the page); a plugin page was one, through the manifest.
 - **Found stayed 3 of 3** on every fixed task in every final set.
 - **What stayed:** the three files of decision 11, the four stubs of decision 13, the older
-  `b6p` text beside `legacy-082.md`, and 47 more files that were held (a claim not run yet),
+  `b6p` text beside `legacy-082.md`, and 43 more files that were held (a claim not run yet),
   cut down to what the Docs lack, or in no batch. `SKILL.md` names each in one short line, so it
   is about 6.5 KB, not the 4 KB the design aimed at. Each goes to the Docs once its claim is run,
   or stays and says why.
@@ -235,7 +237,7 @@ with `claude-opus-5-5`; each batch added two tasks of its own.
 
 ## Still open
 
-- **The 47 files still in the skill** (the result, above), and removing the four stubs in a later
+- **The 46 files still in the skill** (the result, above), and removing the four stubs in a later
   release.
 - **The new skill and setup text on Cursor and Codex** (decision 16) has not been run by an agent
   yet; only the script was. A Codex session with a wider sandbox was not run either.

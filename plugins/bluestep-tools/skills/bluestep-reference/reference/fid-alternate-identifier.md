@@ -12,9 +12,9 @@ The runtime docs consume FIDs everywhere — `entry.fields.<name>`, the bare que
 
 | Mechanism | Set where | Resolves |
 | --- | --- | --- |
-| **`FID=<name>` alternate identifier** — a key/value entry (key `FID`) in the object's alternate-identifier / custom-lookup list | platform UI (the object's Alt IDs / custom lookup properties), or the MCP `altIds` param | name-addressability of **formulas, merge reports, and queries**: the `__FID_<name>` full-id encoding, `B.find.mergeReport("…__FID_<name>")`, `optApplicable*("FID", "<name>")` custom-prop lookups (args = alt-id key, value), `.altIds()` walks — and observed live making `runFormula("<name>")` resolve (2026-08) |
+| **`FID=<name>` alternate identifier** — a key/value entry (key `FID`) in the object's alternate-identifier / custom-lookup list | platform UI (the object's Alt IDs / custom lookup properties), or the MCP `altIds` param | name-addressability of **formulas, merge reports, and queries**: the `__FID_<name>` full-id encoding, `B.find.mergeReport("…__FID_<name>")`, `optApplicable*("FID", "<name>")` custom-prop lookups (args = alt-id key, value), `.altIds()` walks; not `runFormula("<name>")` (third row) |
 | **Field `formulaId`** — a dedicated "Formula ID" property on **fields** | field CREATE (or a repair UPDATE) — the `formulaId` param on the MCP `batch_fields` tool (`field` on an older-release org) | the field's **property key in the generated BSJS declarations** (`entry.fields.<name>`, `readonly <name>:` in `declarations/`) |
-| **ON_DEMAND `Identifier`** (`uniqueId`) — a required, plain single-value text field on ON_DEMAND formulas | `onDemandIdentifier` on `create_script` / `update_script` (unique across the org, at most 100 characters), or the platform UI ("Edit Formula Options") | the platform's documented key for **scheduling** the on-demand formula from other code; the tool describes it as the string `runFormula("...")` resolves |
+| **ON_DEMAND `Identifier`** (`uniqueId`) — a required, plain single-value text field on ON_DEMAND formulas | `onDemandIdentifier` on `create_script` / `update_script` (unique across the org, at most 100 characters), or the platform UI ("Edit Formula Options") | the key for **scheduling** the on-demand formula from other code: the only string `runFormula("...")` matches |
 
 Three consequences of "three different things":
 
@@ -35,11 +35,11 @@ Three consequences of "three different things":
 - An `altIds` entry keyed `uniqueId` does **not** set the ON_DEMAND `Identifier` — it just appends
   an unrelated alt-id while the required field stays blank (false success; same quirks list).
   Set it with `onDemandIdentifier`.
-- `runFormula("<name>")` resolution has been observed to work off a `FID=<name>` alt-id (a target
-  with no alt-id resolved to nothing; adding `FID=<name>` made it resolve, 2026-08), while the
-  platform's own UI describes the ON_DEMAND `Identifier` as the scheduling key. Until the platform
-  documents the lookup order: **always fill the required `Identifier`** (the formula is incomplete
-  without it), and give the formula a matching `FID=<name>` alt-id — keep the two the same string.
+- `runFormula("<name>")` matches the ON_DEMAND `Identifier` only. A `FID=<name>` alt-id does not
+  make it resolve: the FID, the id and the `__FID_` id each threw a `FinderException`, the same as
+  a name that does not exist (BlueStep Docs, BlueStep.js (BSJS) → Formulas, "Start an on-demand
+  formula"). So **always fill the required `Identifier`** and pass that string; a `FID=` alt-id on
+  the formula is only for the lookups in the first row.
 
 ## Concrete example
 

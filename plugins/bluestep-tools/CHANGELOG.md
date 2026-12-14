@@ -25,7 +25,7 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   → `docs/decisions/docs-and-plugin-reference.md`
 - **The `bluestep-reference` skill is now a guide to the Docs**, about 6.5 KB instead of a 46 KB
   manifest. It says where to read them (the local copy, the refresh script, the network), names
-  the start pages, and lists in one short line each of the 47 files the Docs do not cover yet. On
+  the start pages, and lists in one short line each of the 46 files the Docs do not cover yet. On
   the three fixed tasks the measurement uses, an agent now loads about half the tokens it did
   before the move (the decision record has the numbers).
 - **The four moved pages leave a stub** at their old path, which says the page moved to the Docs.
@@ -35,6 +35,13 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   `/b6p-setup` brings a project on template 2 to 8 up to 9 with no other change.
 - **Two pages are deleted**: `gotchas/b-exports-proxy-map.md` and
   `reference/version-stream-previous-value.md`. Neither held when it was run.
+- **Some rules of the moved pages did not go to the Docs**, because they were not run or did not
+  hold: a field imported on every query whose record type reaches the code, the check that an
+  on-demand formula applies to the record that starts it, TypeScript narrowing inside a callback,
+  the `B.time.formatDate` warning, `B.clearExports()`, and the values of a pulled `tsconfig.json`.
+- **`reference/fid-alternate-identifier.md` no longer says a `FID=` alternate id makes
+  `runFormula("<name>")` resolve.** The call matches the on-demand Identifier only, as the Docs
+  page "Start an on-demand formula" says.
 - **Older `b6p` folders and files** (`draft/info/`, `imports.ts`, `snapshot/`,
   `.b6p_metadata.json`) are now in `skills/b6p-push/references/legacy-082.md`, as reported and
   not re-run. `/b6p-pull` and `/b6p-push` point there.
