@@ -1,6 +1,7 @@
 #!/bin/sh
-# bluestep-tools phi-guard 1
-# Find client data (PHI) in text: phone numbers, email addresses, record titles.
+# bluestep-tools phi-guard 2
+# Find text that looks like client data: phone numbers, email addresses, record titles, SSNs, and
+# labelled dates of birth, record numbers, prescription numbers, member ids and NPIs.
 #
 # Why this exists: while debugging, agents copy real client and contact data into docs, spec
 # files, comments and README examples, and from there it lands in git history. Cleaning that up
@@ -23,9 +24,10 @@
 #                     A missing file is the same as an empty one.
 #   --domains <list>  more allowed email domains, comma- or space-separated.
 #
-# Output: one line per finding, "<line number>\t<kind>\t<masked value>", where kind is phone,
-# email or record-title and the value is cut to its first two characters plus "…" — so a block
-# message never echoes the data back into a transcript or terminal scrollback.
+# Output: one line per finding, "<line number>\t<kind>\t<masked value>", where kind is one of
+# the names below and the value is cut to its first two characters plus "…" — so a block
+# message never echoes the data back into a transcript or terminal scrollback. For a labelled
+# kind the value is what follows the label, not the label.
 # Exit: 0 nothing found, 1 findings, 2 bad arguments.
 #
 # What counts (and what doesn't):
@@ -37,6 +39,29 @@
 #                 .invalid, .example or .localhost name, bluestep.net, plus --domains and
 #                 domain: entries. Not counted: image names like logo@2x.png and git@ remotes.
 #   record-title  "(XX) Last, First" — 2-3 capitals in parentheses, then "Word, Word".  phi-ok
+#   phone (again) NXX NXX XXXX with single spaces, same rules as above, and not when another  phi-ok
+#                 digit group sits right before or after it (a row of numbers in a table).
+#   ssn           NNN-NN-NNNN, hyphens required. Not counted: area 000, 666 or 900-999, group  phi-ok
+#                 00, serial 0000, and the two numbers the SSA calls invalid examples
+#                 (078-05-1120, 123-45-6789).
+#   Labelled values. The label is required, so a bare date or id never counts. Letter case is
+#   free, words may be joined by a space, _ or - (date_of_birth, memberId), and between label
+#   and value may come a quote, a colon, =, # or -, as in a JSON field "dob": "...".
+#   dob           dob / d.o.b. / date of birth / birth date / birthdate, then a date:  phi-ok
+#                 M/D/YYYY, M-D-YY, YYYY-MM-DD, "Mar 4, 1980", "4 March 1980".
+#   ssn           ssn / social security number|no|#, then 9 digits with or without - or spaces.
+#   mrn           mrn / medical record number|no|# / med rec no|#, then an id.
+#   rx-number     rx / prescription, then number|no|num|#, then an id.
+#   member-id     member / subscriber / policy / insurance / medicare / medicaid, then  phi-ok
+#                 id|number|no|#, then an id.
+#                 An id is up to 3 letters, then digits (hyphens allowed inside), then up to one
+#                 letter, with at least 4 digits, and not followed by a letter, digit or _ (so
+#                 a platform record id like 530024___41 is not an id). Not counted: obvious
+#                 placeholders whose digits are all one digit or count up from 1 (0000, 99999,
+#                 123456).
+#   npi           npi (optionally npi number|no|#|id), then 10 digits starting 1 or 2 that pass
+#                 the NPI check digit (Luhn with the 80840 prefix). Not counted: 1234567893, the
+#                 example the NPI standard itself uses. A bare 10-digit run never counts.
 #   A line containing phi-ok is skipped (for test data that only looks real).
 
 allow_file=""
@@ -102,6 +127,35 @@ BEGIN {
   re_dot   = NXX "\\." NXX "\\." XXXX
   re_email = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z][A-Za-z]+"
   re_title = "\\([A-Z][A-Z][A-Z]?\\) ?[A-Z][A-Za-z\047-]+, ?[A-Z][A-Za-z\047-]+"
+  re_space = NXX " " NXX " " XXXX
+  re_ssn   = D D D "-" D D "-" XXXX
+
+  # Labelled values, matched on the lower-cased line. J joins the words of a label (date of
+  # birth, date_of_birth, dateofbirth); SEP is what may sit between label and value.
+  J = "[ _-]?"
+  SEP = "[\"\047]?[ \t]*[:=#-]?[ \t]*[\"\047]?"
+  NUMW = "(number|num|no\\.?|#)"
+  D12 = D D "?"
+  Y4 = "[12]" D D D
+  MON = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
+  DATE = "(" Y4 "[-/.]" D12 "[-/.]" D12 "|" D12 "[-/.]" D12 "[-/.]" D D "(" D D ")?|" \
+         MON " " D12 ",? " Y4 "|" D12 " " MON ",? " Y4 ")"
+  ID = "[a-z]?[a-z]?[a-z]?-?[0-9][0-9-]*[0-9][a-z]?"
+  lab_dob = "(dob|d\\.o\\.b\\.?|date" J "of" J "birth|birth" J "date)"
+  lab_ssn = "(ssn|social" J "security" J "(number|num|no\\.?|#)?)"
+  lab_mrn = "(mrn|medical" J "record" J NUMW "|med\\.?" J "rec\\.?" J "(no\\.?|#))"
+  lab_rx  = "(rx|prescription)" J NUMW
+  lab_mem = "(member|subscriber|policy|insurance|medicare|medicaid)" J "(id|number|num|no\\.?|#)"
+  lab_npi = "npi(" J "(number|num|no\\.?|#|id))?"
+  re_dob = lab_dob SEP DATE
+  re_lssn = lab_ssn SEP D D D "[- ]?" D D "[- ]?" XXXX
+  re_mrn = lab_mrn SEP ID
+  re_rx  = lab_rx SEP ID
+  re_mem = lab_mem SEP ID
+  re_npi = lab_npi SEP "[12]" D D D D D D D D D
+  # The value part of each, to find where the value starts inside a match.
+  val["dob"] = DATE; val["ssn"] = D D D "[- ]?" D D "[- ]?" XXXX; val["npi"] = "[12]" D D D D D D D D D
+  val["mrn"] = ID; val["rx-number"] = ID; val["member-id"] = ID
 
   found = 0
 }
@@ -118,6 +172,7 @@ function report(kind, v) {
 function blank(st, len,   pad) {
   pad = sprintf("%" len "s", "")
   w = substr(w, 1, st - 1) pad substr(w, st + len)
+  lw = substr(lw, 1, st - 1) pad substr(lw, st + len)
 }
 
 # The character at position i of w, or "" off either end. Not substr(w, 0, 1): gawk returns
@@ -125,6 +180,7 @@ function blank(st, len,   pad) {
 function ch(i) { return i < 1 ? "" : substr(w, i, 1) }
 
 function is_alnum(c) { return c ~ /[A-Za-z0-9_]/ }
+function is_letdig(c) { return c ~ /[A-Za-z0-9]/ }
 function is_digit(c) { return c ~ /[0-9]/ }
 
 # A phone match only counts when it is not part of a longer number: no letter or digit
@@ -140,6 +196,52 @@ function phone_bounded(st, len,   p1, p2, p3, n1, n2) {
   if (is_digit(n1)) return 0
   if ((n1 == "-" || n1 == ".") && is_digit(n2)) return 0
   return 1
+}
+
+# The space-separated form also must not sit in a row of numbers ("300 250 1000 4"), except
+# after a lone country code 1.
+function space_bounded(st, len,   p2, p3, n2) {
+  if (!phone_bounded(st, len)) return 0
+  p2 = ch(st - 2); p3 = ch(st - 3); n2 = ch(st + len + 1)
+  if (ch(st - 1) == " " && is_digit(p2) && (p2 != "1" || is_alnum(p3) || p3 == "-" || p3 == ".")) return 0
+  if (ch(st + len) == " " && is_digit(n2)) return 0
+  return 1
+}
+
+function digits(v,   d) { d = v; gsub(/[^0-9]/, "", d); return d }
+
+function ssn_allowed(v,   d, a) {
+  d = digits(v)
+  if (d == "078051120" || d == "123456789") return 1
+  a = substr(d, 1, 3)
+  if (a == "000" || a == "666" || substr(a, 1, 1) == "9") return 1
+  if (substr(d, 4, 2) == "00" || substr(d, 6, 4) == "0000") return 1
+  return 0
+}
+
+# An id that is plainly a placeholder: fewer than 4 digits, one digit over and over (0000,
+# 99999), or counting up from 1 (1234, 123456789).
+function id_placeholder(v,   d, i, same) {
+  d = digits(v)
+  if (length(d) < 4) return 1
+  if (index("12345678901234567890", d) == 1) return 1
+  same = 1
+  for (i = 2; i <= length(d); i++) if (substr(d, i, 1) != substr(d, 1, 1)) { same = 0; break }
+  return same
+}
+
+# NPI check digit: Luhn over "80840" + the 10 digits. 1234567893 is the example in the NPI standard itself.
+function npi_valid(v,   d, s, i, n, k) {
+  d = digits(v)
+  if (d == "1234567893") return 0
+  d = "80840" d
+  s = 0; k = 0
+  for (i = length(d); i >= 1; i--) {
+    n = substr(d, i, 1) + 0
+    if (k % 2 == 1) { n = n * 2; if (n > 9) n = n - 9 }
+    s += n; k++
+  }
+  return s % 10 == 0
 }
 
 function phone_allowed(v,   d) {
@@ -165,6 +267,37 @@ function email_allowed(v,   at, local, d, n, parts, i) {
   return 0
 }
 
+# Find every labelled value of one kind, left to right, on the lower-cased copy lw (same
+# positions as w). The label must not run on from a letter or digit ("adobe" is not "dob"), and
+# the value must not run on into one, or into "_" (a record id like 530024___41).
+function scan_label(re, kind,   from, rest, st, len, m, vst, vlen, v, ok, nx, i) {
+  from = 1
+  while (from <= length(lw)) {
+    rest = substr(lw, from)
+    if (!match(rest, re)) break
+    st = from + RSTART - 1; len = RLENGTH
+    m = substr(lw, st, len)
+    # The value is the longest tail of the match that is a whole value: try each start.
+    vst = 0
+    for (i = 1; i <= len; i++) {
+      if (match(substr(m, i), "^" val[kind] "$")) { vst = st + i - 1; vlen = len - i + 1; break }
+    }
+    ok = (vst > 0) && !is_letdig(ch(st - 1))
+    nx = ch(st + len)
+    if (kind == "dob") { if (is_digit(nx)) ok = 0 }  # a date may run on into a time: 1980-03-04T09:00
+    else if (is_letdig(nx) || nx == "_") ok = 0
+    else if ((nx == "-" || nx == ".") && is_digit(ch(st + len + 1))) ok = 0
+    if (!ok) { from = st + 1; continue }
+    v = substr(w, vst, vlen)
+    if (kind == "dob") report(kind, v)
+    else if (kind == "ssn") { if (!ssn_allowed(v)) report(kind, v) }
+    else if (kind == "npi") { if (npi_valid(v)) report(kind, v) }
+    else if (!id_placeholder(v)) report(kind, v)
+    blank(st, len)
+    from = st + len
+  }
+}
+
 # Find every match of re in w, left to right. kind decides the boundary and allow checks.
 function scan(re, kind,   from, rest, st, len, v, ok) {
   from = 1
@@ -174,9 +307,12 @@ function scan(re, kind,   from, rest, st, len, v, ok) {
     st = from + RSTART - 1; len = RLENGTH
     v = substr(w, st, len)
     ok = 1
-    if (kind == "phone") ok = phone_bounded(st, len)
+    if (kind == "phone" || kind == "ssn") ok = phone_bounded(st, len)
+    if (kind == "phone-space") ok = space_bounded(st, len)
     if (!ok) { from = st + 1; continue }             # try again one character on
-    if (kind == "phone" && !phone_allowed(v)) report(kind, v)
+    if (kind == "phone-space") { if (!phone_allowed(v)) report("phone", v) }
+    else if (kind == "ssn") { if (!ssn_allowed(v)) report(kind, v) }
+    else if (kind == "phone" && !phone_allowed(v)) report(kind, v)
     else if (kind == "email" && !email_allowed(v)) report(kind, v)
     else if (kind == "record-title") report(kind, v)
     blank(st, len)
@@ -189,16 +325,25 @@ function scan(re, kind,   from, rest, st, len, v, ok) {
   w = $0
   sub(/\r$/, "", w)                                  # CRLF files
   if (index(w, "phi-ok")) next
+  lw = tolower(w)
   for (i = 1; i <= nlit; i++) {                      # allowlist literals: plain text, not regex
     while ((p = index(w, lit[i])) > 0) blank(p, length(lit[i]))
   }
   scan(re_email, "email")
+  scan_label(re_dob,  "dob")
+  scan_label(re_lssn, "ssn")
+  scan_label(re_npi,  "npi")
+  scan_label(re_mrn,  "mrn")
+  scan_label(re_rx,   "rx-number")
+  scan_label(re_mem,  "member-id")
   scan(re_title, "record-title")
   scan(re_plusp, "phone")
   scan(re_plus,  "phone")
   scan(re_paren, "phone")
   scan(re_dash,  "phone")
   scan(re_dot,   "phone")
+  scan(re_space, "phone-space")
+  scan(re_ssn,   "ssn")
 }
 
 END { exit found ? 1 : 0 }

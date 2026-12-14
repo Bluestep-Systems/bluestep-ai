@@ -1,6 +1,7 @@
 #!/bin/sh
-# bluestep-tools phi-guard 1
-# Check what git is about to record for client data (PHI): phone numbers, emails, record titles.
+# bluestep-tools phi-guard 2
+# Check what git is about to record for client data: phone numbers, emails, record titles, SSNs
+# and labelled dates of birth, record, prescription, member and NPI numbers.
 #
 # /b6p-setup copies this file, pre-commit, pre-push and phi-detect.sh into the project's
 # scripts/hooks/ and points core.hooksPath there. The agent-side guardrail only sees what an
@@ -66,7 +67,7 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
   exit 1
 }
 # The detector's own copy is never checked: its rule notes spell out the shapes it looks for
-# (phone, email and record-title patterns), which it would report. Its path from the
+# (the patterns of every kind it reports), which it would report. Its path from the
 # repo root, as git names it (scripts/hooks/phi-detect.sh once /b6p-setup installed it).
 SELF=""
 if [ "$(cd "$HERE" && git rev-parse --show-toplevel 2>/dev/null)" = "$ROOT" ]; then
