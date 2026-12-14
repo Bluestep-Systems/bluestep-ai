@@ -7,6 +7,11 @@ them; see [`tooling-repo-consolidation.md`](tooling-repo-consolidation.md). The 
 ADR: the dormant npm CLI (`cli.js`/`src/*`, kept below as a fallback) is deleted, its historic
 `vX.Y.Z` tags stay, and the repo is renamed `Bluestep-Systems/bluestep-ai`.
 
+**Amended 2026-12-11** by [`plugin-dependencies-and-release.md`](plugin-dependencies-and-release.md):
+every released version now carries a second tag, `<name>--v<version>`, on the same commit as its
+`<name>-v<version>` tag (the format Claude Code resolves dependency ranges against). Only the `-v` tag
+gets a GitHub Release. How a release is cut changed too: see that ADR.
+
 **Date:** 2026-06-30
 
 **Supersedes:** the `standalone-binary-distribution` spec (both its SEA binary and its two-delivery-

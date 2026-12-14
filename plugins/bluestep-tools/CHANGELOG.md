@@ -11,19 +11,6 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
-## [plugin 0.65.3] — 2026-12-14
-
-### Changed
-
-- **`reference/git-site-spa.md` keeps only the mounted bundle.** Three deploy details were run on a
-  test organization on 2026-12-14, and the Docs were right on each: a BlueStep Git repository works
-  as Repository URL (`forge:<name>`, not only github.com); the status line shows `PENDING @`
-  while a deploy runs and `FAILED @` with the error when it fails; and a commit a force-push left
-  on no branch still deploys by its SHA, so the Agent user manual's force-pushed deploy branch is
-  fine. The plugin's three lines that said otherwise are gone. "Set up a GitSite" in the
-  [Docs](https://gateway.bluestep.net/support/docs) now names `PENDING`, `FAILED` and the
-  "Not an accepted repo URL" error.
-
 ## [plugin 0.65.2] — 2026-12-14
 
 ### Changed

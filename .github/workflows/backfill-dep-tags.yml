@@ -1,0 +1,172 @@
+# ============================================================================
+# bluestep-ai Backfill dependency tags (one-off)
+# ============================================================================
+# Purpose: Claude Code resolves a plugin dependency's version range only
+#          against `<plugin>--v<version>` tags. release-tag.yml writes that
+#          dependency tag next to every new `<name>-v<version>` release tag;
+#          this workflow creates it for the versions released before that,
+#          on the same commit as the release tag.
+#
+# One-off: run it by hand (workflow_dispatch) once. With `push` false (the
+#          default) it only prints the list of tags it would create; with
+#          `push` true it creates and pushes them. A later PR deletes this
+#          file once the run has been checked.
+#
+# Coverage (ruling: the oldest floor a dependency names is bluestep-tools
+#          0.52.0): for every remote tag `<name>-v<X.Y.Z[-pre]>` whose <name>
+#          is a current plugins/* folder:
+#            - bluestep-tools: only versions 0.52.0 and later (a pre-release
+#              of 0.52.0 counts as below it);
+#            - every other plugin: every version.
+#          Never touches `plugin-v*`, `bootstrap-v*` or the old npm `v*` tags.
+#          A version whose `<name>--v<version>` tag already exists is skipped.
+#
+# Tags are annotated ("<name> <ver> (dependency tag)"), get no GitHub Release,
+# are never forced, and a concurrent push of the same tag counts as success.
+# Errors are collected and fail the job at the end. Tags pushed with
+# GITHUB_TOKEN trigger no other workflow, and publish.yml ignores `*--v*`
+# anyway.
+# ============================================================================
+
+name: Backfill dependency tags
+
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Create and push the tags (false = dry run, list only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-dep-tags-${{ github.ref }}
+  cancel-in-progress: false  # Never cancel a half-done push.
+
+jobs:
+  backfill:
+    name: Create the missing dependency tags
+    runs-on: ubuntu-latest
+    steps:
+      # Shallow checkout: tags are read from the remote with `git ls-remote`,
+      # and a tagged commit that is missing locally is fetched on demand.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Create the missing dependency tags
+        env:
+          PUSH: ${{ inputs.push }}
+        run: |
+          set -euo pipefail
+
+          # The oldest bluestep-tools version a dependency names.
+          TOOLS_FLOOR="0.52.0"
+
+          # Tags on the remote, read once, peeled `<tag>^{}` lines included.
+          # A failed read fails the job.
+          if ! ALL_TAGS="$(git ls-remote --tags origin)"; then
+            echo "::error::Cannot list the tags on origin — nothing can be tagged safely."
+            exit 1
+          fi
+          REMOTE_TAGS="$(printf '%s\n' "$ALL_TAGS" | grep -v '\^{}$' || true)"
+          # tag_commit TAG — the commit a remote tag points to: the peeled sha
+          # for an annotated tag, the plain sha for a lightweight one.
+          tag_commit() {
+            printf '%s\n' "$ALL_TAGS" | awk -v t="refs/tags/$1" '
+              $2 == t { plain = $1 } $2 == t "^{}" { peeled = $1 }
+              END { print (peeled != "" ? peeled : plain) }'
+          }
+          tag_exists() {
+            printf '%s\n' "$REMOTE_TAGS" | awk -v t="refs/tags/$1" '$2 == t { f = 1 } END { exit !f }'
+          }
+          # in_scope NAME VERSION — true when the coverage rule includes it.
+          in_scope() {
+            local core pre=0
+            [ "$1" = "bluestep-tools" ] || return 0
+            core="${2%%-*}"
+            [ "$core" = "$2" ] || pre=1
+            # A pre-release of the floor itself is below the floor.
+            [ "$pre" = 1 ] && [ "$core" = "$TOOLS_FLOOR" ] && return 1
+            [ "$(printf '%s\n%s\n' "$TOOLS_FLOOR" "$core" | sort -V | head -n 1)" = "$TOOLS_FLOOR" ]
+          }
+
+          FAILED=0
+          SUMMARY=""
+          fail_tag() {
+            echo "::error::$1"
+            FAILED=1
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # The work list: "<dep> <sha> <name> <ver>" per missing tag.
+          TODO=""
+          for DIR in plugins/*/; do
+            [ -d "$DIR" ] || continue
+            NAME="$(basename "$DIR")"
+            while IFS= read -r REF; do
+              VER="${REF#refs/tags/$NAME-v}"
+              [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || continue
+              in_scope "$NAME" "$VER" || continue
+              DEP="$NAME--v$VER"
+              if tag_exists "$DEP"; then
+                SUMMARY+="$NAME $VER: dependency tag $DEP exists, skipped"$'\n'
+                continue
+              fi
+              SHA="$(tag_commit "$NAME-v$VER")"
+              if [ -z "$SHA" ]; then
+                fail_tag "$NAME: cannot find the commit for $NAME-v$VER"
+                SUMMARY+="$NAME $VER: FAIL no commit for $NAME-v$VER"$'\n'
+                continue
+              fi
+              TODO+="$DEP $SHA $NAME $VER"$'\n'
+            done < <(printf '%s\n' "$REMOTE_TAGS" | awk -v p="refs/tags/$NAME-v" 'index($2, p) == 1 { print $2 }' | sort -V)
+          done
+
+          if [ "$PUSH" != "true" ]; then
+            echo "Dry run (push=false): nothing is created."
+            while read -r DEP SHA NAME VER; do
+              [ -n "${DEP:-}" ] || continue
+              SUMMARY+="would create $DEP on $SHA"$'\n'
+            done <<< "$TODO"
+          else
+            while read -r DEP SHA NAME VER; do
+              [ -n "${DEP:-}" ] || continue
+              if ! git cat-file -e "$SHA^{commit}" 2>/dev/null \
+                && ! git fetch --depth=1 origin "$SHA"; then
+                fail_tag "$NAME: cannot fetch commit $SHA for dependency tag $DEP"
+                SUMMARY+="$NAME $VER: FAIL fetch of $SHA for $DEP"$'\n'
+                continue
+              fi
+              if ! git tag -a "$DEP" -m "$NAME $VER (dependency tag)" "$SHA"; then
+                fail_tag "$NAME: failed to create dependency tag $DEP"
+                SUMMARY+="$NAME $VER: FAIL create of $DEP"$'\n'
+                continue
+              fi
+              # Never --force; a concurrent push of the same tag is success.
+              if ! git push origin "refs/tags/$DEP"; then
+                if [ -n "$(git ls-remote --tags origin "refs/tags/$DEP")" ]; then
+                  echo "::notice::Tag $DEP was pushed concurrently — nothing to do."
+                  SUMMARY+="$NAME $VER: dependency tag $DEP pushed concurrently, skipped"$'\n'
+                else
+                  fail_tag "$NAME: failed to push dependency tag $DEP"
+                  SUMMARY+="$NAME $VER: FAIL push of $DEP"$'\n'
+                fi
+                continue
+              fi
+              echo "Pushed tag $DEP."
+              SUMMARY+="$NAME $VER: dependency tag $DEP pushed on ${SHA:0:12}"$'\n'
+            done <<< "$TODO"
+          fi
+
+          printf '%s' "$SUMMARY"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            { echo '### Dependency tag backfill'; echo; printf '%s' "$SUMMARY" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$FAILED"
+        shell: bash

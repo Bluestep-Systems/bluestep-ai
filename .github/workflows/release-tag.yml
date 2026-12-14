@@ -27,7 +27,18 @@
 # bluestep-tools (no second tag for the same version) and seed its notes
 # range until its first `bluestep-tools-v*` tag exists.
 #
-# Idempotent and race-safe: a plugin whose tag already exists is skipped and
+# Dual tags: every plugin version gets two annotated tags on the same commit,
+# `<name>-v<version>` (the Release tag above) and `<name>--v<version>` (the
+# dependency tag). Claude Code resolves a dependency's version range only
+# against `<plugin>--v<version>` tags, so the second one is what lets one
+# plugin depend on another with a range. The `--v` tag never gets a GitHub
+# Release, and nothing that looks for "the previous release" may match it
+# (newest_tag matches by prefix, and `<name>--v` does not start with
+# `<name>-v`). Each tag is idempotent on its own: a missing `--v` tag for an
+# already-released version (including a legacy bluestep-tools plugin-v<version>)
+# is created on the commit the release tag points to.
+#
+# Idempotent and race-safe: a plugin whose tags already exist is skipped and
 # the loop goes on; a concurrent push of the same tag is detected and treated
 # as success. Errors in one plugin don't stop the others: they are collected
 # and fail the job after the loop. Never uses --force.
@@ -76,15 +87,28 @@ jobs:
 
           # Tags on the remote, read once. A failed read fails the job: without
           # it we can't tell a released version from a new one.
-          if ! REMOTE_TAGS="$(git ls-remote --tags --refs origin)"; then
+          # The full listing keeps the peeled `<tag>^{}` lines (the commit an
+          # annotated tag points to); REMOTE_TAGS is the same list without them.
+          if ! ALL_TAGS="$(git ls-remote --tags origin)"; then
             echo "::error::Cannot list the tags on origin — nothing can be tagged safely."
             exit 1
           fi
+          REMOTE_TAGS="$(printf '%s\n' "$ALL_TAGS" | grep -v '\^{}$' || true)"
+          # tag_commit TAG [LISTING] — the commit a remote tag points to: the
+          # peeled sha for an annotated tag, the plain sha for a lightweight
+          # one. Reads LISTING (default: the list read above).
+          tag_commit() {
+            printf '%s\n' "${2:-$ALL_TAGS}" | awk -v t="refs/tags/$1" '
+              $2 == t { plain = $1 } $2 == t "^{}" { peeled = $1 }
+              END { print (peeled != "" ? peeled : plain) }'
+          }
           tag_exists() {
             printf '%s\n' "$REMOTE_TAGS" | awk -v t="refs/tags/$1" '$2 == t { f = 1 } END { exit !f }'
           }
           # newest_tag PREFIX — the remote tag PREFIX<X.Y.Z[-pre]> with the
-          # highest version (sort -V), or '' when there is none.
+          # highest version (sort -V), or '' when there is none. Matches by
+          # prefix, so newest_tag "<name>-v" never returns a dependency tag
+          # `<name>--v<ver>` (it does not start with `<name>-v`): keep it so.
           newest_tag() {
             local v
             v="$(printf '%s\n' "$REMOTE_TAGS" \
@@ -115,6 +139,51 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # ensure_dep NAME VERSION COMMIT MANIFEST — make sure the dependency
+          # tag NAME--vVERSION exists on the remote. COMMIT is the commit it
+          # goes on ('' = HEAD). Annotated, never forced, no Release; a
+          # concurrent push of the same tag is success. Never exits: a failure
+          # goes through fail_plugin so the loop carries on.
+          ensure_dep() {
+            local name="$1" ver="$2" sha="$3" manifest="$4" dep
+            dep="$name--v$ver"
+            if tag_exists "$dep"; then
+              SUMMARY+="$name $ver: dependency tag $dep exists, skipped"$'\n'
+              return 0
+            fi
+            # An empty sha means the lookup of an existing tag failed: never
+            # fall back to HEAD, which may be a different commit.
+            if [ -z "$sha" ]; then
+              fail_plugin "$manifest" "$name: cannot find the commit for dependency tag $dep"
+              SUMMARY+="$name $ver: FAIL no commit for $dep"$'\n'
+              return 0
+            elif [ "$sha" = "HEAD" ]; then
+              sha="$(git rev-parse HEAD)"
+            elif ! git cat-file -e "$sha^{commit}" 2>/dev/null \
+              && ! git fetch --depth=1 origin "$sha"; then
+              fail_plugin "$manifest" "$name: cannot fetch commit $sha for dependency tag $dep"
+              SUMMARY+="$name $ver: FAIL fetch of $sha for $dep"$'\n'
+              return 0
+            fi
+            if ! git tag -a "$dep" -m "$name $ver (dependency tag)" "$sha"; then
+              fail_plugin "$manifest" "$name: failed to create dependency tag $dep"
+              SUMMARY+="$name $ver: FAIL create of $dep"$'\n'
+              return 0
+            fi
+            if ! git push origin "refs/tags/$dep"; then
+              if [ -n "$(git ls-remote --tags origin "refs/tags/$dep")" ]; then
+                echo "::notice::Tag $dep was pushed concurrently — nothing to do."
+                SUMMARY+="$name $ver: dependency tag $dep pushed concurrently, skipped"$'\n'
+              else
+                fail_plugin "$manifest" "$name: failed to push dependency tag $dep"
+                SUMMARY+="$name $ver: FAIL push of $dep"$'\n'
+              fi
+              return 0
+            fi
+            echo "Pushed tag $dep."
+            SUMMARY+="$name $ver: dependency tag $dep pushed on ${sha:0:12}"$'\n'
+          }
+
           for MANIFEST in plugins/*/.claude-plugin/plugin.json; do
             [ -f "$MANIFEST" ] || continue  # glob matched nothing
             DIR="${MANIFEST%/.claude-plugin/plugin.json}"
@@ -144,12 +213,16 @@ jobs:
             # previous run, or a manual push that triggered publish.yml), so
             # this version is released. For bluestep-tools the legacy
             # plugin-v<version> tag counts too.
+            # Either way the dependency tag still has to exist, on the commit
+            # the existing tag points to.
             if tag_exists "$TAG"; then
               SUMMARY+="$NAME $VERSION: tag $TAG exists, skipped"$'\n'
+              ensure_dep "$NAME" "$VERSION" "$(tag_commit "$TAG")" "$MANIFEST"
               continue
             fi
             if [ "$NAME" = "bluestep-tools" ] && tag_exists "plugin-v$VERSION"; then
               SUMMARY+="$NAME $VERSION: legacy tag plugin-v$VERSION exists, skipped"$'\n'
+              ensure_dep "$NAME" "$VERSION" "$(tag_commit "plugin-v$VERSION")" "$MANIFEST"
               continue
             fi
 
@@ -183,6 +256,9 @@ jobs:
               if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
                 echo "::notice::Tag $TAG was pushed concurrently — nothing to do."
                 SUMMARY+="$NAME $VERSION: tag $TAG pushed concurrently, skipped"$'\n'
+                # The dependency tag goes on whatever commit the winner tagged.
+                ensure_dep "$NAME" "$VERSION" \
+                  "$(tag_commit "$TAG" "$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")")" "$MANIFEST"
                 continue
               fi
               fail_plugin "$MANIFEST" "$NAME: failed to push tag $TAG"
@@ -203,6 +279,9 @@ jobs:
               fail_plugin "$MANIFEST" "$NAME: tag $TAG pushed but creating its Release failed — create it by hand"
               SUMMARY+="$NAME $VERSION: FAIL Release for $TAG"$'\n'
             fi
+
+            # The dependency tag, on the same commit as TAG (HEAD). No Release.
+            ensure_dep "$NAME" "$VERSION" HEAD "$MANIFEST"
           done
 
           # ---------------------------------------------------------------
