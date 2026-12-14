@@ -182,6 +182,38 @@ How the reference pages get into the Docs. Decisions 1 to 10 stand; these carry 
     that goes stale between releases, which is what decision 2 removes. What that costs is in the
     consequences.
 
+## The result
+
+Nine batches, 0 to 8, from 2026-12-07 to 2026-12-14, each behind the gate of decision 12. Every
+batch passed in the end. Five did not pass the first time: three passed after a fix to the pages
+(2, 3 and 8), and two after a change to the gate itself (0, the token margin; 1, what counts as
+found). Three fixed tasks (F1 an endpoint script,
+F2 reading fields, F3 a gateway-tool change) ran in every batch, three runs each on Claude Code
+with `claude-opus-5-5`; each batch added two tasks of its own.
+
+| Batch | Subject | Gate | F1 / F2 / F3, middle tokens |
+|---|---|---|---|
+| Before | the plugin as on 0.52.0 | | 13,291 / 18,610 / 28,898 |
+| 0 | dates, times, ids | pass, after the margin went from 2,000 to 3,000 | 14,402 / 19,142 / 29,178 |
+| 1 | endpoints | pass, after a content `Grep` that shows the right page counted as found | 14,074 / 18,168 / 29,079 |
+| 2 | the B API, forms, queries | pass, after two index lines gained search words (F2 had found 2 of 3) | 13,842 / 13,892 / 28,827 |
+| 3 | the gateway tools | pass, after a cut-down page that still held a Docs recipe pointed to it | 14,642 / 16,126 / 26,033 |
+| 4 to 7 | formulas, merge reports, Vite apps and GitSites | pass | 13,985 / 15,095 / 25,350 (batch 7) |
+| 8 | the overviews; the manifest goes | pass, after *Push messages* gained "real-time" (B8-2 took 7 reads) | **6,159 / 8,492 / 15,116** |
+
+- **Tokens ended lower on every fixed task**, by 54% (F1), 54% (F2) and 48% (F3). While the
+  manifest was there, going to the Docs cost about as much as the pages it replaced; the saving
+  came when the manifest left in batch 8.
+- **Reads went up by about one.** A Docs page is two or three reads away (the skill, a README,
+  the page); a plugin page was one, through the manifest.
+- **Found stayed 3 of 3** on every fixed task in every final set.
+- **What stayed:** the three files of decision 11, the four stubs of decision 13, the older
+  `b6p` text beside `legacy-082.md`, and 43 more files that were held (a claim not run yet),
+  cut down to what the Docs lack, or in no batch. `SKILL.md` names each in one short line, so it
+  is about 6.5 KB, not the 4 KB the design aimed at. Each goes to the Docs once its claim is run,
+  or stays and says why.
+- Not measured: Cursor and Codex in every batch, a second model, a second set on another day.
+
 ## Consequences
 
 - A fix in the Docs reaches every agent without a plugin release.
@@ -199,15 +231,14 @@ How the reference pages get into the Docs. Decisions 1 to 10 stand; these carry 
   session on the same machine made one, or through decision 16; otherwise they fetch the `.md`
   address, which needs the network their sandbox may block. On Windows both read the copy under
   the home folder in the first batch's runs.
-- **Reaching a Docs page takes two or three reads; a reference page takes one through the
-  manifest.** On the other side, the manifest is about 46 KB every time the skill fires, and a
-  Docs lookup loads only the READMEs on the way and the page. Which costs less is not measured
-  yet.
+- **Reaching a Docs page takes two or three reads; a reference page took one through the
+  manifest.** The manifest was about 46 KB every time the skill fired; with it gone, the fixed
+  tasks cost about half (the result, above).
 
 ## Still open
 
-- **The move's result.** About 93 pages, one batch at a time (decision 12). The measured result,
-  batch by batch, and whether tokens ended lower are written here when the last batch is done.
+- **The 46 files still in the skill** (the result, above), and removing the four stubs in a later
+  release.
 - **The new skill and setup text on Cursor and Codex** (decision 16) has not been run by an agent
   yet; only the script was. A Codex session with a wider sandbox was not run either.
 - **The rules text `/b6p-setup` writes.** It stays in the plugin for now, as a separate task:

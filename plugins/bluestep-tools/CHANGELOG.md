@@ -11,7 +11,7 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
-## [plugin 0.62.0] — 2026-12-14
+## [plugin 0.65.0] — 2026-12-14
 
 ### Removed
 
@@ -20,8 +20,122 @@ This project follows [Semantic Versioning](https://semver.org/). While the major
   claims not checked in the session, and the list of unchecked facts under a draft for someone
   else. The opt-in **Plain answers** output style loses its "What you did not check" section. In
   14 days of one maintainer's sessions the list closed about four answers in ten and made them
-  longer to read. The rules template goes to 9; `/b6p-setup` offers the swap in a project on
-  template 8 or older, and the `rules-template` migration needs no other step for it.
+  longer to read. The rules template goes to 10; `/b6p-setup` offers the swap in a project on
+  template 9 or older, and the `rules-template` migration needs no other step for it.
+## [plugin 0.64.0] — 2026-12-14
+
+### Changed
+
+- **The platform overviews moved to the BlueStep Docs, and the manifest is gone.** This is the
+  last set of `bluestep-reference` pages to leave the plugin. `bsjs-development.md`,
+  `b6p-platform.md`, `reference/import-scope.md` and `conventions/separate-files.md` went to
+  the [Docs](https://gateway.bluestep.net/support/docs), mostly under **"BlueStep.js (BSJS)"**.
+  Two Docs pages are new: "On-demand formulas" and "Push a message to an open page". "Client
+  script" and "Common mistakes" gained what was run on a test organization on 2026-12-14 (the
+  key of a head script, and what the server's GraalVM does not have, like `structuredClone`).
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **The `bluestep-reference` skill is now a guide to the Docs**, about 6.5 KB instead of a 46 KB
+  manifest. It says where to read them (the local copy, the refresh script, the network), names
+  the start pages, and lists in one short line each of the 46 files the Docs do not cover yet. On
+  the three fixed tasks the measurement uses, an agent now loads about half the tokens it did
+  before the move (the decision record has the numbers).
+- **The four moved pages leave a stub** at their old path, which says the page moved to the Docs.
+  The stubs go in a later release.
+- **Rules template 9.** The `AGENTS.md` `/b6p-setup` writes points at the Docs instead of
+  `bluestep-reference` files, and a Reading rule no longer names `draft/info/metadata.json`.
+  `/b6p-setup` brings a project on template 2 to 8 up to 9 with no other change.
+- **Two pages are deleted**: `gotchas/b-exports-proxy-map.md` and
+  `reference/version-stream-previous-value.md`. Neither held when it was run.
+- **Some rules of the moved pages did not go to the Docs**, because they were not run or did not
+  hold: a field imported on every query whose record type reaches the code, the check that an
+  on-demand formula applies to the record that starts it, TypeScript narrowing inside a callback,
+  the `B.time.formatDate` warning, `B.clearExports()`, and the values of a pulled `tsconfig.json`.
+- **`reference/fid-alternate-identifier.md` no longer says a `FID=` alternate id makes
+  `runFormula("<name>")` resolve.** The call matches the on-demand Identifier only, as the Docs
+  page "Start an on-demand formula" says.
+- **Older `b6p` folders and files** (`draft/info/`, `imports.ts`, `snapshot/`,
+  `.b6p_metadata.json`) are now in `skills/b6p-push/references/legacy-082.md`, as reported and
+  not re-run. `/b6p-pull` and `/b6p-push` point there.
+- **Skills, subagents and a hook point at the Docs**: the three subagents, `/quick-task`,
+  `/spec-create` and its design template, and the compaction reminder. `/bspecs-feedback`
+  says the fix for a wrong or missing platform fact lands in the Docs, and asks for the page.
+
+## [plugin 0.63.0] — 2026-12-11
+
+### Changed
+
+- **Vite apps in merge reports, and GitSites, moved to the BlueStep Docs.** This is the eighth set
+  of `bluestep-reference` pages to leave the plugin. **"BlueStep.js (BSJS)"** in the
+  [Docs](https://gateway.bluestep.net/support/docs) has a new folder, "Off-platform apps", with
+  "Build a merge report with Vite", "Publish a Vite build" and "A blank or unstyled Vite report".
+  "Set up a GitSite" (BlueStep Git) and "Serve an app from a GitSite" (Agent user manual) gained
+  what the plugin's GitSite page had. What those pages say was run on a test organization on
+  2026-12-11, including one Vite report published with b6p end to end.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Three pages are deleted**: `reference/vite-spa-merge-report.md`,
+  `conventions/deploy-lib-workflow.md` and `gotchas/vite-merge-report-gotchas.md`.
+- **`reference/git-site-spa.md` is cut down and stays**, with a note at the top that names the
+  Docs pages. It keeps what nobody ran: a GitSite bundle mounted into another page (and the `/b/`
+  proxy for another origin), github.com-only repository addresses, the `PENDING` and `FAILED`
+  states, and not force-pushing the deploy branch.
+- **deploy-lib's notes move to `skills/b6p-push/references/legacy-deploy-lib.md`**, as reported
+  and not re-run, for a project that still deploys with `npm run deploy`. `/b6p-push` points at
+  it, and at the Docs page for a Vite build.
+- **`/bluestep-vite-report` points at the three Docs pages**, and checks Node against Vite 8's
+  need (20.19 or 22.12 or newer; b6p from npm needs 24). React is no longer called documented: it
+  was not run.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has a
+  new line for apps built off the platform with Vite, and the GitSites line names its two pages.
+
+### Fixed
+
+- **A merge report keeps the whole built `index.html`, `<head>` included** (run 2026-12-11);
+  only `<title>` has no effect. The deleted pages said the report strips `<head>`.
+- **A Vite build in `static/` does not need `externallyBuilt`.** Published with b6p, the
+  platform's build left the Vite files alone with the setting off. `/b6p-push` and
+  `reference/server-side-compile.md` now say so.
+- **A mismatched mount id is not silent**: the console shows a `nodeType` TypeError.
+- `docs/decisions/off-platform-bundler-build-model.md` gets an update note: the pattern is in the
+  Docs, and its Node line was out of date.
+
+## [plugin 0.62.0] — 2026-12-11
+
+### Changed
+
+- **Merge report components, dashboards and client code on forms moved to the BlueStep Docs.**
+  This is the seventh set of `bluestep-reference` pages to leave the plugin. Their text is now in
+  the [Docs](https://gateway.bluestep.net/support/docs), under **"BlueStep.js (BSJS)"**. "Merge
+  reports" has six new pages: "Load a fragment with b-include", "Use the component library",
+  "Colors, theme classes and the dashboard look", "With two collapsible headers drawn after an
+  async load, the first one throws", "Build a dashboard" and "Type checks on client code". "Edit
+  entries from a merge report" gained what each `mergeTag` letter code draws. A new folder,
+  "Client code on forms", has "The form API in the browser" and "Fields the platform draws".
+
+  What those pages say was run on a test organization on 2026-12-11.
+  → `docs/decisions/docs-and-plugin-reference.md`
+- **Nine pages are deleted**: `reference/client-side-form-api.md`,
+  `reference/component-library.md`, `reference/crm-dashboard-inspo.md`,
+  `reference/dashboard-design-system.md`, `reference/design-system.md`,
+  `reference/dpn-dashboard-framework.md`, `gotchas/headf-collapse-after-async-render.md`,
+  `gotchas/option-field-dom-value.md` and `gotchas/third-party-lib-type-noise.md`.
+- **Two pages are cut down and stay**, each with a note at the top that names the Docs page.
+  `reference/b-include-element.md` keeps the CORS headers a cross-origin include needs and what
+  the rich-text editor does with the tag; `conventions/client-form-markup.md` keeps where the
+  input sits per field type, `justSigned`, and the server half of a relationship field's value.
+- **The `bluestep-reference` skill sends the agent there.** "Topics the BlueStep Docs own" has a
+  new line for client code on forms, and the merge reports line names the new pages.
+
+### Fixed
+
+- **A push reports no type error in a merge report's `static/`** (run 2026-12-11). Not for a
+  global declared nowhere, not for a plain type error, and `--fail-on-type-errors` did not fail
+  the push. `/b6p-push` and its `references/type-check-diagnostics.md` said such errors show as
+  warnings; they now say a `0` there does not mean the client code type-checks.
+- **Import the component library by its full `.js` address.** The short name failed in the
+  build and in the browser, and the `models` entry in `info/config.json` changed nothing.
+  `reference/api-patterns.md` now imports it by the address.
+- **`getElementObj` takes the input's `name`, and there is no `showHide`.** The page that said
+  otherwise is deleted; the Docs page has the run.
 
 ## [plugin 0.61.0] — 2026-12-10
 

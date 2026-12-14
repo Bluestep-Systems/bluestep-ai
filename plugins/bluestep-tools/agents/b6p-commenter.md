@@ -28,12 +28,12 @@ If the user names files/components, use those. Otherwise Glob for recently modif
 - `draft/scripts/app.ts` — main server-side entry
 - `draft/objects/imports.ts` — query definitions (if present)
 - `draft/static/script.ts` and `draft/static/index.html` — client-side (MergeReports only)
-- `draft/info/metadata.json` / `config.json` — displayName, type, paths/methods, permissions, configured models (e.g. `genericComponents`). **Legacy and usually absent** — `draft/info/` is deprecated platform behavior; newly-created formulas never get one and that configuration now lives on the component's setup page. Read these when the component happens to ship them; when it does not, that is normal, not a failed pull — take the same facts from the setup page via the gateway MCP `inspector` tool (BlueStep Docs, Agent user manual → "Platform tools over MCP"; how to reach a tool: `bluestep-reference` → `conventions/mcp-platform-authoring.md`), or infer the type from `app.ts` and the folder shape. Never block on the folder's absence.
+- `draft/info/metadata.json` / `config.json` — displayName, type, paths/methods, permissions, configured models. **Legacy and usually absent** — `draft/info/` is deprecated platform behavior; newly-created formulas never get one and that configuration now lives on the component's setup page. Read these when the component happens to ship them; when it does not, that is normal, not a failed pull — take the same facts from the setup page via the gateway MCP `inspector` tool (BlueStep Docs, Agent user manual → "Platform tools over MCP"; how to reach a tool: `bluestep-reference` → `conventions/mcp-platform-authoring.md`), or infer the type from `app.ts` and the folder shape. Never block on the folder's absence.
 - the current `draft/README.md`
 
 ### Step 3 — Consult platform rules on demand
 
-When a BlueStep-specific quirk affects the explanation (why `.opt().orElse()` instead of `.get()`, why server/client code is split, endpoint output channel, etc.), open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md` and read only the relevant file (under `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/{reference,conventions,gotchas}/`). Use it to explain *why*, but do not paste platform rules into the README.
+When a BlueStep-specific quirk affects the explanation (why `.opt().orElse()` instead of `.get()`, why server/client code is split, endpoint output channel, etc.), open the `bluestep-reference` skill index at `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/SKILL.md`: it says where to read the BlueStep Docs, which hold most of these, and names the few files they lack. Read only the page or file that applies. You have no shell: if the local Docs copy is missing, say so in your summary, so the main session can refresh it, and explain no platform quirk from memory. Use it to explain *why*, but do not paste platform rules into the README.
 
 ### Step 4 — Fill in the README
 

@@ -1,14 +1,14 @@
 ---
 name: bluestep-vite-report
-description: Scaffold an off-platform Vite/Preact SPA merge-report project — check Node 20, run create-vite (preact-ts), set base "./", add the repository field, then print the [PLATFORM] report-creation, GitHub-repo and b6p script deploy steps for the human to execute. Use when starting a new Vite/Preact single-page-app merge report (the report serves a bundled static/index.html built off-platform and published with b6p, not the platform-compiled static/script.ts path).
+description: Scaffold an off-platform Vite/Preact SPA merge-report project — check Node, run create-vite (preact-ts), set base "./", add the repository field, then print the [PLATFORM] report-creation, GitHub-repo and b6p script deploy steps for the human to execute. Use when starting a new Vite/Preact single-page-app merge report (the report serves a bundled static/index.html built off-platform and published with b6p, not the platform-compiled static/script.ts path).
 allowed-tools: Read Write Edit AskUserQuestion Bash(node:*) Bash(npm:*) Bash(git:*) Bash(ls:*) Bash(basename:*) Bash(mkdir:*)
 ---
 
 # /bluestep-vite-report — Scaffold a Vite/Preact SPA merge report
 
-This skill scaffolds an **off-platform Vite/Preact SPA merge report** in-session: it checks Node 20, drives `create-vite` (the `preact-ts` template) live, sets the load-bearing `base: './'`, adds the `repository` field to `package.json`, and then **prints** — does not run — the `[PLATFORM]` report-creation, GitHub-repo and deploy steps for the human to execute. Since the web release that makes scripts git-only, the deploy is a b6p publish: the platform refuses deploy-lib's WebDAV upload (HTTP 403). It **guides** the outward steps (create the platform report, create the GitHub repo, deploy) the same way `/b6p-setup` hands over `b6p auth set`.
+This skill scaffolds an **off-platform Vite/Preact SPA merge report** in-session: it checks Node, drives `create-vite` (the `preact-ts` template) live, sets the load-bearing `base: './'`, adds the `repository` field to `package.json`, and then **prints** — does not run — the `[PLATFORM]` report-creation, GitHub-repo and deploy steps for the human to execute. Since the web release that makes scripts git-only, the deploy is a b6p publish; deploy-lib, the older WebDAV uploader, is not used. It **guides** the outward steps (create the platform report, create the GitHub repo, deploy) the same way `/b6p-setup` hands over `b6p auth set`.
 
-For the pattern itself — what this build model is, when to pick it over the platform-compiled `static/script.ts` path, the two data models — this skill **points at** the `bluestep-reference` files rather than restating them (see [Point at the reference](#5-point-at-the-reference)).
+For the pattern itself — what this build model is, when to pick it over the platform-compiled `static/script.ts` path, the two data models — this skill **points at** the BlueStep Docs pages rather than restating them (see [Point at the Docs](#5-point-at-the-docs)).
 
 This is a **separate, focused** skill from `/b6p-setup` (machine and project setup). Run `/b6p-setup` first if you are setting up a brand-new BlueStep project; run this when you specifically want a Vite/Preact SPA merge report.
 
@@ -18,11 +18,11 @@ It is **non-destructive**: any file that already exists is left untouched and re
 
 Ask every choice below as a **structured question with clickable options** where the tool supports them (`AskUserQuestion` in Claude Code), so the user clicks an option instead of typing free-form answers to a list. Always keep an "Other" escape for a custom value (`AskUserQuestion` adds one automatically in Claude Code; add it yourself where the tool doesn't). The **only** value asked as plain text is a brand-new project's folder name (it has no presets). Ask one thing at a time; never dump a numbered list of questions for the user to answer by hand.
 
-**Framework is fixed to Preact — do not prompt for it.** The scaffold uses the `preact-ts` template. React is a valid alternative (the architecture is identical) and is documented in the pattern reference; if the user wants React, point them at that file rather than branching the flow here.
+**Framework is fixed to Preact — do not prompt for it.** The scaffold uses the `preact-ts` template, the one the Docs pages were run with. React was not run; if the user wants React, say so and do not branch the flow here.
 
 ## Steps
 
-### 1. Prerequisite: Node 20+
+### 1. Prerequisite: Node
 
 Run:
 
@@ -30,11 +30,11 @@ Run:
 node -v
 ```
 
-Node **20 or newer is required**. If it prints a version below 20 (or `node` is not found), **STOP** — do **not** attempt to install Node, and do **not** run any `create-vite`/`npm`/deploy step. Tell the user:
+Vite 8 and `create-vite` need Node **20.19 or newer, or 22.12 or newer**. If it prints an older version (or `node` is not found), **STOP** — do **not** attempt to install Node, and do **not** run any `create-vite`/`npm`/deploy step. Tell the user:
 
-> This skill needs **Node 20+** (yours is `<version>`). `create-vite` and Vite 7 require it. Install Node 20 (e.g. via `nvm`: `nvm install 20 && nvm use 20`), then re-run `/bluestep-vite-report`.
+> This skill needs **Node 20.19+ or 22.12+** (yours is `<version>`): `create-vite` and Vite 8 require it. b6p installed with npm needs Node 24, so Node 24 covers both (e.g. via `nvm`: `nvm install 24 && nvm use 24`). Then re-run `/bluestep-vite-report`.
 
-Only continue past this step once `node -v` reports 20+.
+Only continue past this step once `node -v` reports a version that meets it.
 
 ### 2. Collect answers with the picker
 
@@ -76,9 +76,9 @@ Drive `create-vite` **live** — this skill does **not** vendor a template tree;
    });
    ```
 
-   For why this matters, see the gotchas file linked in step 5.
+   For why this matters, see "A blank or unstyled Vite report" (step 5).
 
-3. **Do not install deploy-lib.** It deploys over WebDAV, which the git-only web release refuses. The deploy is a b6p publish (step 4); b6p is a standalone binary, not a project dependency.
+3. **Do not install deploy-lib.** It deploys over WebDAV; the deploy is a b6p publish (step 4). b6p is installed on the machine (`/b6p-setup`), not as a project dependency.
 
 4. **Edit `package.json`** — add the `repository` field. Read the generated `package.json`, then merge in (do not clobber the scaffold's existing fields):
 
@@ -93,7 +93,7 @@ Drive `create-vite` **live** — this skill does **not** vendor a template tree;
 
    Critical details:
    - The `repository` `url` is a `git+https://github.com/<owner>/<repo>.git` placeholder — fill in after creating the GitHub repo in step 4.
-   - **Keep the default `build` script** the `preact-ts` template ships (`tsc -b && vite build`). Do **not** strip the `tsc -b`. The always-on "never run `tsc` locally" rule is about component drafts, which have no declarations wired up locally; this off-platform bundle is an ordinary Node project and type-checking it is what its build is for — see the gotchas file linked in step 5.
+   - **Keep the default `build` script** the `preact-ts` template ships (`tsc -b && vite build`). Do **not** strip the `tsc -b`. The always-on "never run `tsc` locally" rule is about component drafts, which have no declarations wired up locally; this off-platform bundle is an ordinary Node project and type-checking it is what its build is for — see "A blank or unstyled Vite report" (step 5).
 
 5. **No deploy token in the project.** b6p signs in with its own stored login (`b6p auth set`, once per machine), so nothing token-like belongs in this folder.
 
@@ -106,7 +106,7 @@ Print these as a clear checklist the **human** executes — this skill does not 
 **[PLATFORM] — create the BSJS MergeReport component:**
 
 1. Create a BSJS MergeReport with `info/config.json`: `"language": "mjs"`, `"main": "../scripts/app"`, `"sandbox": "SMALL"`, `"propagationBehavior": "REQUIRED"`.
-2. Leave `scripts/app.ts` a **no-op** — `B.out = "";` (the report serves the bundled `static/index.html`, not `app.ts`). If the SPA needs server context on first paint (e.g. the current record id), use a `B.out` window-bootstrap `<script>` instead — see the pattern reference (step 5) for the two data models.
+2. Leave `scripts/app.ts` a **no-op** — `B.out = "";` (the report serves the bundled `static/index.html`, not `app.ts`). If the SPA needs server context on first paint (e.g. the current record id), use a `B.out` window-bootstrap `<script>` instead — see "Build a merge report with Vite" (step 5) for the two ways to get data.
 3. Set the metadata flags: **available on individuals** and **available when viewing** (the relate flags).
 4. **Snapshot the empty report once BEFORE the first deploy** — this avoids the hosed-metadata state.
 
@@ -121,15 +121,17 @@ Print these as a clear checklist the **human** executes — this skill does not 
    b6p --yes --json script push --file "U######/<Report>/draft/scripts/app.ts" --snapshot --message "<description>" --enable-git
    ```
 
-   Full mechanics are in the deploy workflow file linked in step 5.
+   Full mechanics are on "Publish a Vite build" (step 5).
 
-### 5. Point at the reference
+### 5. Point at the Docs
 
-Do **not** restate the pattern here — send the user to the three `bluestep-reference` files for the details:
+Do **not** restate the pattern here — send the user to the three BlueStep Docs pages in BSJS → Off-platform apps (in the local copy: `~/.bluestep/docs-copy/files/Building/BSJS/Off-platform apps/`):
 
-- **The pattern / architecture / when to use it (and React as an alternative):** `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/reference/vite-spa-merge-report.md`
-- **The deploy workflow (the b6p publish since the git-only release; deploy-lib for a server without it):** `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/conventions/deploy-lib-workflow.md`
-- **The sharp edges (`base: './'`, `<head>` stripping, mount-id match, Node 20+, config-key casing, `Swal`/site-CSS in local dev, the `build` script):** `${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/gotchas/vite-merge-report-gotchas.md`
+- **"Build a merge report with Vite"** — the pattern, how the parts fit, when to use it, the two ways to get data.
+- **"Publish a Vite build"** — Node, the pull, `outDir` and `emptyOutDir`, the b6p publish, old hashed files.
+- **"A blank or unstyled Vite report"** — `base: './'`, `<head>`, the mount id, Node, `Swal`, Bootstrap's `.modal` and `.btn`, the `build` script.
+
+A project that still deploys with deploy-lib (`npm run deploy`): `${CLAUDE_PLUGIN_ROOT}/skills/b6p-push/references/legacy-deploy-lib.md`.
 
 Note the relationship to `/b6p-setup`: that skill sets up the machine and bootstraps a whole BlueStep project; this one is the focused Vite/Preact SPA merge-report scaffold. They are separate skills.
 
@@ -140,4 +142,4 @@ Summarize:
 - **What was scaffolded** (local, done by this skill): the `preact-ts` Vite project in `<target dir>`, `base: './'` set in `vite.config.ts`, and the `repository` placeholder in `package.json` — plus any files skipped because they already existed.
 - **What the human must still do** (printed in step 4, not run here): create the `[PLATFORM]` MergeReport (`language: mjs`, `main: ../scripts/app`, `sandbox: SMALL`, `propagationBehavior: REQUIRED`, no-op `app.ts`, individual/view flags, **snapshot before first deploy**); create the GitHub repo and fill in the real `repository` URL; pull the report, point `build.outDir` at its `draft/static/`, build, and publish with `/b6p-push`.
 
-If a new subfolder was created, tell the user the project is in `./<name>` and to open a session rooted there to work in it. Point them at the three reference files (step 5) for anything they hit along the way.
+If a new subfolder was created, tell the user the project is in `./<name>` and to open a session rooted there to work in it. Point them at the three Docs pages (step 5) for anything they hit along the way.

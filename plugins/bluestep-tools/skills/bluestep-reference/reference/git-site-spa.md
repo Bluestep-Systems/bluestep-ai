@@ -1,181 +1,38 @@
 ---
-description: "Git sites serve a GitHub repo directly under /spa/ on the site's own domain — a separate SPA hosting model from the MergeReport static/ bundle path; two purposes with different Vite bases (mounted bundle vs standalone routed SPA), config fields, save-is-the-redeploy, same-origin data (the /gql GraphQL surface; /b/ endpoints for the four exceptions), reserved prefixes"
+description: "What the BlueStep Docs do not have yet about GitSites, none of it re-run: a GitSite bundle mounted into another page (base './', the cross-origin module block, the same-origin /b/ proxy that streams it, and serving the proxied bytes without Content-Encoding), github.com-only repository addresses, the PENDING and FAILED deploy states, and not force-pushing the deploy branch"
 ---
 
-# Git-site SPA hosting (repo → `/spa/`)
+# GitSites — what the Docs do not have yet
 
-> **Two SPA hosting models — don't conflate them.** This file covers a **Git site**: a site record
-> that serves a GitHub repo directly under `/spa/` on the site's own domain — no MergeReport, no
-> deploy-lib, no platform `static/` build. For the other model (a Vite bundle deployed into a MergeReport's
-> `static/`), see [vite spa merge report](vite-spa-merge-report.md) and
-> [deploy-lib workflow](../conventions/deploy-lib-workflow.md).
+> This page holds only what the BlueStep Docs do not have yet, and none of it was re-run: a bundle mounted into another page, and three deploy details. The rest is in the BlueStep Docs. BlueStep Git, "Set up a GitSite": the GitHub repository, **New Git Site**, the deployment fields (**Repository URL**, **Git Ref**, **Index Path**, **Source Maps**, **Compression**, **GitHub Token**, **Webhook Secret**, set only on the screen), saving deploys, the status line `DEPLOYED @`, **Pull**, the webhook, which requests get the entry page (`Accept: text/html` or a browser opening a page; JSON gets a 406), `Cache-Control`, IP Filter Settings and Permissions. Agent user manual, "Serve an app from a GitSite": the two addresses (`/spa/` for files, the root for routes), the `/spa/` base for the build only (`command === 'build'`), why `'/'` and `'./'` fail for a routed app, addresses your app can't use, a build branch and a deploy branch, the check before a push, data over `/gql` and `/b/` called by absolute path, when to use an endpoint, read arguments such as `unit`, no user mutations, and what to do when it goes wrong. Where this page and the Docs disagree, the Docs win.
 
-## What it is
+## A bundle mounted into another page
 
-A **Git Site** (Admin → Sites → New Git Site) points at a GitHub repo; the platform serves the
-repo's files as-is under `/spa/` on the site's bound domain. **The repo IS the deploy artifact** —
-there is no server-side build step, so pre-built output must be committed (a dedicated deploy
-branch, or built files at the repo root). `github.com` URLs only (validated at save *and* deploy
-time); a **private** repo needs a fine-grained GitHub token with read-only *Contents* on that repo.
-As a full site object, domain binding, IP filters, and permissions apply as for any other site.
+As reported, not re-run.
 
-## Two mounts: files under `/spa/`, routes at the root
+When another page loads the app's entry script (from the GitSite directly, or through a `/b/` proxy
+as below), build with a relative base, `base: './'`: every asset, chunk and CSS address then
+resolves from wherever the entry was loaded, and the host page owns the address, so the relative
+base has one depth to resolve from. Don't put a domain or an absolute prefix in it.
 
-A deployed git site answers on **two mounts, and they are not equivalent**:
+Loading the bundle **into a page on another origin** (a merge report on an org domain, say): a
+module load (`<script type="module">`, `import()`) is a CORS request, and the GitSite sends no
+`Access-Control-Allow-Origin` header (that half was seen: a GitSite's answers carry none), so the
+browser blocks it. The fix as reported: a thin `/b/` endpoint on the consuming origin that fetches
+the bundle with `B.net.fetch` and streams it; with `base: './'` the hashed chunks and CSS resolve
+back through the proxy by `import.meta.url`. Inside the proxy, the GitSite serves gzip when the
+request asks for it (seen) and `B.net.fetch` gives the bytes decoded: serve them plain, and do not
+pass on the upstream `Content-Encoding` header.
 
-- **`/spa/**`** serves any file in the deployed commit. `https://<domain>/spa/assets/app.js`
-  returns the file if the commit has it, a 404 if not.
-- **The domain root** is a funnel attached to the 404 branch. It adopts a request only when it is
-  a GET/HEAD **navigation** whose path has **no file extension**, and answers it with the index
-  file. Anything else — an asset path, anything with an extension — stays a clean 404 rather than
-  a 200 full of HTML.
+## Three deploy details
 
-So `/records/42` gets the index (an extension-less navigation), while `/assets/app.js` gets a 404
-(an asset asked for at the wrong mount). Every base decision below follows from this model.
+As reported, not re-run:
 
-## Which kind of site are you building?
-
-Pick the purpose first — the right Vite `base` depends on it:
-
-| Purpose | Vite `base` | Why |
-| --- | --- | --- |
-| **Mounted bundle** — the SPA is loaded *into* another page, possibly on another host | `'./'` | assets must resolve relative to wherever the entry was loaded from — see **Mounted bundle** below |
-| **Standalone routed SPA** — the site *is* the app, served at its own domain root | `command === 'build' ? '/spa/' : '/'` | assets must resolve the same no matter how deep the client-side route is — see **Standalone routed SPA** below |
-
-## Mounted bundle: keep `base: './'`
-
-When the bundle is loaded **into another page** — a page on some other domain pulling the entry
-script from the git site, directly or through the `/b/` proxy described under "Connecting to data"
-— build **host-agnostic**: a relative base (`base: './'`) makes every asset/chunk/CSS URL resolve
-relative to wherever the entry was loaded from — the git-site domain today, any other host
-tomorrow. Never hardcode a domain or an absolute prefix: the entry's final URL is not yours to
-know at build time, and an absolute base would pin every consuming page to one origin. This is a
-production pattern — don't "correct" it to an absolute base.
-
-In this purpose the host page owns the URL, so there are no deep path routes on the SPA's side:
-the relative base has exactly one depth to resolve from, and it always resolves correctly.
-
-## Standalone routed SPA: conditional base
-
-When the site **is** the app — users land on the domain root and the app owns client-side paths
-like `/records/42` — set the base conditionally:
-
-```ts
-// vite.config.ts
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/spa/' : '/',
-}));
-```
-
-Build-time `'/spa/'`, dev-time `'/'`. The dev server serves from the root, so a flat
-`base: '/spa/'` breaks local dev — always the conditional form.
-
-**Why the build base must be absolute `/spa/`:** a deep route like `/records/42` is answered by
-the root funnel with the index file. With `base: '/spa/'` the shell's assets resolve to
-`/spa/assets/app.js` — the file mount — no matter how deep the route is. Both alternatives fail:
-
-- `base: '/'` → assets resolve to `/assets/app.js`; the root funnel refuses asset paths, so every
-  asset 404s.
-- `base: './'` → assets resolve relative to the current route. At `/records/42` the browser
-  requests `/records/assets/app.js` — also a 404. A relative base only resolves correctly at one
-  route depth.
-
-**The failure is silent:** a wrong base typechecks, builds, and deploys clean, then the site
-renders a **blank page** — the index arrives, its assets 404, and nothing reports an error. If a
-standalone git site deploys fine and shows nothing, check the base first.
-
-**Deep links:** the root funnel serves the index for extension-less GET/HEAD navigations at any
-depth — that is what makes client-side routing work. Extension-less paths *under `/spa/`* may also
-fall back to the index, but that half is **unverified** — don't design routing around it; let the
-root funnel own it.
-
-**Guard the base in CI.** Nothing else catches this failure class, and the check is a few lines:
-read the built `index.html`, assert every asset `src`/`href` is addressed from `/spa/`, and fail
-the build if any root-addressed asset appears.
-
-## The five git-deployment fields (UI-only)
-
-| Field | Notes |
-| --- | --- |
-| **Repository URL** | `https://github.com/<owner>/<repo>` only — other hosts are rejected |
-| **Git Ref** | branch / tag / full SHA; default `main`; resolved to a concrete SHA at deploy |
-| **Index Path** | entry file, default `index.html`; the deploy is **rejected** if the repo lacks it |
-| **GitHub token** | private repos only; **write-only** — never echoed back, blank-on-save keeps the stored value |
-| **Webhook Secret** | optional; without it the `/spa/webhook` endpoint 404s (no auto-deploy) |
-
-These fields are **not exposed on the `site` MCP tool** — deliberately, since two of them are
-secrets — so creating/configuring a git site is a **platform-UI hand-back step**, not an MCP op.
-The site's edit form shows live deploy state: `PENDING` / `DEPLOYED` / `FAILED` `@ <short-sha>`,
-plus the last deploy error.
-
-## Save is the redeploy
-
-- **Saving the site record triggers the deploy** (async). There is no deploy button. A git push
-  **alone leaves `/spa/` stale** unless the webhook is configured. Manual redeploy: re-save, or the
-  site's **Pull** button.
-- **Webhook auto-deploy:** a GitHub push webhook to `https://<site-domain>/spa/webhook`
-  (content type JSON, push events, secret = the Webhook Secret field). Only a push **to the
-  configured ref** deploys — pushes to any other branch are accepted and ignored, which reads as
-  "my push didn't deploy" when CI publishes to a different branch than Git Ref points at.
-- **No rollback UI** — set Git Ref to the previous SHA/tag and re-save. Corollary: never
-  force-push the deploy branch; its history is your rollback path.
-- **Allow ~5 minutes:** assets are served with `Cache-Control: public, max-age=300`, so a fresh
-  deploy can take up to that long to show in a browser that has the old bundle cached.
-- Size caps: repo zipball ≤ 64 MiB, unpacked ≤ 256 MiB — a deploy past either cap fails.
-
-## Connecting to data (the part most often gotten wrong)
-
-The bundle is static, but the **platform's data surface is on the same domain**: a
-session-authenticated GraphQL API at `/gql` (cookie auth; mutations carry a CSRF token fetched from
-`/csrf-token` — both prefixes are in the reserved list below). Ordinary CRUD for an SPA goes
-straight to `/gql` — no bespoke data layer, no per-entity server code. A git site serves files and
-persists nothing, so there is no "app-managed store" to design behind it.
-
-**Reach for a `/b/` endpoint for exactly four things:** a credential that must not reach the
-bundle; an invariant that must hold regardless of client; a domain the schema does not map; an
-aggregate too large for a browser to fetch.
-
-Schema behavior observed during a live SPA port (not independently re-verified):
-
-- **`createRecord` requires `parents`** — the unit's id (the record lands in the unit's Entities
-  container) or the container itself (plus `entityType` — the record type's topId; the name goes
-  in `fieldValues`, a `displayName` you send is not used); details in the BlueStep Docs, Agent user manual → "GraphQL", and [units-records-form-rows.md](units-records-form-rows.md). Omitting `parents` is refused
-  with `PRECONDITION` and nothing is created (run 2026-12-09). The port had seen an orphan record
-  instead, which read back fine and then failed every form-entry write
-  (`Entity <id> has no unit/org parent`); that did not happen in the run.
-- **Read-scope arguments are caller-supplied filters, not guards** — the session's Relate
-  permissions are the guard. Consequence for any row-scoped design: make the scoping axis a
-  **unit**, not a field the client promises to filter by.
-- The schema has **no user mutations** — role and unit assignment stays a platform-UI/MCP job,
-  never an app feature.
-- Some domains are **unmapped** (alerts and conversations return empty) — messaging has no native
-  `/gql` path.
-
-When one of the four endpoint reasons applies, pair the site with a `/b/<alias>` endpoint **on the
-same domain**; `/b/` resolves on the site's own domain, so an absolute-path fetch is same-origin:
-
-```js
-fetch("/b/myApi?action=list"); // absolute path — same-origin: no CORS, no token plumbing
-fetch("./b/myApi");            // relative from /spa/ → resolves to /spa/b/myApi → 404
-```
-
-**Inverse embedding via a `/b/` proxy** (a sub-case of the **mounted-bundle** purpose: loading a
-git-site bundle **into** a page on another origin, e.g. a merge report on an org domain):
-ES-module loads (`<script type="module">`, dynamic `import()`) are fetched in CORS mode, and the
-git site sends no `Access-Control-Allow-Origin` header — the browser blocks them (a platform CORS
-header was requested and declined). Verified fix: a thin **same-origin `/b/` proxy endpoint** that
-`B.net.fetch`-streams the bundle through the consuming origin; with a relative Vite base, hashed
-chunks and CSS resolve back through the proxy automatically via `import.meta.url`. One trap inside
-the proxy: the git site serves gzip, and `B.net.fetch` yields **decoded** bytes — serve them
-plain, do not forward the upstream `Content-Encoding` header.
-
-## Reserved platform prefixes
-
-The platform answers these path prefixes on the site's domain before any request reaches the SPA —
-a client-side route defined under one of them never loads:
-
-`/gql`, `/csrf-token`, `/shared`, `/oauth2`, `/b`, `/data`, `/files`, `/downloadFolder`,
-`/appinfo`, `/spa`
-
-This is the known-reserved set, not necessarily an exhaustive one. If a route works everywhere
-except one prefix, suspect a server-side handler owning that prefix.
+- **Repository URL** takes `https://github.com/<owner>/<repo>` addresses only, checked when the site
+  is saved and again at deploy. The Docs' "Set up a GitSite" shows a BlueStep Git repository
+  (`forge:<name>`) there; neither form was run.
+- Besides `DEPLOYED @ <commit>`, the status line can show `PENDING` and `FAILED`, with the last
+  deploy error.
+- Never force-push the deploy branch: its history is how you go back (set **Git Ref** to the earlier
+  commit and save). The Agent user manual's pipeline prompt force-pushes `build`; which of the two
+  holds was not run.

@@ -42,6 +42,8 @@ It reads the org's host from b6p's own store (`~/.b6p/state.json`, `b6p:u_cache`
 
 **A folder pulled with b6p 0.8 on an org that now has the release** (the pick says `b6p`, but `draft/` has no `.git`): push it with `b6p` as step 4 says. b6p binds the folder to the script's repository in place, moving the script to git if it is still on WebDAV, and pushes the local edits, asking before it overwrites a file the platform changed. Re-pulling first also works, but a re-pull can replace a local edit this machine has no sync record for: use it only when the folder has no local edits.
 
+**A Vite app in a merge report's `static/`**: build into the pulled draft's `static/` and push as this file says; the platform's build leaves the Vite files as they are (BlueStep Docs, BSJS → Off-platform apps, "Publish a Vite build"). A project that still deploys with deploy-lib (`npm run deploy`): read `${CLAUDE_PLUGIN_ROOT}/skills/b6p-push/references/legacy-deploy-lib.md`.
+
 **CLI version.** Run `b6p --version` (or `b6p-legacy --version` when step 0 picked it); it prints the bare version. The minimum is `tools.b6p.min` in `${CLAUDE_PLUGIN_ROOT}/skills/b6p-setup/assets/tool-versions.json` (for `b6p-legacy`, `tools.b6p-legacy.pinned`, a 0.8 version) — read it there, never from memory. `b6p-legacy` missing → `/b6p-setup` hands over its install.
 
 - **At or above the minimum** → continue.
@@ -79,7 +81,7 @@ If `$ARGUMENTS` contains a component path (relative to the project root), use it
 
 **Publish** (`--snapshot --message`) commits the change, lets the platform build it, and publishes the build: it updates the **live version**, and the published commit is the restore point in the script's history. **Save draft only** (plain push) commits the change and lets the platform build it, but the live version does not change — rarely what the user wants. Publish is the recommended default: pre-selected, never run without an explicit selection.
 
-The platform publishes only a build it vouches for. If the build is not clean, a plain push still succeeds with a warning, and a publish is refused until it builds cleanly (step 5). Diagnostics in the script's own sources are counted in `typeCheckDiagnostics` and listed in `typeCheckErrors`; they are warnings unless `--fail-on-type-errors` is passed. How the platform's build works: BlueStep Docs, Agent user manual → "Script builds"; what the Docs do not have yet: the `bluestep-reference` skill's `reference/server-side-compile.md`.
+The platform publishes only a build it vouches for. If the build is not clean, a plain push still succeeds with a warning, and a publish is refused until it builds cleanly (step 5). Diagnostics in the script's own sources are counted in `typeCheckDiagnostics` and listed in `typeCheckErrors`; they are warnings unless `--fail-on-type-errors` is passed. For a merge report's `static/` a push reported no type diagnostic at all, with or without the flag, for a global declared nowhere and for a plain type error; only a missing import came back, as a warning on a draft write (BlueStep Docs, BlueStep.js (BSJS) → Merge reports, "Type checks on client code"). How the platform's build works: BlueStep Docs, Agent user manual → "Script builds"; what the Docs do not have yet: the `bluestep-reference` skill's `reference/server-side-compile.md`.
 
 Most users are non-technical, so present the choice in **plain language — avoid the words "snapshot" and "push" in what they see.** Show the one-line diff scope from step 2, then ask **two** structured questions with clickable options (`AskUserQuestion` in Claude Code) — one at a time, never as a numbered list to answer by hand:
 
@@ -110,7 +112,7 @@ Any existing file inside the component works for `--file`; `app.ts` is the usual
 
 `--yes` is **required**: without it b6p may ask a question you cannot answer and exit `1`. It takes the **safe answer of every question** — **Cancel** to overwriting, **No** to deleting — and prints each one on stderr (`[Cancel] / Overwrite all: Cancel  (answered by --yes: …)`); those lines are not errors. An overwrite or a delete happens only on the user's yes (step 5). `--json` puts the result on stdout as one object — step 5's success test.
 
-- Do not add `--fail-on-type-errors` unless the user asks for it; step 5 reads the diagnostics either way.
+- Do not add `--fail-on-type-errors` unless the user asks for it; step 5 reads the diagnostics either way. In a merge report's `static/` the flag did not fail the push on a type error ("Type checks on client code").
 - **`Missing metadata`** from `--file` means the component was never pulled with the CLI: read `${CLAUDE_PLUGIN_ROOT}/skills/b6p-push/references/root-fallback.md` for the `--root` push. The step-3 choice still applies.
 
 ### 5. Read the result and report
@@ -139,7 +141,7 @@ Find the row by `error.kind` (or, for the second shape, by the error text), then
 | `1` | `PUBLISH_FAILED` | Pushed and built; the publish failed | Show `publishError`; offer to re-run the publish once |
 | `1` | `NOT_PUBLISHED` | Pushed; the platform reported no published commit | Say so plainly: not live. Offer to re-run the publish once |
 | `1` | `LIVE_MISMATCH` (`liveVerified: false`) | Published, but the live branch reads back at another commit | Say the live version may not be this push; offer to re-run the publish |
-| `1` | `TYPE_ERRORS` | Only with `--fail-on-type-errors`: the build reported diagnostics in the script's own sources | As the `typeCheckDiagnostics` row |
+| `1` | `TYPE_ERRORS` | Only with `--fail-on-type-errors`: the build reported diagnostics in the script's own sources (a type error in a merge report's `static/` did not raise it) | As the `typeCheckDiagnostics` row |
 | `1` | `{"error", "errors"}` shape, none of the above | The command failed before it had a result (a question with no input, a network or git error) | Read the text; "If the CLI fails" |
 | also | `route.mode: push-only` on exit `0` | The server is older than the git build: the draft is saved, but the platform did not build it | Run step 0's pick again; say what it prints |
 | also | `buildVouched: false` on exit `0` | Pushed; the build is not clean. A publish will be refused until it is | Say so; show the diagnostics; publishing waits for a fix |
@@ -180,7 +182,7 @@ After checking them, overwrite them with your local files with:
 
 **Publish refused** (exit `1`, `PUBLISH_REFUSED`). The draft is pushed and the live version is unchanged. `error.howTo` says what to do.
 
-1. `BUILD_MANIFEST_MISSING` — the platform writes the manifest only after a clean build. Show the build's ERROR diagnostics (`typeCheckErrors`, stderr); fix them, then publish again. If the user says a bundler outside b6p builds this script, that needs the script's `externallyBuilt` setting on the platform — the user's decision, set over `/gql` (the `b6p-propagate` skill's `references/config-matrix.md`); b6p has no flag for it.
+1. `BUILD_MANIFEST_MISSING` — the platform writes the manifest only after a clean build. Show the build's ERROR diagnostics (`typeCheckErrors`, stderr); fix them, then publish again. If the user says a bundler outside b6p builds this script, that needs the script's `externallyBuilt` setting on the platform — the user's decision, set over `/gql` (the `b6p-propagate` skill's `references/config-matrix.md`); b6p has no flag for it. A Vite build in a merge report's `static/` does not need it: the build leaves those files alone ("Publish a Vite build").
 2. `BUILD_STALE` or `BUILD_MANIFEST_INVALID` — run the step-4 publish once more, unchanged: the platform rebuilds on every push. If it is refused again with the same reason, stop and show the user `publishRefusal.withheld`; do not loop.
 3. `DRAFT_MOVED` — **Draft moved**, above.
 4. Never edit `.b6p-build.json` by hand to get past a refusal.
@@ -224,4 +226,4 @@ To delete it from the platform, run the push again without --yes and answer Yes 
 - **`Could not switch the script to git publishing: HTTP <code>`** — b6p puts this prefix on any failed call about the script's git mode: the read it makes before every pull and push, and the switch itself. The cause is not in the message: the org may not have git publishing (step 0 should then have picked `b6p-legacy`; run it again), or the token may lack a right. Tell the user; do not retry in a loop.
 - **Any other error** (network, a real auth *rejection* by the platform) — stop and show it. The other supported way to change a script is the platform's own BSJS editor, which works on the same git repository: after anyone saves there, run `/b6p-pull` before the next push. The VS Code b6p extension is **not** a fallback: it has not been updated for git-only scripts.
 
-**Never upload files by hand** (WebDAV PUT, a file manager, the platform's file browser) into a script's `draft/` or `snapshot/` folder: the platform refuses those writes with HTTP 403 since the git-only release (the `bluestep-reference` skill's `b6p-platform.md`, sync-failure fallbacks).
+**Never upload files by hand** (WebDAV PUT, a file manager, the platform's file browser) into a script's `draft/` or `snapshot/` folder: the platform refuses those writes with HTTP 403 since the git-only release (as reported; `references/legacy-082.md`, "Older folders and files").

@@ -117,3 +117,20 @@ a working deploy and a silent failure.
   [`subagents-and-delegated-execution.md`](subagents-and-delegated-execution.md)
 - Upstream deploy-lib: `github.com/BlueStep-Platform/deploy-lib` and the config-casing issue
   `github.com/BlueStep-Platform/deploy-lib/issues/30`
+
+## Update — 2026-12-11 (the pattern moves to the BlueStep Docs)
+
+The b6p route was run end to end on a test merge report (b6p 1.8.1, Vite 8, the `preact-ts`
+template), and the pattern now lives in the public BlueStep Docs, BSJS → Off-platform apps: "Build a
+merge report with Vite", "Publish a Vite build" and "A blank or unstyled Vite report". The three
+`bluestep-reference` files this ADR added are deleted; the `/bluestep-vite-report` skill points at
+the Docs pages. What changed from the text above:
+
+- **Publish:** since the git-only web release, build into the pulled report's `draft/static/` and
+  publish with `b6p script push --snapshot`. deploy-lib's notes stay in the plugin, as reported and
+  not re-run, in `skills/b6p-push/references/legacy-deploy-lib.md`.
+- **Node:** Vite 8 needs Node 20.19 or 22.12 or newer, and b6p installed with npm needs Node 24. The
+  "b6p-cli … on Node 18" line above is out of date; `crypto is not defined` on Node 18 is
+  deploy-lib's.
+- **`<head>`:** the report keeps the whole built `index.html`, `<head>` included; only `<title>` has
+  no effect.

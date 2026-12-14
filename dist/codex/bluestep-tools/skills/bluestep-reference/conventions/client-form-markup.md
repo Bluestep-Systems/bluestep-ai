@@ -1,53 +1,20 @@
 ---
-description: "Client JS that works with platform-rendered form fields (merge reports and form pages): find a field's row by its <className>Label class (needs a CSS class set on the field), not the field's own class, which is absent when the field is read-only; a SIMPLE signature is a checkbox, so 'signed' = saved value OR checkbox.checked; a relationship <select> option value is 1000201___<entry short id>_<form id>, match /___(\\d+)/"
+description: "What the BlueStep Docs do not have yet about fields the platform draws: where the input sits differs per field type, justSigned (not a BSJS name; if it exists, RelateScript's), and that the short id in a relationship option's value is the same as selected()[0].id().shortId() on the server; as reported, not re-run"
 ---
 
-# Client JS on platform-rendered form fields
+# Fields the platform draws — what the Docs do not have yet
 
-Rules for client code (a merge report's `static/script.ts`, a form page script) that reads or
-changes fields the platform draws. As reported 2026-10 from a live org, checked over several days;
-not re-run here.
+> This page holds only what the BlueStep Docs do not have yet: where the input sits per field type, `justSigned`, and the server half of a relationship field's value. The rest is in the BlueStep Docs, BlueStep.js (BSJS) → Client code on forms, "Fields the platform draws": read the live DOM first, find a field's row by its `<className>Label` class (the field's own class, the input and `data-fid` are missing when the viewer cannot edit the field; a relationship `<select>` has no `data-fid`), one input per field on a page, a SIMPLE signature is a checkbox inside a label (what a regular user, an organization administrator and a super user get after the save; "signed" is the saved value or `checked`; no `MutationObserver`), a relationship option's `value` is the related entry's full id (read the short id with `/___(\d+)/`), and an option field's `value` is the option id, not the export value (match both). Where this page and the Docs disagree, the Docs win.
 
-## 1. Find a field's row by its label class
+Everything below is as reported 2026-10, not re-run here.
 
-This needs a **CSS class set on the field** in its settings; it can differ from the field's formula
-id. That class goes on the field's **editable input** only. Where that input sits varies, and when
-the field is **read-only** for the viewer the class is not drawn at all. The platform also puts
-**`<className>Label`** on the field's label, which is drawn whether or not the field is editable,
-always in the same place. Selectors on the input itself, such as `[data-fid="…"]`, likely fail the
-same way for a read-only viewer (not checked).
-
-```typescript
-// The field's CSS class is "notesField". Hide or show its row: start from the label.
-document.querySelector('.notesFieldLabel')?.closest('tr')?.style.setProperty('display', 'none');
-
-// Reach the input itself only for a field you know is editable for this viewer.
-const input = document.querySelector<HTMLTextAreaElement>('textarea.notesField');
-```
-
-## 2. A SIMPLE signature is a checkbox
-
-An editable SIMPLE signature field is a checkbox carrying the field's class. Signing on the page
-ticks it, so "signed on this page" is a `change` listener plus `.checked` on `input.<fieldClass>`.
-
-Once it is saved, a regular user gets no checkbox, but supers and org admins still get one, ticked.
-So:
-
-- "signed" = the server's saved value **or** `checkbox.checked`;
-- a checkbox being there never means "unsigned";
-- don't build MutationObserver or value-diff tricks to detect signing.
-
-`justSigned` is server-side only (RelateScript calculations and save formulas).
-
-## 3. A relationship option's value carries two ids
-
-A RELATIONSHIP field's `<select>` option value is `1000201___<entry short id>_<related form id>`,
-for example `1000201___12345678_1000001`:
-
-- the number after `___` is the related entry's short id (the same as
-  `selected()[0].id().shortId()` on the server);
-- the part after the last `_` is the related form's id.
-
-Read the entry id with `/___(\d+)/`, never "the part after the last `_`".
-
-For an option field's value in general, see [option-field-dom-value.md](../gotchas/option-field-dom-value.md).
+- **Where the input sits differs from field to field.** The field's CSS class is on its editable
+  input, and where that input sits in the markup depends on the field type. The run did not
+  compare field types.
+- **`justSigned` is server-side only** (RelateScript calculations and save formulas). The name is
+  not in the BSJS declarations; if it exists, it is RelateScript's. In BSJS a signature field gives
+  `optTimeStamp()` and `optUser()` (BlueStep Docs, BlueStep.js (BSJS) → The B API, "Read a field's
+  value", section "The value type of each field").
+- **The short id in a relationship option's value is the server's short id.** The number after
+  `___` is the related entry's short id, the same as `selected()[0].id().shortId()` on the
+  server. The run read the value in the browser only.
