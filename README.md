@@ -80,8 +80,8 @@ Code, Cursor or Codex) in any folder, paste this, press enter:
 >    name, skip adding it (the add is refused) and only install the plugin.
 > 3. If the `phi-guard` plugin from the same marketplace is not installed, offer it in one line and
 >    ask me whether this machine works on projects with client data: phi-guard blocks an agent's
->    Edit or Write that looks like real client data (phone numbers, email addresses, record titles);
->    it is installed once per machine, acts only in BlueStep projects, and can be turned off for one
+>    file write whose text matches a client-data pattern (phone numbers, emails, record titles,
+>    SSNs, labelled dates of birth and ids; not names in prose); it is installed once per machine, acts only in BlueStep projects, and can be turned off for one
 >    project. If I say yes: on the Claude Code CLI run
 >    `claude plugin install phi-guard@bluestep --scope user`; on Codex tell me to install phi-guard
 >    from the marketplace and trust its hook; on the Claude desktop app give me the clicks

@@ -18,7 +18,7 @@
     {
       "name": "phi-guard",
       "source": "./plugins/phi-guard",
-      "description": "Write-time client-data check for B6P projects: blocks an agent's Edit or Write that looks like real client data in a committed file. Opt-in, installed per machine; acts only in B6P projects."
+      "description": "Write-time pattern check for client data in B6P projects: blocks an agent's Edit or Write, or a plain shell file write, whose text has a phone number, email, record title, SSN or labelled date of birth or id, in a committed file. Not names in prose. Opt-in, installed per machine; acts only in B6P projects."
     },
     {
       "name": "bluestep-one",

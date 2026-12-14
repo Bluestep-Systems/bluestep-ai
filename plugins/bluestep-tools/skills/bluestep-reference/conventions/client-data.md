@@ -20,15 +20,20 @@ getting it out is expensive.
 
 ## The three checks
 
-All three use one detector, `phi-detect.sh`. It finds phone numbers written with separators or
-parentheses (555 numbers and toll-free numbers pass), email addresses outside
-`example.com/.org/.net`, `.test`, `.invalid`, `.example` and the vendor's own domain, and
-record titles shaped like two or three capitals in parentheses followed by "Last, First". Found
-values are printed cut to two characters, so a block message never repeats the data.
+All three use one detector, `phi-detect.sh`. It finds phone numbers written with separators,
+parentheses or single spaces (555 numbers and toll-free numbers pass), email addresses outside
+`example.com/.org/.net`, `.test`, `.invalid`, `.example` and the vendor's own domain, record
+titles shaped like two or three capitals in parentheses followed by "Last, First", and SSNs
+written `NNN-NN-NNNN`. Some kinds count only next to their label: a date after DOB / date of
+birth / birth date, an id after MRN / medical record number, Rx number / prescription number,
+or member / subscriber / policy id, 9 digits after SSN, and an NPI (check digit verified). A bare
+date or id never counts. The full list, with what is not counted, is in the `phi-guard` plugin's
+README and the detector's own header. Found values are printed cut to two characters, so a block
+message never repeats the data.
 
 | Check | Where it runs | What it reads |
 |---|---|---|
-| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write in a B6P project; Cursor and Codex run it through their generated wrappers, but may not see every write there. | The text being written. Blocks the write; the agent rewrites it. |
+| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write in a B6P project (the first project folder at or above the session folder), and on Bash commands that write a file the plain way (a heredoc, or `echo` / `printf` into `>`, `>>` or `tee`); Codex runs both through generated wrappers, Cursor only the Edit/Write part; neither may see every write. | The text being written. Blocks the write; the agent rewrites it. Other shell writes (`sed -i`, `cp`, scripts) are left to `pre-commit`. |
 | `pre-commit` | Every tool and hand edits, once `/b6p-setup` has set `core.hooksPath` in this clone. | Only the lines the commit adds. Data already in history does not block later commits. |
 | `pre-push` | Same hooks path. The regex runs again (it catches commits made with `--no-verify`); the model review runs only if turned on. | Only the lines the pushed commits add. |
 
@@ -98,6 +103,7 @@ It checks every tracked file and prints a count per file. This is how a project 
 
 ## What the checks miss
 
-Names, addresses and other details written as plain prose look like any other text to a regex.
+Names, addresses, diagnoses, an unlabelled date of birth or id, and other details written as
+plain prose look like any other text to a regex.
 Only the model review, when it is on, and a person reading the diff catch those. Write
 placeholders from the start rather than counting on a check to catch you.
