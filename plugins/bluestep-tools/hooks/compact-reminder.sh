@@ -15,7 +15,7 @@ cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 
 if ls -d U[0-9][0-9][0-9][0-9][0-9][0-9]/ >/dev/null 2>&1 \
   || grep -qs 'bluestep-tools rules-template' AGENTS.md; then
-  echo "bluestep-tools: this session was just compacted, so the summary above stands in for files you no longer have open. Before the next change: re-open the spec or quick-task document being followed (.claude/specs/ or .claude/quick-tasks/); before editing anything under draft/, re-open the bluestep-reference skill's SKILL.md and the topic files and B.d.ts docs the task relies on; and treat a technical fact in the summary as unverified unless it names its source (a file, a doc comment, a live check)."
+  echo "bluestep-tools: this session was just compacted, so the summary above stands in for files you no longer have open. Before the next change: re-open the spec or quick-task document being followed (.claude/specs/ or .claude/quick-tasks/); before editing anything under draft/, re-open the BlueStep Docs pages, bluestep-reference files and B.d.ts docs the task relies on; and treat a technical fact in the summary as unverified unless it names its source (a file, a doc comment, a live check)."
 fi
 
 exit 0

@@ -1,8 +1,8 @@
 # bluestep-ai — BlueStep tooling for spec-driven development
 
 This repo (`Bluestep-Systems/bluestep-ai`) ships BlueStep's agent plugins: **`bluestep-tools`**
-(Claude Code, Cursor, Codex) sets up BlueStep projects with skills, subagents, hooks, an on-demand
-platform reference, and spec-driven conventions; **`phi-guard`** is the opt-in write-time
+(Claude Code, Cursor, Codex) sets up BlueStep projects with skills, subagents, hooks, a guide to
+the public BlueStep Docs (the platform reference), and spec-driven conventions; **`phi-guard`** is the opt-in write-time
 client-data hook; **`core-tools`** is the base workflow set for non-BlueStep repos (Claude Code
 only); **`bluestep-one`** builds BlueStep One components (Claude Code only). It is a plain git
 repo — no npm package, no binary — and doubles as **three marketplaces**. All tooling lives in
@@ -22,7 +22,7 @@ file carries only what a session needs before touching anything.
 plugins/<name>/                   ← THE SOURCE OF TRUTH — author only here
   .claude-plugin/plugin.json      ← manifest: `version` (one stream per plugin), `crossTool` (true → Cursor/Codex)
 plugins/bluestep-tools/           ← crossTool true
-  skills/                         ← one folder per skill, incl. bluestep-reference (the platform reference)
+  skills/                         ← one folder per skill, incl. bluestep-reference (where to read the Docs)
   agents/                         ← three subagents
   hooks/                          ← hooks.json + block-generated-files, tab-guard, token-guard, canary, docs-refresh, lib/hook-input.sh
   .mcp.json                       ← bundles the bluestep-gateway MCP server (token from b6p via headersHelper)
@@ -99,11 +99,13 @@ conversationally.
 - Skills are `plugins/<name>/skills/<skill>/SKILL.md`, verbatim markdown, bundled resources
   referenced via `${CLAUDE_PLUGIN_ROOT}`. Subagents are `plugins/<name>/agents/<agent>.md` with
   `name`/`description`/`tools` frontmatter and an optional generic `model` alias.
-- The platform reference is `plugins/bluestep-tools/skills/bluestep-reference/`. A new topic file
-  needs a matching one-line entry in its `SKILL.md`. **Every committed reference file is
+- Platform facts go in the public BlueStep Docs, not the plugin.
+  `plugins/bluestep-tools/skills/bluestep-reference/` says where to read them and keeps only what
+  the Docs lack; a file added there needs its line in part 6 of its `SKILL.md`. **Every committed reference file is
   category-level only** — no literal customer names, org subdomains, file IDs, employee names,
   domain/sector terms, or business figures. → `content-sanitization-for-public-tooling.md`
-- Skills and agents point at the reference's bundled files rather than restating platform rules.
+- Skills and agents point at the BlueStep Docs (or the reference's remaining files) rather than
+  restating platform rules.
 - After any change under `plugins/**` or the emitter, **run `npm run gen`** and commit the
   regenerated output. It runs natively from PowerShell or Git Bash on this checkout (LF via
   `.gitattributes`); no WSL.
@@ -121,7 +123,7 @@ conversationally.
 run by hand and in CI's `cross-tool-drift` job, next to the drift diff; the `node-tests` job runs
 the `*.test.mjs` files under `plugins/*/hooks/` and `plugins/*/tools/`. By hand: add the in-repo marketplace, install the plugins into a scratch
 project, and confirm the skills appear, the Edit/Write guardrail hooks fire, and
-`bluestep-reference` serves files on demand; then `/b6p-setup` in a scratch dir writes the root
+`bluestep-reference` sends the agent to the Docs; then `/b6p-setup` in a scratch dir writes the root
 files and a plugin-enabling `.claude/settings.json` with no hooks block.
 
 ## Working on tasks

@@ -38,7 +38,7 @@ Read the `draft/README.md` of each component this feature will touch (the projec
    - Which existing component(s) this touches
    - **The required field "Does this require modifying the component on the platform?"** with answer Yes/No and details
    - Approach summary
-   - Alignment with existing patterns from the `bluestep-reference` skill's `bsjs-development.md` overview (`${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/bsjs-development.md`)
+   - Alignment with the patterns in the BlueStep Docs, "BlueStep.js (BSJS)" (the `bluestep-reference` skill says where to read them)
 4. **STOP. Ask the user to approve design before tasks.**
 
 ### Phase 3 — Tasks
@@ -53,7 +53,7 @@ Read the `draft/README.md` of each component this feature will touch (the projec
    - Have the prefix `[PLATFORM]` or `[CODE]`
    - Have a checkbox `[ ]`
    - For `[CODE]`: reference specific file paths (e.g. `U######/IntakeForm/draft/scripts/validate.ts`). When a `[CODE]` task reads an imported field, **name which query/record it reads the field through** (e.g. "read `end_time` via `appointments` (`Record_appointments`)"), so the scope is verifiable against `declarations/`.
-   - For `[PLATFORM]`: describe the artifact (e.g. "Create field `end_time` on form `Appointment`"). For an **import** item (query/form/field), **state its scope explicitly** — either "current record" (valid **only** if the component has a primary form / record type attached) or the exact named query/queries it is imported on. Never write a bare "add the X import." See the `bluestep-reference` skill's `import-scope.md` (`${CLAUDE_PLUGIN_ROOT}/skills/bluestep-reference/reference/import-scope.md`) for current-record-vs-named-query scoping and the every-reachable-query rule.
+   - For `[PLATFORM]`: describe the artifact (e.g. "Create field `end_time` on form `Appointment`"). For an **import** item (query/form/field), **state its scope explicitly** — either "current record" (valid **only** if the component has a primary form / record type attached) or the exact named query/queries it is imported on. Never write a bare "add the X import." See the BlueStep Docs, BlueStep.js (BSJS) → Forms and queries, "Decide where a form or field import goes", for current-record vs. query scoping.
    - NOT involve running `tsc`, editing `declarations/`, or creating B6P components locally
 6. **Mark every task `[mechanical]`, `[routine]` or `[judgment]`.** The marker goes right after the prefix (e.g. `**7. [CODE] [mechanical]** Wire component #4 the same way as task 3 — files: …`). It says how much judgment the task needs, and `/spec-execute` picks the implementer's model tier from it:
    - `[mechanical]` — repeats a pattern already proven by an **earlier task in the same spec** (or an explicitly named pilot), makes **no new design decisions**, adds **no new imports or schema** — pure copy-adapt-verify. The first instance of any pattern is never `[mechanical]`.

@@ -52,7 +52,9 @@ live there, and a claim already retested is not re-run without new cause.
    `grep` the shipped source under `plugins/` — feedback may be about any plugin — and check the
    last 3 version blocks of that plugin's changelog (`plugins/bluestep-tools/CHANGELOG.md`,
    `plugins/core-tools/CHANGELOG.md`, `plugins/bluestep-one/CHANGELOG.md`; phi-guard's first
-   release is in its README) before deciding.
+   release is in its README) before deciding. A platform fact (BSJS, REST, GraphQL, b6p, the
+   platform tools) now lives in the public BlueStep Docs: check it in `~/.bluestep/docs-copy/files/`
+   or the Docs clone, and a fix to it is a Docs change, not a plugin file.
    Reports that look redundant are often genuinely uncovered — and reports that look right can be
    wrong for a purpose they didn't know existed (see the git-site-spa base precedent: the "fix"
    would have broken a production pattern). A report can be **right in its
@@ -160,11 +162,12 @@ Every ClickUp comment the bot writes starts with `🤖 [intake-triage]`.
 `rejected`). After the lane move, assess candidacy and write the verdict — `candidate` when
 **all** of these hold, `not-candidate` otherwise:
 
-- The change is purely **additive** — a new gotcha/reference file plus its manifest line, a
-  pattern shipped many times before.
+- The change is purely **additive** in the plugin — a new gotcha/reference file plus its line in
+  `bluestep-reference`'s `SKILL.md`, a pattern shipped many times before. A platform fact that
+  belongs in the BlueStep Docs is not a candidate.
 - The claim was **verified in this run** against source/declarations, not taken on faith.
 - `Target` is instruction/skill.
-- It touches one content file + the manifest, nothing else.
+- It touches one content file + its `SKILL.md` line, nothing else.
 
 **Never a candidate** (these get `not-candidate`): anything that modifies or contradicts existing
 reference text, anything resting on unverified platform-behavior claims,

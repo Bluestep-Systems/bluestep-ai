@@ -17,7 +17,7 @@ Which existing components this feature touches.
 
 ## Approach
 
-High-level summary of how this will be implemented. Reference existing patterns from the `bluestep-reference` skill's `bsjs-development` overview where applicable.
+High-level summary of how this will be implemented. Reference existing patterns from the BlueStep Docs, "BlueStep.js (BSJS)", where applicable.
 
 ## Data flow
 
@@ -29,7 +29,7 @@ How data moves through the change. Which fields are read; which are written. Whi
 
 ## Alignment with existing patterns
 
-Which patterns from `bsjs-development.md` are being applied. If a new pattern is introduced, justify it.
+Which patterns from the BlueStep Docs are being applied. If a new pattern is introduced, justify it.
 
 ## Risks
 

@@ -54,7 +54,7 @@ import lodash from 'lodash';
 
 Server-side runs on GraalVM (not Node), so avoid the newest ECMAScript proposals; test before relying on a new language feature.
 
-→ tsconfig and Graal compatibility: [bsjs-development](../bsjs-development.md#typescript-configuration--graal-compatibility).
+→ tsconfig and Graal compatibility: BlueStep Docs, BlueStep.js (BSJS) → The B API, "Mistakes that fail without an error".
 
 ## Option matching across fields
 

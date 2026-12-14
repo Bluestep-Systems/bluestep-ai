@@ -112,7 +112,7 @@ Then parse the CLI output, or scan for the most recently modified `U######/<Name
 - `declarations/` is populated
 - `draft/.git` exists (a clone), and `git -C "U######/<Name>/draft" status` says `On branch draft`
 - `draft/scripts/app.ts` exists (or whatever `config.json:main` points at, on a component that still ships a legacy `draft/info/`)
-- **Do not check for `draft/info/`.** It is **deprecated** platform behavior: newly-created formulas never get one, and that configuration now lives on the component's setup page. Only older components still serve it. Its absence is normal and is never a broken pull (see the `bluestep-reference` skill's `b6p-platform.md`).
+- **Do not check for `draft/info/`.** It is **deprecated** platform behavior: newly-created formulas never get one, and that configuration now lives on the component's setup page. Only older components still serve it. Its absence is normal and is never a broken pull (`../b6p-push/references/legacy-082.md`, "Older folders and files").
 
 ### 4. Identify the component type
 
