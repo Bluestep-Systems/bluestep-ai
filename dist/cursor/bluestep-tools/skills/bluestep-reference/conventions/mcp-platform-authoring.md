@@ -421,7 +421,12 @@ What the Docs pages above do not have yet. Each bullet says when it was last see
   how it renders was not looked at). So **always pass `rightLabel`**, set to the signer's role
   (Employee, Nurse, Administrator), and create signatures as SIMPLE (the tool's default). SECURE
   is a separate digital-signature workflow, not a stricter SIMPLE: use it only when asked for it by
-  name, never because a document says "notarized".
+  name, never because a document says "notarized". `displayCredential: true` adds the signer's
+  credential to the signature: a signer with an entry on the Credentials form (`FID credentials`)
+  showed as "name, credential, date and time", and without the member as "name, date and time". A
+  signer with no Credentials entry looks the same either way. Pass it when the organization has
+  that form, and read it back over GraphQL: `displayCredential` on the field, inside a fragment on
+  `RelateSignatureSimpleField` (`relateForm(id) { fields { … } }`).
 
 **Scripts**
 

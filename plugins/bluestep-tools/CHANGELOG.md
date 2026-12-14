@@ -11,6 +11,15 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.65.3] — 2026-12-14
+
+### Changed
+
+- **Signatures: `displayCredential` is in the authoring page.** `conventions/mcp-platform-authoring.md`
+  says what the member does (a signer with an entry on the Credentials form shows as name,
+  credential, date and time), when to pass it, and how to read it back. Run on a test
+  organization on 2026-12-14.
+
 ## [plugin 0.65.2] — 2026-12-14
 
 ### Changed
