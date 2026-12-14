@@ -188,7 +188,7 @@ plugin's `CHANGELOG.md`
 [bluestep-one](plugins/bluestep-one/CHANGELOG.md),
 [phi-guard](plugins/phi-guard/CHANGELOG.md)) and deletes the fragments, then opens the PR with the
 reviewer's own `gh`. It is opened locally because a PR that a workflow opens with `GITHUB_TOKEN`
-runs no CI, and the ruleset has no bypass actor. **A different reviewer approves it.** On merge,
+runs no CI, and releases never use the ruleset's admin-only bypass. **A different reviewer approves it.** On merge,
 users get everything since the previous version on their next update (Claude Code `autoUpdate` /
 `/plugin marketplace update`, Cursor marketplace auto-refresh, Codex update), and
 `.github/workflows/release-tag.yml` pushes the tags for each plugin whose version has none yet

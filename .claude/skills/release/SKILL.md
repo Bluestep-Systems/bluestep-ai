@@ -37,6 +37,10 @@ Never push a tag by hand, never `--force`, never `claude plugin tag` (CI writes 
    `gh pr create --base main` with a title `release(<plugin>): <ver>` and a body that lists each
    plugin's new version and pastes its CHANGELOG block. Then ask a different reviewer to approve:
    the author cannot approve their own PR.
+6. **If `main` moves before the merge.** The ruleset requires the branch to be up to date, so a
+   release PR behind `main` cannot merge until it is updated. When a plugin PR with a fragment
+   merged meanwhile, the updated branch fails `plugin-change-notes` (the fragment is not consumed):
+   close that PR, delete its branch and run `/release` again from step 1.
 
 ## Why the PR is opened locally
 

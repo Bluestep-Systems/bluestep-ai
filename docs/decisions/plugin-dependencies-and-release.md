@@ -124,8 +124,15 @@ branch from `origin/main`, runs `prepare`, shows the diff, and opens the PR with
 
 **Why local:** a pull request opened by a workflow with `GITHUB_TOKEN` triggers no CI, so the
 ruleset's required checks would never run on it, and the PR could never merge without a bypass.
-Opened with the reviewer's credentials it runs CI like any PR. No bypass actor exists, and nothing
-pushes to `main` directly. The `bootstrap/` stream is not a plugin and keeps its hand-made bump.
+Opened with the reviewer's credentials it runs CI like any PR. The ruleset's one bypass actor is the
+repository admin role, in pull-request mode, kept for emergencies; releases never use it, and nothing
+pushes to `main` directly.
+
+**Why the branch must be up to date:** `check` compares a release PR with its merge base. A release
+PR left open while a plugin PR with a fragment merges would still pass, and the tag would land on a
+merge commit holding a change its CHANGELOG block does not list. The ruleset requires branches to be
+up to date, so the release PR is updated first, the unconsumed fragment fails the check, and
+`prepare` is run again. The `bootstrap/` stream is not a plugin and keeps its hand-made bump.
 
 ### 8. `tools/release/` is a copy in the internal plugin repo
 
@@ -167,7 +174,7 @@ that repo are not recorded here.
 
 - **A single `--v` tag scheme** (see decision 1).
 - **A GitHub App with a bypass actor** that opens and merges the release PR itself: it adds a
-  credential and a bypass to a ruleset that has none, for a step a reviewer does in a minute.
+  credential and a standing bypass that every release would use, for a step a reviewer does in a minute.
 - **Bump the version in the feature PR**, as before: the race for the next version and the
   rebase churn it causes are the reason for this change.
 - **A workflow-opened release PR**: runs no CI (see decision 7).
