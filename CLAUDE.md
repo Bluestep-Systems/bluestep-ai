@@ -96,6 +96,9 @@ conversationally.
   → `tooling-repo-consolidation.md`. The public Docs as the one source of
   platform knowledge, the local copy agents read, and the move of `bluestep-reference` into them
   → `docs-and-plugin-reference.md`.
+- **A team's own rules plugin.** A project names the plugins it needs in `.claude/settings.json`
+  `enabledPlugins`; `/b6p-setup` checks them read-only, and the `CLAUDE.md` template carries an optional
+  load check the session follows when the plugin is not loaded → `required-plugins-and-load-check.md`.
 
 ## Editing the plugins
 
