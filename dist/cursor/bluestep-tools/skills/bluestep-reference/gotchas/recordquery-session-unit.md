@@ -22,12 +22,24 @@ the session's unit if the lookup fails:
 
 ```typescript
 try {
-  const rec = B.find.baseRecord("<data record id>");
-  dealsQuery.currentUnit(rec);     // dealsQuery: a query, named as it was wired
+  // the record this request is about: its id comes with the request
+  const recordId = B.net.request.parameter("recordId");
+  // dealsQuery: a query, named as it was wired
+  if (recordId) dealsQuery.currentUnit(B.find.baseRecord(recordId));
 } catch (e) {
   console.warn("Could not pin the query unit; using the session's");
 }
 ```
+
+**Never write a unit id or a record id into the code to pin the unit.** An id names a unit or a
+record of one organization, so the pin breaks in every other organization the component goes to.
+Take the unit from one of these:
+
+- the record being worked on: the current record, or the one the request names, as above;
+- the signed-in user: `dealsQuery.currentUnit(user.unit())`, with `user` from `B.optUser` (`unit()`
+  is declared on a `User`);
+- a query set to read the top-level unit only, to find a record there and pin from it (as
+  reported, not run here).
 
 `currentUnit(...)` takes a unit id string, an `Id`, an `Entry`, a `Unit`, a `BaseRecord` or a
 `FormEntry`; `currentUnit()` with no argument reads the current one, and `resetUnit()` goes back to

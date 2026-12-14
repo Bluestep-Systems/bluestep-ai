@@ -267,6 +267,11 @@ concluding it is absent.
   and never change `legacyPermissions` as a side effect
   ([reference/script-permission-checks.md](../reference/script-permission-checks.md)). Ask before
   accepting a held-back build ([reference/server-side-compile.md](../reference/server-side-compile.md)).
+- **Test users are the owner's step.** The tools make no users (the Docs, "Platform tools over MCP",
+  "What the tools don't do"), and an agent does not type a password, a test one included. So the
+  owner creates each test user and sets its password; the agent can make the groups, grants and test
+  records around it. When a task's done-when has a check as a user who is not a super user, **ask for
+  those users when the task starts**, not at the testing step.
 - **Approval denied / partial failure** → leave the task `[ ]`; report exactly what did and didn't apply;
   **never** mark done on partial success.
 

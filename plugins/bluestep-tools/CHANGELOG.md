@@ -11,6 +11,19 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.65.1] — 2026-12-14
+
+### Changed
+
+- **A query's unit is never set from an id written into the code.**
+  `gotchas/recordquery-session-unit.md` set the unit from a fixed record id, so a component copied
+  to another organization read nothing. The example now takes the record from the request, and
+  the page says where else the unit can come from: the record being worked on, the signed-in user,
+  or a query that reads the top-level unit.
+- **Test users are the owner's step.** `conventions/mcp-platform-authoring.md` now says the owner
+  creates each test user and its password, and that the agent asks for them when the task starts
+  if the task has a check as a user who is not a super user.
+
 ## [plugin 0.65.0] — 2026-12-14
 
 ### Removed
