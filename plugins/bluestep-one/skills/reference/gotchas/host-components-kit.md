@@ -4,44 +4,37 @@ Prefix `G`.
 
 ---
 
-### G-91 — A host save that resolves may have saved only part of the values: nulls are dropped in silence, and links are never written
+### G-91 — A host save without `expectedVersion` is last-writer-wins, a refused save rejects the call, and a write waits while offline
 
-What looks right: `host.formEntries.save(entryId, values)` resolved, so every value is saved.
-What happens, per the host's code:
+What looks right: `host.formEntries.save(entryId, values)` either lands or fails at once, so a
+resolved or a failed call tells the screen all it needs. What the host contract says:
 
-- **A value set to `null` is dropped** before the write, since `updateFormRow` cannot set a field
-  to null. The save resolves and the field keeps its old value.
-- **A relationship value is skipped**: a link never goes out through the host's save. On one form
-  checked, the built-in entry screen draws a relationship field as a type-ahead picker that takes
-  a pick; whether its save writes the link was not checked, so read the entry back. That picker
-  was not narrowed by another field, so a Manage page that narrowed it in its own script loses
-  that filter there.
-- **A refused field rejects the whole save** with the server's words, and nothing is saved. An
-  unknown field is `PRECONDITION` "Unknown or non-editable field."; a field without Edit Value
-  rights is `FORBIDDEN` "<Label>: you do not have Edit Value privileges.". The error is
-  `host.isRefused(e)` with `e.code`. Older hosts stripped the refused field, saved the rest and
-  resolved as if all was saved; when every field was stripped they returned the known state.
-  Classify a refusal by its code. A text fallback written for the older words ("You do not have
-  [..] privileges") does not match the current ones, so a copy that keeps one should match both.
-- **Without `expectedVersion` the save is last-writer-wins**, and an awaited write never times out:
-  it waits while the host holds it offline.
-- **A create** through the host was an empty `createFormRow` followed by that save, so the form's
-  after-save formulas could first run on an empty row (suspected, from the code). The built-in
-  entry screen now sends one `createFormRow` with the typed values; whether the host API's own
-  create changed too was not checked.
+- **Without `expectedVersion` the save is last-writer-wins**, with no warning to either person.
+  With it (the `rowVersion` of the entry as read with `{ fresh: true }`, G-177), a save on an
+  entry someone else wrote since is not applied: the app offers the person the clash, and the
+  call rejects with a plain error, not a refusal.
+- **A refused save rejects the call**: `host.isRefused(e)` is true, with `e.code` (`PRECONDITION`,
+  `FORBIDDEN` and the rest) and the server's words in `e.reasons`. Classify a refusal by its
+  code, never by its text (R-18).
+- **A failure that is not a refusal is not always a request that never arrived**: a save set
+  aside for a version clash, and one the person discarded from the pending-changes indicator,
+  also reject with a plain error. Read the entry again before offering the save again.
+- **An awaited write does not fail for being offline**: it waits and goes out when the connection
+  is back, and there is no option to fail at once.
+- **A link goes out with the save**: a relationship field's value is a list of the items
+  `host.formEntries.relationshipChoices` answered (always a list, even for a field that takes one
+  link), and an empty list clears the field.
+- **A save that found nothing to change hands back an entry with no `rowVersion`**. Passed on as
+  `expectedVersion`, an absent version makes the next save unconditional.
 
-`/gql` itself writes links: put the target entry's id as a plain string in `fieldValues`, inside
-`createFormRow` or `updateFormRow`, and the form's formulas then copy the names into the text
-fields. A link written over `/gql` must name an entry the field offers, on every write path.
+**How to tell.** Read the comments on `save`, `get` and `rowVersion` in the downloaded
+`component-host.d.ts`, and the Docs pages *Write, attach and delete* and *History, alerts and
+errors* (Building → BlueStep One components). On a test org, through the host, make a save the
+server refuses (a field the user may not change): the call rejects and `host.isRefused(e)` is
+true.
 
-**How to tell.** On a test org, through the host: 1. As a user who may only read a field, save a
-new value into it: per the host's code, the save rejects with `FORBIDDEN` and the server's words
-(not run live). 2. Save `null` into a
-field that holds a value, then read the entry with `{ fresh: true }`: the old value is still there.
-3. Save a relationship value the same way: the link is unchanged.
-
-What to do: re-read after a save and compare the fields sent; clear a value with the field's empty
-value, not `null`; let a formula or a `/gql` call write links; always pass `expectedVersion`.
+What to do: read the entry with `{ fresh: true }` before a save, always pass `expectedVersion`,
+branch on `e.code`, and do not show a write as done before its call resolves.
 
 **Applies to:** any BlueStep One component
 
@@ -148,6 +141,29 @@ draws it inline.
 
 **Applies to:** any BlueStep One component
 
+### G-177 — `formEntries.get` without `{ fresh: true }` may answer from what the tab already loaded, and a fresh read fails rather than answer stale
+
+What looks right: `host.formEntries.get(entryId)` reads the entry from the server, so its values
+and its `rowVersion` are the last save's. What happens: the host's declarations say a plain `get`
+may be answered from what the tab already loaded. That is right for showing the entry and wrong
+for a save: if someone saved it since, the `rowVersion` is the one before their save, and a save
+stamped with it as `expectedVersion` is not applied. With `{ fresh: true }` the entry is read from
+the server, its values and its version together. A fresh read fails rather than answer stale: when
+a value does not arrive, or goes unanswered for 30 s, the call fails instead of handing back that
+field empty or as it was earlier. So a fresh `get` inside a screen's load can hold the load that
+long.
+
+**How to tell.** Read the comment on `get` in the downloaded `component-host.d.ts`, and "One entry
+before a save" in the Docs page *Read entries* (Building → BlueStep One components).
+
+What to do: pass `{ fresh: true }` (`host.formEntries.get(entryId, undefined, { fresh: true })`)
+whenever the read feeds a save, and treat its failure as "do not save". Keep a fresh read off the
+critical path when it only decorates the screen (treat a failed read as "no line"). For an entry
+that stays on screen, `host.formEntries.watch(entryId)` reads again when a save lands on the entry
+from anywhere in the tab.
+
+**Applies to:** any BlueStep One component
+
 ### G-188 — A composed page is already wrapped in `PageContent`: a page component that draws its own doubles the padding
 
 What looks right: the canvas draws each screen as `B.PageContent` holding `B.PageContentTitle` and
@@ -166,48 +182,6 @@ host draws it.
 
 **Applies to:** any BlueStep One component
 
-### G-207 — The host's `ApiFormDef.recordType` is the form's first attached type, which may hold none of the form's records
-
-What looks right: `records.list(form.recordType)` with `form` from `forms.listAll()`, to find the
-record a form's entries are on; the declaration says "The record type this form is attached to".
-What happens: the host fills it with the form's first attached type, and `ApiFormDef` has a single
-`recordType` and no list. Take a form attached to two record types, the first with a few records
-and the second with most of them: the list reads the first type, and a link to an entry on a
-record of the second says it "could not be opened".
-
-**How to tell.** On a test org, take a form attached to more than one record type.
-`/gql` `relateForms(count: 2000) { items { id recordTypes { id } } }` gives the form's whole list,
-and `listRecordsOfType(recordTypeId:, start: 0, count: 500)` on each says where a record is.
-Compare with `forms.listAll()`'s `recordType`: only the first.
-
-What to do: take the form's record type ids from `/gql` (`recordTypes { id }`), match each against
-`records.listTypes()` by `toString()` (a host key's string is the `/gql` id), and look the record up
-in every one. The whole list on `ApiFormDef` has been asked for.
-
-**Applies to:** any BlueStep One component
-
-### `records.listTypes()` lists only the person type's sub-types, so a record's `/gql` type, or any other base type, finds no host type
-
-What looks right: a record read over `/gql` carries `type { id }`, so match it against
-`records.listTypes()` by `toString()` (as G-207 does), then page `records.list(type)` for the
-record's host key, as a link or a new entry needs. What happens: `/gql` gives every person
-record's `type` as the base type *Individual*, and `listTypes()` returns only Individual's
-sub-types, which `/gql` calls the record's `categories`. It lists no other base type either, so a
-record of a non-person base type is never found. Every lookup by the record's own type found
-nothing, with no error: links to the record were not drawn, and actions that open a new entry said
-"Not available in BlueStep One yet".
-
-**How to tell.** On a test org, as a super user,
-`{ app { relate { individualRecordType { subTypes { id displayName } } } } }` over `/gql` is the
-list `listTypes()` gives; a `relateQuery` over people asking
-`rows { record { type { id } categories { id } } }` gives the same base type id on every row.
-
-What to do: try the record's type, then each of its `categories { id }`, then the form's own
-`ApiFormDef.recordType` (which the host does give, even for a non-person type; G-207 names its
-limit), and walk the first one the host lists.
-
-**Applies to:** any BlueStep One component that finds a host record key from a `/gql` record
-
 ### G-244 — A host entry search on the session's unit with `includeSubUnits: false` misses the entries of records in the units under it
 
 What looks right: a page finds an entry's host key with
@@ -218,8 +192,8 @@ on records of the top unit itself. The entry is not among the rows, so the scree
 be opened, with no read failing. With `includeSubUnits: true` the same read answers several times
 as many rows, the entry among them.
 
-**How to tell.** On a test org with a top unit over sub-units, as a user on the top unit, read over
-`/gql`:
+**How to tell.** Probe, run by the agent from a tab (never component code): on a test org with a
+top unit over sub-units, as a user on the top unit, read over `/gql`:
 `formEntries(formId: "<form id>", unitId: "<top unit id>", includeSubUnits: false, start: 0, count: 50) { totalSize rows { formEntry { id } } }`,
 then the same with `true`. An entry on a record of a sub-unit is only in the second answer.
 
@@ -228,24 +202,41 @@ still near the top. See also G-230.
 
 **Applies to:** any BlueStep One component
 
-### G-245 — A copy of the read deadline covers only the reads its source makes: the copy's own host reads and its own `fetch` calls still hang
+### G-245 — A copy of the read deadline covers only the reads its source makes: the copy's own host reads still hang
 
-What looks right: copy the read-deadline helpers (P-54: `withDeadline`, the host wrapper `readDeadlineHost`, the `/gql` helper's deadline) whole from another component, wire the wrapper in the copy's factory, and every read of the copy has its 20 s deadline (G-235). What happens: the fix reaches only what the source itself reads. The host wrapper races just the host methods on its list of reads (the source's own: `records.get`, `forms.listAll`, …) and passes every other member through untouched, and the `/gql` helper covers only requests sent through it. If the copy also reads `records.listTypes` and `records.list`, or sends its own `fetch("/gql", { method: "HEAD" })` for the server's clock, those still hang after a plain copy. A cached answer that hung holds every later click that waits on it.
+What looks right: copy the read-deadline helpers (`withDeadline` and the host wrapper `readDeadlineHost`) whole from another component, wire the wrapper in the copy's factory, and every read of the copy has its 20 s deadline (G-235). What happens: the fix reaches only what the source itself reads. The host wrapper races just the host methods on its list of reads (the source's own: `records.get`, `forms.listAll`, …) and passes every other member through untouched. If the copy also reads `records.listTypes` and `records.list`, those still hang after a plain copy. A cached answer that hung holds every later click that waits on it.
 
 **How to tell.** In the copy, list the host reads it calls
 (`grep -rnoE "host\.(session|records|forms|formEntries|sites|components)\.[a-zA-Z]+\(" src`)
-against the wrapper's list, and list every `fetch(` outside the `/gql` helper. To see the hang
+against the wrapper's list. To see the hang
 live: wrap `window.fetch` so it never answers one of the screen's POSTs, remount the screen by hash
 navigation, and watch the reads abort at about 20 s and the screen show its load-failed notice;
 remove the wrapper and *Try again* draws the screen.
 
 What to do: add the copy's own reads to the wrapper's list (typed against the host's declarations,
 so a wrong name fails the type check) and note it as the copy's one change in its header and the
-README's *Copied* table. Wrap a direct `fetch` in
-`withDeadline(fetch(url, { signal: own.signal }), <deadline ms>, callerSignal, () => own.abort())`.
-Also: a test that asserts a read's `fetch` got the caller's own `AbortSignal` fails after the
-change, since a read now gets a signal of its own that the caller's abort fires; rewrite it to
-check that.
+README's *Copied* table. A `fetch` of the copy's own for BlueStep data is not wrapped but taken
+out: that read goes through the host (R-16).
+
+**Applies to:** any BlueStep One component
+
+### G-317 — A save built from the fields that show can clear a link the other side filled after the last read
+
+What looks right: the save sends what each showing field holds, and "only a change is sent" keeps
+the rest. What happens: take a parent form where one choice hides a relationship field, and the
+save sends that hidden field as an empty list to let go of any link (an empty list clears the
+field). The link can be filled from the other side after the screen read the parent: a
+relationship's partner field follows the link, so a child entry saved with the link fills the
+parent's side. The next save of the parent, for any small edit, still sends the empty list for the
+hidden field and unlinks the child. If the screen opens a new child whenever the link is empty, it
+now opens a second one.
+
+**How to tell.** Read the save's values for any field sent empty when hidden, and ask whether
+another save can fill that field after the read that hid it.
+
+What to do: send the clearing value only when the user made that change in this visit (compare
+against the value as read, not against "hidden means empty"), and start each save from a fresh
+read (`{ fresh: true }`, G-177).
 
 **Applies to:** any BlueStep One component
 
@@ -336,23 +327,28 @@ the display name, `source` is "tenant-local", and `remote` is
 
 **Applies to:** any BlueStep One component
 
-### G-332 — the host's `formEntries.delete` deletes the entry but runs none of the form's delete formulas, so its children stay
+### G-332 — a delete through the host runs the form's delete formulas, and with `deleteWithWarnings` what they say is the component's to show
 
-What looks right: a component that deletes an entry with the host's `formEntries.delete(entryId)`
-gets what Manage's delete does, the form's delete formulas included (say a formula that deletes the
-entry's child entries). What happens: the entry is deleted with no formula run
-(`deletedChildren` shows it with `viaFormulas: []`), and its child entries stay, orphaned, long
-after. `/gql`'s `deleteFormRow(id)` on the same kind of entry runs the formula inside the call
-(`viaFormulas` lists it), and the children go with it; with a few dozen children the call can take
-close to 20 s. A sign over `setFieldData` runs no formula either.
+What looks right: `host.formEntries.delete(entryId)` only takes the entry away, so a form with
+delete formulas (say one that deletes the entry's child entries) needs another way to delete, and
+a formula's message shows by itself. What the host contract says: both host deletes run the form's
+delete formulas. A formula that refuses rejects the call as a refusal (`host.isRefused(e)`), with
+the formula's own words in `e.reasons`, and nothing is deleted. What the formulas say without
+refusing depends on the call: after `delete` the app shows it once the entry is gone;
+`deleteWithWarnings(entryId)` answers it as `{ warnings: [{ message }] }`, in order, and the app
+does not show it, so a component that drops `warnings` loses those words. A delete takes no
+version: it is decided from the id alone, so the last writer wins. Both calls are marked
+Experimental in the contract, so how they behave may still change.
 
-**How to tell.** On a test record, make an entry whose form has a delete formula that removes its
-children. Delete it with `host.formEntries.delete` from a component, then read the children with
-`formRows` (still there) and the entry with `deletedChildren(parentId: <record>, formId: <form>)`
-(`viaFormulas` empty). Make another and delete it with `deleteFormRow`: the children are gone, and
-`deletedChildren` lists them with the formula.
+**How to tell.** Read the comments on `delete` and `deleteWithWarnings` in the downloaded
+`component-host.d.ts`, and "Delete an entry, and show what the form's formulas say" in the Docs
+page *Write, attach and delete* (Building → BlueStep One components). On a test record, make an
+entry whose form has a delete formula that leaves a message, and delete it from a component with
+`host.formEntries.deleteWithWarnings`: `warnings` holds the message and the app shows nothing.
 
-What to do: delete with `deleteFormRow` wherever the form has delete formulas.
+What to do: delete through the host and no other way. Use `deleteWithWarnings` and show each
+`message` as it comes, where the result already shows (P-76); use `delete` when the app should
+show them. Read both calls' comments again after each new download of the types.
 
 **Applies to:** any BlueStep One component
 
@@ -360,7 +356,7 @@ What to do: delete with `deleteFormRow` wherever the form has delete formulas.
 
 What looks right: a component picks a few fields out of another form's definition
 (`host.forms.get`) and hands them to `FormRenderer` as a small form of their own, the way a Manage
-merge report shows another form's fields on an entry. Unit tests built from the `/gql` field list
+merge report shows another form's fields on an entry. Unit tests built from a hand-made field list
 pass. What happens: on the source form those fields sit inside grouping sections (say *Detail*
 under the boolean *Show details?*), so the host's definition gives each one a `shownWhen` naming
 the grouping field. The grouping field is not in the block, its value is never true, and
@@ -368,10 +364,9 @@ the grouping field. The grouping field is not in the block, its value is never t
 error and nothing in the console.
 
 **How to tell.** Open an entry with the block on a test record and check the block's DOM (the
-block's `section` → `.grid` with no children). Then read the picked fields' `formLayout` rows over
-`/gql`:
-`remoteObjects(ids: [<form id>]) { ... on RelateForm { formLayout { kind depth parentFieldId field { id } } } }`.
-A `depth` above 0 under a `GROUPING_FIELD` is the cause.
+block's `section` → `.grid` with no children). Then read the picked fields in the form's
+definition (`host.forms.get`): each one that carries a `shownWhen` (and a `groupDepth`) sits in a
+grouping section, and that is the cause.
 
 What to do: drop `shownWhen` and `groupDepth` from the fields you pick, so they draw flat as the
 merge report draws them, and test with a field that carries a `shownWhen`.
@@ -463,15 +458,15 @@ styles; give the paper its own column widths.
 What looks right: a component that draws its own paper copy from the host's form def
 (`ApiFormDef.fields`, not `FormRenderer`) leaves out section headers, spacers and what
 `apiFieldsHiddenByGrouping` hides, so the screen and the paper seem to hold the same fields. What
-happens: Manage's *Smart Hide* lock (`fieldControlType` `SMART_HIDE` over `/gql`) comes through
+happens: Manage's *Smart Hide* lock comes through
 the host as `fieldControl: "calculated"`, "view-only once it has a value, hidden while it is
 empty". `FormRenderer` hides such a field while it is empty; the hand-made copy printed its label
 with a blank value, a field the screen never draws. A field locked Hidden (`"hidden"`) needs the
 same care.
 
-**How to tell.** 1. On a test org, read the form's fields over `/gql`:
-`remoteObjects(ids: ["<form id>"]) { ... on RelateForm { allFields { label wrapper { topId fieldControlType } } } }`,
-and pick a `SMART_HIDE` field that is empty on a test entry. 2. Open that entry in BlueStep One:
+**How to tell.** 1. On a test org, from a component, read the form's definition
+(`host.forms.get`) and pick a field whose `fieldControl` is `"calculated"` and that is empty on a
+test entry. 2. Open that entry in BlueStep One:
 the field is not drawn. 3. Look at the print copy (the browser's print preview): without the fix,
 its label is there with a blank value.
 
@@ -514,28 +509,6 @@ the missing props.
 
 **Applies to:** any BlueStep One component
 
-### The form kit offers "Remove my signature" on a stored signature that a `/gql` save does not take off
-
-What looks right: a component draws a form-entry screen with `FormRenderer` and saves through
-`/gql` (`updateFormRow`, with signatures in `sign`). On an entry the viewer already signed, the kit
-draws the signature with a "Remove my signature" button, so taking a signature off seems to be
-there. What happens: the click sets the value to `false` and marks the entry changed, but a `/gql`
-save only adds signatures. A save that drops `false` sends nothing for it, "Saved." shows, and the
-signature is still there after the reload; and clearing a stored signature over `updateFormRow` is
-refused for anyone but an admin anyway (P-76). An update on a signed entry has a trap of its own:
-see "`updateFormRow` on an entry with a signed signature can answer success, keep its `rowVersion`
-and save nothing" in `gotchas/gql-writes-and-saves.md`.
-
-**How to tell.** On a test org, sign a test entry through the component and save, then reopen it:
-"Remove my signature" shows under the signer's line. Read what the component's save sends for a
-signature whose value is `false`.
-
-What to do: draw every signature field whose stored value has text as read only
-(`fieldControl: "view-only"`), so the button is not offered; only an unsigned signature stays
-editable.
-
-**Applies to:** any BlueStep One component
-
 ### The built-in entry screen draws no merge-report or static-content field, so a form Manage draws through one needs a component
 
 What looks right: a legacy form that is on for BlueStep One opens on the built-in entry screen,
@@ -551,8 +524,9 @@ the field and everything it did on the legacy page are gone. Three shapes:
 - a merge-report field that only carries page script (scores, totals, required rules): the
   built-in save leaves those values empty and skips those rules.
 
-**How to tell.** Read the form's fields (the gateway's `describe_form`, or `/gql`
-`relateForm(id) { fields { __typename id label fieldControlType } }`). Any
+**How to tell.** Probe, run by the agent from a tab (never component code): read the form's fields
+over `/gql`, `relateForm(id) { fields { __typename id label fieldControlType } }` (or with the
+gateway's `describe_form`). Any
 `RelateMergeReportField` or `RelateStaticContentField` that is not hidden is one to open: open the
 same test entry on the legacy page and in BlueStep One side by side, and compare what each shows
 and lets you edit. Related: G-333 (a component that draws another form's fields, as a merge
@@ -588,8 +562,44 @@ Use the `Map` here and not `sessionStorage` (G-319's answer for `openNewEntry`):
 outlives a reload, and a mark left from before would let *Cancel* delete a row. G-319's hand-off
 deletes nothing, so it can outlive one.
 
-On *Cancel*, delete only when the row's version still equals the one stored, and delete with
-`deleteFormRow` wherever the form has delete formulas (G-332). Like any module-level state, the
+On *Cancel*, delete only when the row's version still equals the one stored, and delete through
+the host, which runs the form's delete formulas (G-332). Like any module-level state, the
 `Map` needs an exported reset that the tests call in `afterEach` (as P-59 does for caches).
 
 **Applies to:** any BlueStep One component that creates a row on its new-entry surface
+
+### `host.activity.alerts()` answers at most 100 alerts, and the count past 100 is unknown
+
+What looks right: `host.activity.alerts()` is the viewer's alert inbox, so its length is the
+number of alerts the viewer has. What happens: the host contract says the answer is the viewer's
+current alerts (started, not expired, not answered), at most 100, and it is a plain list with no
+total. A user who receives many alerts can pass 100, and a page or badge built on the list's
+length then stops at 100 with no sign.
+
+**How to tell.** Read the comment on `alerts` in the downloaded `component-host.d.ts`, and "The
+viewer's alerts" in the Docs page *History, alerts and errors* (Building → BlueStep One
+components).
+
+What to do: when the answer has exactly 100 alerts, show the count as "100+" and say the list may
+be cut. Nothing pushes new alerts and every call reads fresh, so call it again to follow them.
+
+**Applies to:** any BlueStep One component
+
+### An alert of type `auto` cannot be answered by the user who receives it
+
+What looks right: a page that lists the viewer's alerts (`host.activity.alerts()`) can clear any
+of them with `host.activity.acknowledgeAlert(id)`. What happens: an alert's `type` sets what the
+viewer may do. A `signature` alert takes only status 0 or 100, a `percent` alert moves in tens
+from 0 to 100, and an `auto` alert is settled by the system: the viewer cannot answer it, and the
+server refuses what the type does not allow. An alert's status is shared by everyone who received
+it, so 100 answers it for all of them. `type` is absent when the server does not say it.
+
+**How to tell.** Read the comments on `ApiAlertType` and `acknowledgeAlert` in the downloaded
+`component-host.d.ts`, and "The viewer's alerts" in the Docs page *History, alerts and errors*.
+On a test org, from a component, read `type` on each alert of `host.activity.alerts()`.
+
+What to do: read each alert's `type` before offering a clear, and offer it only on `signature` and
+`percent` alerts. `acknowledgeAlert` resolves to the status the alert holds afterwards, so compare
+it with the one asked for before saying it worked.
+
+**Applies to:** any BlueStep One component
