@@ -44,7 +44,7 @@ await (async () => {
   if (unsent.length) return `REFUSED (user ${user.id}): unsent entries exist (${unsent.join(", ")}). Reuse one with rewrite after the human confirms it is not signed, or have it deleted in the UI.`;
 
   const created = await gql(
-    "mutation($formId:String!, $recordId:String!, $fv:JSON!){ createFormRow(formId:$formId, recordId:$recordId, fieldValues:$fv){ topId rowVersion } }",
+    "mutation($formId:TopId!, $recordId:TopId!, $fv:JSON!){ createFormRow(formId:$formId, recordId:$recordId, fieldValues:$fv){ topId rowVersion } }",
     {
       formId: outboxForm,
       recordId: record,

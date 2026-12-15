@@ -43,7 +43,7 @@ await (async () => {
   const { sentAt } = await readEntry(entry, ["sentAt"]);
   if (sentAt) return `REFUSED (user ${user.id}): entry ${entry} was sent at ${sentAt}`;
 
-  await gql("mutation($id:String!, $fv:JSON!){ updateFormRow(id:$id, fieldValues:$fv){ topId rowVersion } }", {
+  await gql("mutation($id:TopId!, $fv:JSON!){ updateFormRow(id:$id, fieldValues:$fv){ topId rowVersion } }", {
     id: entry,
     fv: { [outbox.subject]: d.subject, [outbox.emailHtml]: d.body, [outbox.emailText]: d.text, [outbox.payloadJson]: d.payloadJson },
   });
