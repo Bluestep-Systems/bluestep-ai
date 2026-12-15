@@ -202,24 +202,6 @@ still near the top. See also G-230.
 
 **Applies to:** any BlueStep One component
 
-### G-245 — A copy of the read deadline covers only the reads its source makes: the copy's own host reads still hang
-
-What looks right: copy the read-deadline helpers (`withDeadline` and the host wrapper `readDeadlineHost`) whole from another component, wire the wrapper in the copy's factory, and every read of the copy has its 20 s deadline (G-235). What happens: the fix reaches only what the source itself reads. The host wrapper races just the host methods on its list of reads (the source's own: `records.get`, `forms.listAll`, …) and passes every other member through untouched. If the copy also reads `records.listTypes` and `records.list`, those still hang after a plain copy. A cached answer that hung holds every later click that waits on it.
-
-**How to tell.** In the copy, list the host reads it calls
-(`grep -rnoE "host\.(session|records|forms|formEntries|sites|components)\.[a-zA-Z]+\(" src`)
-against the wrapper's list. To see the hang
-live: wrap `window.fetch` so it never answers one of the screen's POSTs, remount the screen by hash
-navigation, and watch the reads abort at about 20 s and the screen show its load-failed notice;
-remove the wrapper and *Try again* draws the screen.
-
-What to do: add the copy's own reads to the wrapper's list (typed against the host's declarations,
-so a wrong name fails the type check) and note it as the copy's one change in its header and the
-README's *Copied* table. A `fetch` of the copy's own for BlueStep data is not wrapped but taken
-out: that read goes through the host (R-16).
-
-**Applies to:** any BlueStep One component
-
 ### G-317 — A save built from the fields that show can clear a link the other side filled after the last read
 
 What looks right: the save sends what each showing field holds, and "only a change is sent" keeps

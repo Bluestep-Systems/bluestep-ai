@@ -11,12 +11,12 @@ What looks right: a component that already renders on a form (`slots: ["form-ent
 
 ### G-122 — A page context names the page, never a form, and `listAcrossUnit`'s filter operations are described only in prose
 
-What looks right: a component placed on a page gets the form it works on from its context, as it does on a form, and filters entries with the operators of the GraphQL filter. What happens: a page context (`ApiPageContext`) carries `path`, `pageId`, `navPageId`, `nav` and `trail`, no form id; and `ApiEntryFilter.operation` is typed `string` with no list of accepted values. Its comment describes them in prose: the operator the field advertises (`>=`, `CONTAINS`, `!CONTAINS`, `SOUNDX`), and no value with `=` means is-empty. How to tell: read the two types in the downloaded `component-host.d.ts`. What to do: find the form by its alias in `forms.listAll()`, and check the filter on live data before relying on it. For a *Signature* field's emptiness the server filter takes the `d`-prefixed operators (G-171); otherwise a component can send `"=" on a yes/no field and re-check in the browser each row it gets back, but rows the server leaves out cannot be re-checked.
+What looks right: a component placed on a page gets the form it works on from its context, as it does on a form, and picks a filter operator from a typed list. What the host contract says: on a page, `host.context` carries only its `kind` (`"page"`), and the page read (`host.page.currentPage()`, an `ApiPageContext`) carries `path`, `state`, `pageId`, `navPageId`, `nav`, `trail`, `breadcrumb` and `navStatus`: no form id in either. And `ApiEntryFilter.operation` is typed `string` with no list of accepted values. Its comment describes them in prose: the operator the field advertises (`>=`, `CONTAINS`, `!CONTAINS`, `SOUNDX`), terms joined with "and", `values` for "is any of" on option-list and record-link fields, and an equality operation with neither `value` nor `values` asking for is-empty (`=`) or is-not-empty (`<>`). How to tell: read `ApiPageRenderContext`, `ApiPageContext` and `ApiEntryFilter` in the downloaded `component-host.d.ts`, and "A unit's entries of a day" in the Docs page *Read entries* (Building → BlueStep One components). What to do: find the form by its `formulaId` in `host.forms.listAll()` (Docs page *Find forms, records and people*, "A form or a field by its identifier") or take its id from the component's props, and check each filter on a test org's data, through the host, before relying on it: the type accepts any text as an operator.
 **Applies to:** any BlueStep One component
 
 ### G-246 — A draft kept by row id outlives the row it was made for: once the page sends drafts of rows that changed hands, a re-read's fresh `rowVersion` hides the overwrite
 
-What looks right: every write carries `expectedVersion`, so a draft made before someone else signed the row fails with a conflict instead of writing over theirs (P-38). What happens: the page keeps drafts in a map by row id across re-reads (after each save run), and builds each write from the row *as read now*, so the version sent is the fresh one. As long as the save only walked unsigned rows, a row signed meanwhile simply left the walk and its draft was never sent. Once the save also sends something on signed rows (a field that stays open after signing), the old draft of a row someone else signed meanwhile came with it: its text fields, its numbers and even its signature (the initial draft's `signed` is false, so a ticked draft reads as a change) would have been written over the other person's work, with the right version and no card showing the draft. How to tell: list what the save walks against where the draft map is pruned; any section that holds rows another user can change between two reads is exposed. What to do: send from a signed row only the fields that row still takes, and drop drafts that no longer apply on every re-read and at the start of every save (a signed row keeps only a draft of its still-open fields; a row the page no longer draws loses its draft, so the footer never counts what nobody can see). See also G-240.
+What looks right: every write carries `expectedVersion`, so a draft made before someone else signed the row fails with a conflict instead of writing over theirs. What happens: the page keeps drafts in a map by row id across re-reads (after each save run), and builds each write from the row *as read now*, so the version sent is the fresh one. As long as the save only walked unsigned rows, a row signed meanwhile simply left the walk and its draft was never sent. Once the save also sends something on signed rows (a field that stays open after signing), the old draft of a row someone else signed meanwhile came with it: its text fields, its numbers and even its signature (the initial draft's `signed` is false, so a ticked draft reads as a change) would have been written over the other person's work, with the right version and no card showing the draft. How to tell: list what the save walks against where the draft map is pruned; any section that holds rows another user can change between two reads is exposed. What to do: send from a signed row only the fields that row still takes, and drop drafts that no longer apply on every re-read and at the start of every save (a signed row keeps only a draft of its still-open fields; a row the page no longer draws loses its draft, so the footer never counts what nobody can see).
 **To see it again.** Write unit tests for the draft logic: a draft entered on a row that was signed meanwhile is dropped (its text fields, its numbers, its signature), and a signed row sends nothing but its still-open fields. Take out the branch that checks whether the row is signed: the tests fail.
 **Applies to:** any BlueStep One component
 
@@ -29,7 +29,7 @@ What looks right: a cross-cutting list (items due, say) lists every open item of
 ### G-253 — A hand-made nav bar finds its pages by the page's nav `_id`, so a page replaced or rebuilt under another `_id` leaves a dead tile on the bar, with no error
 
 What looks right: a hand-made bar shows a tile for a page because the page sits under its section. What the code does: such a bar (a RelateScript merge report) hard-codes each tile and finds its page with `siteNav.lookup("_id", "<nav id>")`; the label and URL come from the page found. A BlueStep One page put in place of a Manage page without that nav `_id` is not reached from the bar, which keeps the tile with no label and no link (an icon with an empty link). So the bar does not drop a tile whose page is missing; it leaves a dead one, with no error. The bar may have no `usedBy`, so the graph does not show where it is drawn (often a dashboard's alternate merge report). A link script beside it can have a branch that looks for a page by a `_pageName` no page has, so that link goes nowhere. A new tile added to a bar reaches a template-fed org only when the bar is copied too. What to do: when a BlueStep One page replaces a page such a bar reaches, give it the nav `_id` the bar looks up, or change the bar, which is structure and goes through whoever owns the org's structure; and do not link to a dead branch.
-**To see it again.** On a test org, over `/gql` from a signed-in tab, read the bar's code (`remoteObjects(ids: ["<merge report id>"]) { ... on RelateMergeReport { modifyDateMillis formula } }`, search `siteNav.lookup`) and the `altIds` of the page it should reach; `children(parentId: "<section id>")` lists a section's pages. Then, as Super, open the dashboard that draws the bar in a site copy that has the page and in one that does not, and compare the tile.
+**To see it again.** Probe, run by the agent from a tab (never component code): on a test org, over `/gql` from a signed-in tab, read the bar's code (`remoteObjects(ids: ["<merge report id>"]) { ... on RelateMergeReport { modifyDateMillis formula } }`, search `siteNav.lookup`) and the `altIds` of the page it should reach; `children(parentId: "<section id>")` lists a section's pages. Then, as Super, open the dashboard that draws the bar in a site copy that has the page and in one that does not, and compare the tile.
 **Applies to:** any BlueStep One component
 
 ### G-260 — "By number when both are digits, else as text" is no order: a code column that mixes the two sorts in a circle
@@ -43,19 +43,26 @@ What looks right: a column that holds mostly numbers and some text, such as a re
 What looks right: a BlueStep One list that groups the day's entries by record lists the records the
 Manage page it replaces lists. What happens: a Manage list page usually loops over an import that
 is a query (a record type, categories a record must have, categories it must not have), and the
-query decides which records show. A list read from `formEntries` across the unit has no such check:
-any record that has an entry that day shows, including records the query leaves out (an inactive
-category, say). Formulas can keep making entries for such records, so this is likely, not rare.
+query decides which records show. A list read with `host.formEntries.listAcrossUnit` has no such
+check: its filter names fields of the form only, so any record that has an entry that day shows,
+including records the query leaves out (an inactive category, say). Formulas can keep making
+entries for such records, so this is likely, not rare.
 Two pages can also import queries under the same name that differ (one answers only the unit's
-own records, the other the unit and the units under it); only the query's `uses` tells them apart.
+own records, the other the unit and the units under it); only the query's rules tell them apart.
 A spec that says "the same records as screen X" delivers this only if screen X filters too.
 
-What works: run the query the Manage page loops over, for the unit, over `/gql`
-(`relateQuery(id: "<query alias>", unit, start, count) { totalSize rows { record { id } } }`, the
-same scope as `formEntries` with that unit), and keep only those records' entries. `Record.categories`
-also reads (`{ id displayName }`), but category ids differ by org; the query's alias does not.
+What works, when the site's catalog has that query: find it in `host.lists.catalog(siteId)`, run it
+for the unit with `host.lists.run(query.id, { unitId, page, perPage })`, read the record each row
+carries in its reserved `_recordId`, and keep only those records' entries. Two things to know:
+`unitId` is a request, not a guarantee (a query set up to run at a fixed unit, or at the viewer's
+own, runs there whatever is named), and a run answers one page of rows, so read every page. A
+record summary from `host.records.list` also carries `categories`, but as keys each org defines,
+so a key written into the component does not travel between orgs. When the catalog does not have
+the query, that is a gap to report (R-16), not a reason to send a request of the component's own.
 
-**How to tell.** On a test org, from a signed-in tab, read the query's rules with
+**How to tell.** Read `ApiRow`, `ApiListRunRequest` and `ApiEntryFilter` in the downloaded
+`component-host.d.ts`, and "A saved query, run at a unit" in the Docs page *Find forms, records and
+people* (Building → BlueStep One components). Probe, run by the agent from a tab (never component code): on a test org, read the query's rules with
 `remoteObjects(ids: ["<query id>"]) { ... on RelateQuery { uses { description uses { topId displayName } } } }`,
 then the day's entries (`formEntries` on the form, its date field `=` today, `unitId` the unit) and
 the `categories` of each `record.id`: any record outside the query's rules is one the list should
