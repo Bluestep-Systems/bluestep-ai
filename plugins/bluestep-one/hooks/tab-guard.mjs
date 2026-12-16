@@ -3,15 +3,13 @@
 // gateway has no GraphQL tools, so GraphQL goes to /gql from a signed-in tab, and this hook guards
 // the mutations a tab would send:
 // - a script that holds no GraphQL mutation goes on as usual (reads, DOM checks);
-// - a lone buildCustomComponent(id) or publishCustomComponent(id) with an id from components[] in
-//   .claude/bluestep-one.json, written in the script (not passed as a variable), goes on to the
-//   normal permission prompt;
-// - any other mutation is put to the user ("ask"), in plain words: a tab may be signed in to any org,
+// - any mutation is put to the user ("ask"), in plain words: a tab may be signed in to any org,
 //   and the hook cannot see which, so only the user can tell a test save on a test org from a write
-//   to a real one.
+//   to a real one. A component's build or publish is no exception: those run through
+//   `b6p component`, so one sent from a tab is asked like any other.
 // The check reads the script's text, so a mutation built at run time is not seen: it is a safety
-// net, not a wall. Does nothing outside a project (lib/config.mjs finds it). A config that cannot be
-// read is not a refusal here: it leaves no own component, so every mutation is asked. The script
+// net, not a wall. Does nothing outside a project (lib/config.mjs finds it); a project whose config
+// cannot be read is still a project, so every mutation is asked. The script
 // reading is in lib/tab-script.mjs, shared with the tab-guard mod (register.tsx): with mods on, the
 // mod holds the call first and shows a fuller card. When the user presses Proceed there, the mod
 // leaves a ticket for this exact call and this hook does not ask again. No ticket (mods off, no card, a failed mod) and this hook asks as it always did, so a
@@ -66,12 +64,8 @@ try {
   const input = readInput();
   const loaded = loadConfig(cwdOf(input));
   if (loaded.status !== "none" && input) {
-    const config = loaded.status === "ok" ? loaded.config : {};
-    const own = new Set(
-      (Array.isArray(config.components) ? config.components : []).map((c) => String(c?.id ?? "")).filter(Boolean)
-    );
     const scripts = scriptsOf(String(input.tool_name ?? ""), input.tool_input);
-    const verdicts = scripts.map((s) => classify(s, own));
+    const verdicts = scripts.map((s) => classify(s));
     if (verdicts.includes("other") && !hasTicket(input, scripts)) {
       // Short on purpose: the app's card shows about two lines of it. No org or record names: the
       // user need not know them. The mod's card title is this text's first sentence (ASK_TEXT in

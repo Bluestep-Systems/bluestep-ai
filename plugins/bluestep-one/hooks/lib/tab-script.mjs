@@ -17,12 +17,6 @@ export function ticketText(toolName, scripts) {
 
 export const MUTATION = /\bmutation\b(?:\s+[A-Za-z_]\w*)?\s*[({]/g;
 
-// The text after the keyword, as it would sit inside a JS string: quotes may be escaped. The
-// selection is optional and may hold one nested level, an inline fragment included
-// (`... on CustomComponentInterface { publishedSha }`), but no arguments, so no second field.
-export const OWN_BUILD_OR_PUBLISH =
-  /^mutation(?:\s+[A-Za-z_]\w*)?\s*\{\s*(?:buildCustomComponent|publishCustomComponent)\s*\(\s*id\s*:\s*\\?"(\w+)\\?"\s*\)\s*(?:\{(?:[\s\w,.]|\{[\s\w,.]*\})*\})?\s*\}/;
-
 // The scripts a call runs: javascript_tool's text, or each javascript_tool item of a browser_batch.
 export function scriptsOf(toolName, toolInput) {
   if (/__javascript_tool$/.test(toolName)) return [String(toolInput?.text ?? "")];
@@ -35,26 +29,10 @@ export function scriptsOf(toolName, toolInput) {
   return [];
 }
 
-// "none" (no mutation), "own" (only builds or publishes of our own components), or "other".
-export function classify(script, ownComponents) {
-  const starts = [...script.matchAll(MUTATION)].map((m) => m.index);
-  if (starts.length === 0) return "none";
-  for (const at of starts) {
-    const match = OWN_BUILD_OR_PUBLISH.exec(script.slice(at));
-    if (!match || !ownComponents.has(match[1])) return "other";
-  }
-  return "own";
-}
-
-// The builds and publishes a script runs, in order, as { action: "build" | "publish", id }: each
-// mutation OWN_BUILD_OR_PUBLISH reads, whoever owns the id.
-export function buildsAndPublishes(script) {
-  const found = [];
-  for (const m of script.matchAll(MUTATION)) {
-    const match = OWN_BUILD_OR_PUBLISH.exec(script.slice(m.index));
-    if (match) found.push({ action: /^[^(]*publishCustomComponent/.test(match[0]) ? "publish" : "build", id: match[1] });
-  }
-  return found;
+// "none" (no mutation) or "other" (any mutation). A component's build or publish is one like any
+// other: those run through `b6p component`, never from a tab.
+export function classify(script) {
+  return script.search(MUTATION) === -1 ? "none" : "other";
 }
 
 // Each mutation's text, from its keyword to the brace that closes its selection (or `max`

@@ -5,9 +5,8 @@
 // - tool.call on the browser script tools: a script with no mutation goes on untouched. Any other
 //   mutation in a script that does not open with a comment saying what it saves goes back to
 //   Claude (UNSAID), with no card: a card that cannot say what it saves leaves the user to read
-//   GraphQL. A lone build or publish of a components[] id needs no comment: the mod words it from
-//   the component's name. Every mutation is held, a build or publish too, since bluestep-tools'
-//   guard asks about those: a pane (or, where no pane is placed, the band above the prompt) shows
+//   GraphQL. A component's build or publish is no exception: those run through `b6p component`,
+//   so one sent from a tab is held like any other. A held mutation gets a pane (or, where no pane is placed, the band above the prompt) shows
 //   what the script says it does, the site the tab is on, and Proceed / Cancel. In a session the
 //   app is not showing, the pane waits and is drawn when the user opens it. Cancel refuses the call. Proceed leaves a ticket for this
 //   exact call (lib/tab-script.mjs, TICKET_FOLDER) and lets it on to the settings hooks, this
@@ -27,7 +26,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { NOTIFIER, TICKET_FOLDER, buildsAndPublishes, classify, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
+import { NOTIFIER, TICKET_FOLDER, classify, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
 import type { TabGuardHeld, TabGuardTarget } from '../types'
 
 const PANE_ID = 'tab-guard'
@@ -146,17 +145,6 @@ async function targetOf($: $, server: string, input: Record<string, unknown>, sc
   return { origin: tabId ? originOf(list?.urls[tabId] ?? '') : undefined }
 }
 
-// What a script of own builds and publishes does, for the card: "Builds the task-board
-// component from its draft", one clause per mutation.
-function buildSummary(script: string, names: Map<string, string>): string {
-  return (buildsAndPublishes(script) as { action: 'build' | 'publish'; id: string }[])
-    .map(({ action, id }) => {
-      const component = names.get(id) ? `the ${names.get(id)} component` : 'a component of this project'
-      return action === 'build' ? `Builds ${component} from its draft` : `Publishes ${component}, so its last build goes live`
-    })
-    .join('; then ')
-}
-
 // ---- Holding a call ----------------------------------------------------------------------------
 
 // The answer pressed for each held call. A module variable: a hot reload in the middle of a hold
@@ -169,20 +157,11 @@ const decisions = new Map<string, Decision>()
 async function judge($: $, tool: string, toolUseId: string, server: string, input: Record<string, unknown>): Promise<Verdict> {
   const config = await loadConfig($)
   if (!config) return 'pass'
-  const components = (Array.isArray(config.components) ? config.components : []) as { id?: unknown; name?: unknown }[]
-  const own = new Set(components.map((c) => String(c?.id ?? '')).filter(Boolean))
-  const names = new Map(components.map((c) => [String(c?.id ?? ''), typeof c?.name === 'string' ? c.name : '']))
   const scripts = scriptsOf(tool, input) as string[]
-  const verdicts = scripts.map((s) => classify(s, own) as 'none' | 'own' | 'other')
-  // A build or publish of an own component is held too: bluestep-tools' tab guard asks about it
-  // unless a ticket says the user already said yes.
-  const changing = scripts.filter((_, i) => verdicts[i] !== 'none')
+  const changing = scripts.filter((s) => (classify(s) as 'none' | 'other') !== 'none')
   if (changing.length === 0) return 'pass'
 
-  // A build or publish needs no comment: the mod says what it does from the component's name.
-  const summaries = changing.map(
-    (s) => (summaryOf(s) as string | undefined) ?? (classify(s, own) === 'own' ? buildSummary(s, names) : undefined)
-  )
+  const summaries = changing.map((s) => summaryOf(s) as string | undefined)
   // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
   if (summaries.includes(undefined)) return 'unsaid'
   // One card at a time.

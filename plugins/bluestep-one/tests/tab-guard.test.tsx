@@ -93,8 +93,7 @@ function world(
     const { Text } = $.ui.resolve(e)
     return <Text>app</Text>
   })
-  // The settings hooks: tab-guard.mjs asks on any mutation that is not a lone own build, and
-  // bluestep-tools' tab-guard.sh on every mutation, unless the mod left a ticket for this exact
+  // The settings hooks: tab-guard.mjs and bluestep-tools' tab-guard.sh ask on every mutation, unless the mod left a ticket for this exact
   // call. In a test nobody answers that ask, so the call ends there; `asks` records that it was put.
   on('classic.PreToolUse', (_, e) => {
     if (!/mutation/.test(JSON.stringify(e))) return {}
@@ -150,12 +149,21 @@ test('a script with no mutation goes on with no card', async ($, on) => {
   expect(w.ran).toEqual([JS])
 })
 
-test('a build of an own component gets a card in plain words with no comment needed; Proceed leaves a ticket', async ($, on) => {
+test('a build or publish of a listed component with no comment goes back to Claude, like any other mutation', async ($, on) => {
   const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://one.example.test', isActive: true }] })
-  const call = $.tool.call({ tool: JS, text: BUILD } as never)
+  expect((await $.tool.call({ tool: JS, text: BUILD } as never)).deny).toBe(UNSAID)
+  expect((await $.tool.call({ tool: JS, text: PUBLISH } as never)).deny).toBe(UNSAID)
+  expect(w.opened).toEqual([])
+  expect(w.written.size).toBe(0)
+  expect(w.ran).toEqual([])
+})
+
+test('a publish that opens with a comment gets a card with that comment; Proceed leaves a ticket', async ($, on) => {
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://one.example.test', isActive: true }] })
+  const call = $.tool.call({ tool: JS, text: `// Publishes the new dialog wording\n${PUBLISH}` } as never)
   await w.paneOpen
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^Builds the task-board component from its draft$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Publishes the new dialog wording$/ })).toBeDefined()
   await ui.press({ key: 'proceed' })
   const ran = await call
   await ui.unmount()
@@ -163,24 +171,6 @@ test('a build of an own component gets a card in plain words with no comment nee
   expect(w.written.size).toBe(1)
   expect(w.asks).toEqual([])
   expect(w.ran).toEqual([JS])
-})
-
-test('a publish is worded as one, and a comment the script opens with wins', async ($, on) => {
-  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://one.example.test', isActive: true }] })
-  let call = $.tool.call({ tool: JS, text: PUBLISH } as never)
-  await w.paneOpen
-  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^Publishes the task-board component, so its last build goes live$/ })).toBeDefined()
-  await ui.press({ key: 'cancel' })
-  expect((await call).deny).toMatch(/pressed Cancel/)
-  await ui.unmount()
-  call = $.tool.call({ tool: JS, text: `// Publishes the new dialog wording\n${PUBLISH}` } as never)
-  for (let i = 0; i < 50 && w.opened.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5))
-  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^Publishes the new dialog wording$/ })).toBeDefined()
-  await ui.press({ key: 'cancel' })
-  await call
-  await ui.unmount()
 })
 
 test('in a session the app is not showing, the card waits in its pane instead of falling back to the app prompt', async ($, on) => {

@@ -103,8 +103,7 @@ Every prompt is a stop for the user, so ask as few times as the work allows:
 - **With the `bluestep-one` plugin** (Claude Code only), its own tab guard shows a fuller card
   first: the script's opening comment, the site the tab is on and, behind *Show details*, the
   mutation. A script that changes data and does not open with that comment goes back to Claude
-  with no card, and nothing runs. A lone build or publish of a component the project lists goes on
-  to the normal prompt.
+  with no card, and nothing runs.
 
 ## Build and publish a BlueStep One component
 
