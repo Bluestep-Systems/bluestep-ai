@@ -1,4 +1,4 @@
-# The type check, the copies check and the required-fields check
+# The type check, the copies check, the required-fields check and the direct-call check
 
 Load before a push to `draft`, and when a check fails.
 
@@ -73,3 +73,53 @@ only when its README lists no row for the module and another repo of the workspa
 there, so it is no way around a copy that drifted. Exit 0 passes, 1 names what is missing,
 2 is a usage error or a repo with no `src`. It is gate 3b of `/bluestep-one:build`, and it has no
 "named as not needed" way out: a form write that checks no required field is the defect.
+
+## Direct-call check
+
+Component code reaches data only through its host (R-16 in `rules.md`).
+`node "${CLAUDE_PLUGIN_ROOT}/tools/direct-gql.mjs" <repo>` reads the source files under `src` with
+comments removed (not test files, `test/`, `tests/`, `fixtures/` or `types/`) and names each direct
+call by file, line, kind and call:
+
+- `request`: a string that names the `/gql` path, any method; the call is `HEAD /gql` (the method a
+  `method:` after it names) or `/gql`. A message that only mentions `/gql` counts too: reword it.
+- `helper`: a call to `gql(`, `gqlRead(`, `gqlWrite(`, `graphql(` or a `gql` tagged template.
+- `document`: a string that opens with `query`, `mutation` or `subscription` and a brace, or that
+  names `remoteObjects`, `formRows`, `createFormRow`, `updateFormRow`, `deleteFormRow`,
+  `setFieldData` or `relateQuery`, so a document built from parts is found by any literal part.
+- `helper-file`: a `gql.*` file under `src`, or a *Copied* row whose source is one.
+
+A document's call is its first root field. `/api/v1/uploads` and the component's own `/b/` endpoint
+are not hits. Exit 0 when every hit passes, 1 with the message below, 2 on a usage error or a repo
+with no `src`; `--json` prints the result. It is gate 3c of `/bluestep-one:build`. It reads text,
+so a call put together wholly at run time passes: it is a net, not a wall.
+
+```
+Stopped: <repo> sends its own GraphQL. A component reaches data through `host` only.
+  src/data/entries.ts:41  document  formRows
+  src/time/clock.ts:12    request   HEAD /gql
+Look each one up in the BlueStep Docs, Building › BlueStep One components (host recipes).
+No recipe fits: go through "Before you report a gap" there, then report the gap.
+```
+
+The fix is the host recipe. Only a call that waits on a reported gap gets a row in the README's
+*Direct calls* table:
+
+```
+## Direct calls
+
+| File | Call | Why | Ask | Date |
+| --- | --- | --- | --- | --- |
+| `src/time/clock.ts` | HEAD /gql | The host has no server clock | <link or id of the reported ask> | 2026-12-15 |
+```
+
+A row passes the hits with its file and call. A row with no ask or no date passes nothing, and a
+row that matches no hit is stale: both fail the run, so the table only shrinks. The check cannot
+open the ask; it checks that one is written.
+
+**The baseline**, for a repo that already held direct calls when the check arrived:
+`--baseline` writes the hits no row passes to `.direct-gql-baseline.json` in the repo, with an
+`until` date at most 60 days ahead (`--until <YYYY-MM-DD>` for an earlier one). Until then those
+hits pass and any new one fails. Run again, it only drops the hits that are gone; once `until` is
+past, the file passes nothing and no new one can be written. Write one only on the user's yes in
+chat, saying how many calls it holds and until when.
