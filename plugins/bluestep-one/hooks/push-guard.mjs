@@ -22,7 +22,7 @@
 // with a `repo`, or a fault in this hook, refuses such a command and says why. Commands with neither
 // `push` nor `component` leave at once.
 import { existsSync } from "node:fs";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { cwdOf, expandPath, loadConfig, readInput } from "./lib/config.mjs";
 import { checkDirect, message } from "../tools/direct-gql.mjs";
 
@@ -110,7 +110,12 @@ function firstWord(words) {
   return -1;
 }
 
-const at = (dir, path) => resolve(dir, expandPath(path));
+// PowerShell takes `\` as a folder separator on every system, Linux and macOS included.
+let backslashIsSeparator = false;
+const at = (dir, path) => {
+  const expanded = expandPath(path);
+  return resolve(dir, backslashIsSeparator && sep === "/" ? expanded.replace(/\\/g, "/") : expanded);
+};
 
 // What a command pushes or builds: `{ tool: "git" | "b6p", dir, url }`, read from `cwd`.
 function targets(cwd, text, depth = 0) {
@@ -200,6 +205,7 @@ let text = "";
 try {
   const input = readInput();
   text = String(input?.tool_input?.command ?? "");
+  backslashIsSeparator = /powershell/i.test(String(input?.tool_name ?? ""));
   if (CANDIDATE.test(text)) {
     const cwd = resolve(cwdOf(input));
     const loaded = loadConfig(cwd);

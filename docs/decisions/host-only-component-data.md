@@ -41,7 +41,8 @@ That is no longer allowed, and the tools kept pulling the other way:
    plugin's ask flow where it is installed, else `/bluestep-tools:bspecs-feedback` with kind
    `request capability`. Every other mention points to that one place, so a new feedback flow
    changes one paragraph.
-4. **A build gate and a shell hook enforce it.** Gate 3c (`tools/direct-gql.mjs`) scans a
+4. **A build gate and a shell hook guard it** (a guard, not a wall, until the platform refuses
+   such a bundle; *Consequences* lists what they do not reach). Gate 3c (`tools/direct-gql.mjs`) scans a
    component's `src` for a request to `/gql` (any method), a GraphQL helper call, or a GraphQL
    document, and stops the build with each hit's file and line. The push guard
    (`hooks/push-guard.mjs`, `PreToolUse` on `Bash|PowerShell`) runs the same check on a `git push`

@@ -175,7 +175,8 @@ test("variables in a path are expanded", () => {
   withProject((dir) => {
     assert.ok(denied(runWith({ PG_WS: dir }, dir, "cd $PG_WS/task-board && git push")));
     assert.ok(denied(runWith({ PG_WS: dir }, dir, "Set-Location $env:PG_WS\\task-board; git push", "PowerShell")));
-    assert.ok(denied(runWith({ PG_WS: dir }, dir, "cd %PG_WS%\\task-board && git push")));
+    // cmd's %X% and its \ separator are Windows only.
+    if (process.platform === "win32") assert.ok(denied(runWith({ PG_WS: dir }, dir, "cd %PG_WS%\\task-board && git push")));
   });
 });
 
