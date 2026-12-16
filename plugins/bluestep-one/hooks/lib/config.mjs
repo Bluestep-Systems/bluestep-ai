@@ -18,7 +18,24 @@ export function readInput() {
 }
 
 export function cwdOf(input) {
-  return typeof input?.cwd === "string" && input.cwd ? input.cwd : process.cwd();
+  return typeof input?.cwd === "string" && input.cwd ? expandPath(input.cwd) : process.cwd();
+}
+
+// A path as a shell writes it, as Node reads it: `~`, `$HOME`, `${TMP}`, `$env:TEMP`, `%TEMP%` and the
+// like from the environment, and on Windows Git Bash's `/c/...` (also `/mnt/c/...`, `/cygdrive/c/...`) as
+// `C:/...`. A variable the environment does not have stays as written.
+export function expandPath(path) {
+  let out = String(path).replace(/^~(?=$|[\\/])/, homedir());
+  out = out.replace(/\$env:(\w+)|\$\{(\w+)\}|\$(\w+)|%(\w+)%/gi, (whole, a, b, c, d) => {
+    const name = a ?? b ?? c ?? d;
+    if (/^home$/i.test(name)) return process.env.HOME || homedir();
+    return process.env[name] ?? whole;
+  });
+  if (process.platform === "win32") {
+    const drive = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?=\/|$)(.*)$/i.exec(out);
+    if (drive) out = `${drive[1].toUpperCase()}:${drive[2] || "/"}`;
+  }
+  return out;
 }
 
 const CONFIG_FILE = "bluestep-one.json";

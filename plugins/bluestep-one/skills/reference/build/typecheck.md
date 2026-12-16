@@ -78,13 +78,15 @@ there, so it is no way around a copy that drifted. Exit 0 passes, 1 names what i
 
 Component code reaches data only through its host (R-16 in `rules.md`).
 `node "${CLAUDE_PLUGIN_ROOT}/tools/direct-gql.mjs" <repo>` reads the source files under `src` with
-comments removed (not test files, `test/`, `tests/`, `fixtures/` or `types/`) and names each direct
+comments removed (not test files, declaration files, `test/`, `tests/` or `fixtures/`) and names each direct
 call by file, line, kind and call:
 
-- `request`: a string that names the `/gql` path, any method; the call is `HEAD /gql` (the method a
-  `method:` after it names) or `/gql`. A message that only mentions `/gql` counts too: reword it.
+- `request`: a string that names the `/gql` path, any method, or is only that path (`new URL("gql",
+  origin)`); the call is `HEAD /gql` (the method a `method:` after it names) or `/gql`. A message
+  that only mentions `/gql` counts too: reword it.
 - `helper`: a call to `gql(`, `gqlRead(`, `gqlWrite(`, `graphql(` or a `gql` tagged template.
-- `document`: a string that opens with `query`, `mutation` or `subscription` and a brace, or that
+- `document`: a string that opens with `query`, `mutation` or `subscription` and a brace (GraphQL
+  `#` comment lines before it allowed), or that
   names `remoteObjects`, `formRows`, `createFormRow`, `updateFormRow`, `deleteFormRow`,
   `setFieldData` or `relateQuery`, so a document built from parts is found by any literal part.
 - `helper-file`: a `gql.*` file under `src`, or a *Copied* row whose source is one.
@@ -113,13 +115,17 @@ The fix is the host recipe. Only a call that waits on a reported gap gets a row 
 | `src/time/clock.ts` | HEAD /gql | The host has no server clock | <link or id of the reported ask> | 2026-12-15 |
 ```
 
-A row passes the hits with its file and call. A row with no ask or no date passes nothing, and a
-row that matches no hit is stale: both fail the run, so the table only shrinks. The check cannot
+A row passes every hit with its file and call. A row with no ask or no real date passes nothing,
+and a row that matches no hit is stale: both fail the run, so the table only shrinks. The check cannot
 open the ask; it checks that one is written.
 
 **The baseline**, for a repo that already held direct calls when the check arrived:
 `--baseline` writes the hits no row passes to `.direct-gql-baseline.json` in the repo, with an
-`until` date at most 60 days ahead (`--until <YYYY-MM-DD>` for an earlier one). Until then those
-hits pass and any new one fails. Run again, it only drops the hits that are gone; once `until` is
-past, the file passes nothing and no new one can be written. Write one only on the user's yes in
-chat, saying how many calls it holds and until when.
+`until` date at most 60 days ahead (`--until <YYYY-MM-DD>` for an earlier one). Each line holds a
+count, so it passes that many hits of its file, kind and call; a new one fails, even a second copy
+of a call it holds. Run again, it only lowers counts and drops lines; once `until` is past, the
+file passes nothing and no new one can be written. A file with dates that are not real days, a
+`written` after today, or more than 60 days passes nothing. Once committed it can only shrink: a
+file with other dates, a new line or a higher count than the last commit's passes nothing, and
+`--baseline` will not write a fresh one while the last commit holds one. Write one only on the
+user's yes in chat, saying how many calls it holds and until when.

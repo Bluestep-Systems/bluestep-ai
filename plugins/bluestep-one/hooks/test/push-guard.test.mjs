@@ -150,3 +150,91 @@ test("a config that cannot be read refuses a push or a build, and lets other com
     { raw: "{ not json" }
   );
 });
+
+// Git Bash writes C:\Users\... as /c/Users/...
+const bashPath = (p) => p.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/${d.toLowerCase()}/`).replace(/\\/g, "/");
+
+test("Git Bash /c/... paths pick the repo", { skip: process.platform !== "win32" && "Git Bash paths are Windows only" }, () => {
+  withProject((dir) => {
+    assert.ok(denied(run(dir, `cd ${bashPath(join(dir, "task-board"))} && git push`)));
+    assert.ok(denied(run(dir, `git -C ${bashPath(join(dir, "task-board"))} push`)));
+    assert.ok(denied(run(bashPath(join(dir, "task-board")), "git push")));
+  });
+});
+
+function runWith(vars, cwd, command, tool = "Bash") {
+  const r = spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ cwd, tool_name: tool, tool_input: { command } }),
+    encoding: "utf8",
+    env: { ...process.env, CLAUDE_PROJECT_DIR: "", ...vars },
+  });
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+}
+
+test("variables in a path are expanded", () => {
+  withProject((dir) => {
+    assert.ok(denied(runWith({ PG_WS: dir }, dir, "cd $PG_WS/task-board && git push")));
+    assert.ok(denied(runWith({ PG_WS: dir }, dir, "Set-Location $env:PG_WS\\task-board; git push", "PowerShell")));
+    assert.ok(denied(runWith({ PG_WS: dir }, dir, "cd %PG_WS%\\task-board && git push")));
+  });
+});
+
+test("--git-dir and --work-tree pick the repo", () => {
+  withProject((dir) => {
+    assert.ok(denied(run(dir, "git --git-dir=task-board/.git push")));
+    assert.ok(denied(run(dir, "git --git-dir task-board/.git --work-tree task-board push")));
+    assert.equal(run(dir, "git --git-dir=repos/clean-one/.git push"), null);
+  });
+});
+
+test("shell words, launchers with options and command substitution are seen through", () => {
+  withProject((dir) => {
+    assert.ok(denied(run(dir, "cd task-board && if true; then git push; fi")));
+    assert.ok(denied(run(dir, "cd task-board; for r in origin; do git push $r; done")));
+    assert.ok(denied(run(dir, "cd task-board && timeout 60 git push")));
+    assert.ok(denied(run(dir, "sudo -u me git -C task-board push")));
+    assert.ok(denied(run(dir, "echo $(cd task-board && git push)")));
+    assert.ok(denied(run(dir, "git -C task-board subtree push --prefix src origin draft")));
+  });
+});
+
+test("an apostrophe that opens no quote hides nothing", () => {
+  withProject((dir) => {
+    assert.ok(denied(run(dir, "echo it's done; git -C task-board push")));
+  });
+});
+
+test("text inside quotes, a grep and --help are not commands", () => {
+  withProject((dir) => {
+    const cwd = join(dir, "task-board");
+    assert.equal(run(cwd, 'grep -rn "git push" .'), null);
+    assert.equal(run(cwd, "git commit -m 'wip && git push later'"), null);
+    assert.equal(run(cwd, "b6p component build --help"), null);
+  });
+});
+
+test("when components nest, the deepest repo is the one checked", () => {
+  withProject(
+    (dir) => {
+      write(dir, "outer/src/a.ts", CLEAN);
+      write(dir, "outer/inner/src/a.ts", HIT);
+      assert.ok(denied(run(dir, "cd outer/inner && git push")));
+      assert.equal(run(dir, "cd outer && git push"), null);
+    },
+    { config: { components: [{ id: "900___4", name: "outer", repo: "outer" }, { id: "900___5", name: "inner", repo: "outer/inner" }] } }
+  );
+});
+
+test("a config of the wrong shape refuses a push like an unreadable one", () => {
+  for (const config of [{}, { component: CONFIG.components }, { components: [{ id: "900___1", name: "Task Board" }] }]) {
+    withProject(
+      (dir) => {
+        const out = run(join(dir, "task-board"), "git push");
+        assert.equal(out?.permissionDecision, "deny", JSON.stringify(config));
+        assert.match(out.permissionDecisionReason, /cannot be read/);
+        assert.equal(run(join(dir, "task-board"), "git status"), null);
+      },
+      { config }
+    );
+  }
+});

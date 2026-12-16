@@ -15,7 +15,8 @@ export function ticketText(toolName, scripts) {
   return JSON.stringify({ tool: toolName, scripts });
 }
 
-export const MUTATION = /\bmutation\b(?:\s+[A-Za-z_]\w*)?\s*[({]/g;
+// The space around the name may be written escaped, as in a JSON string ("mutation\n{ ... }").
+export const MUTATION = /\bmutation\b(?:(?:\s|\\[nrt])+[A-Za-z_]\w*)?(?:\s|\\[nrt])*[({]/g;
 
 // The scripts a call runs: javascript_tool's text, or each javascript_tool item of a browser_batch.
 export function scriptsOf(toolName, toolInput) {

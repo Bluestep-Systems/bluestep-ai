@@ -40,19 +40,41 @@ import { stripComments, walk } from "./lib/source-scan.mjs";
 
 export const MODULE = "src/data/required.ts";
 
+/**
+ * The `formEntries` members a file uses, however it reaches them: `host.formEntries.save(`,
+ * `formEntries?.save?.(`, `formEntries["save"]`, a reference passed on (`.save.bind`), a name
+ * destructured from `formEntries`, or an alias (`const fe = host.formEntries; fe.save(`).
+ */
+export function formEntriesMembers(text) {
+  const used = new Set();
+  const owners = ["formEntries"];
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[\w$.?]*\bformEntries\b\s*(?:[;,)\n]|$)/g)) owners.push(m[1]);
+  for (const owner of owners) {
+    const name = owner.replace(/\$/g, "\\$");
+    for (const m of text.matchAll(new RegExp(`(?<![\\w$])${name}\\s*(?:\\?\\.|\\.)\\s*([A-Za-z_$][\\w$]*)`, "g"))) used.add(m[1]);
+    for (const m of text.matchAll(new RegExp(`(?<![\\w$])${name}\\s*(?:\\?\\.)?\\s*\\[\\s*["'\`]([A-Za-z_$][\\w$]*)["'\`]\\s*\\]`, "g"))) used.add(m[1]);
+  }
+  for (const m of text.matchAll(/\{([^{}]*)\}\s*=\s*[\w$.?]*\bformEntries\b/g)) {
+    for (const part of m[1].split(",")) {
+      const key = /^\s*([A-Za-z_$][\w$]*)/.exec(part);
+      if (key) used.add(key[1]);
+    }
+  }
+  return used;
+}
+
 const WRITES = [
-  [/\bformEntries\s*\.\s*(create|submit|save)\s*\(/, "formEntries.create/submit/save"],
-  [/\bformEntries\s*\.\s*draftSession\s*\(/, "formEntries.draftSession"],
-  [/\buseFormDraft\s*\(/, "useFormDraft"],
+  [(text, members) => ["create", "submit", "save"].some((m) => members.has(m)), "formEntries.create/submit/save"],
+  [(text, members) => members.has("draftSession"), "formEntries.draftSession"],
+  [(text) => /\buseFormDraft\s*\(/.test(text), "useFormDraft"],
 ];
-const VALIDATE = /\bformEntries\s*\.\s*validate\s*\(/;
 // The form kit's hook calls `formEntries.validate` itself; `validateAll()` is the check before a save.
 const KIT_HOOK = /\buseFormValidation\s*\(/;
 const KIT_CHECK = /\bvalidateAll\s*\(/;
 
 /** How a file checks required fields: "validate", "kit" (the form kit's hook) or null. */
 function validatesBy(text) {
-  if (VALIDATE.test(text)) return "validate";
+  if (formEntriesMembers(text).has("validate")) return "validate";
   if (KIT_HOOK.test(text) && KIT_CHECK.test(text)) return "kit";
   return null;
 }
@@ -68,7 +90,8 @@ export function findWrites(repo) {
   for (const file of walk(path.join(repo, "src"))) {
     if (rel(repo, file) === MODULE) continue;
     const text = code(file);
-    for (const [pattern, what] of WRITES) if (pattern.test(text)) found.push({ file: rel(repo, file), what });
+    const members = formEntriesMembers(text);
+    for (const [writes, what] of WRITES) if (writes(text, members)) found.push({ file: rel(repo, file), what });
   }
   return found;
 }

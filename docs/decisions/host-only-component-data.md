@@ -52,7 +52,8 @@ That is no longer allowed, and the tools kept pulling the other way:
    component README's *Direct calls* table (file, call, why, the ask, the date); a row with no ask
    or date fails, and a row for a call no longer there fails too. A repo that already held direct
    calls can write a baseline that lasts at most 60 days and only shrinks; an expired one passes
-   nothing.
+   nothing. A baseline line counts its calls, and once committed the file is checked against the
+   last commit, so deleting it and writing a fresh one, or moving its dates, does not buy time.
 6. **The agent's own GraphQL stays, scoped.** Creating or registering a component from a tab (until
    `b6p` has a command for it), probes on a test org, `/b6p-propagate` and the GraphQL reference
    in `bluestep-tools` all stay. Each says once that it is the agent's own tooling, never a pattern
@@ -79,6 +80,18 @@ That is no longer allowed, and the tools kept pulling the other way:
 - **The change log does not record components.** `change-log.sh` logs nothing for a component's
   `git push` or `b6p component build | publish` (checked by feeding it those calls): a component
   is built and published on its own host, and `/b6p-propagate` does not move it.
+- **The push guard reads the working tree, not the commits being pushed.** A call removed from
+  the files but still in a commit passes; a call added to the files but not committed is refused.
+  Reading each pushed commit would mean resolving the remote's refs on every push; the build's
+  gate 3c, on the platform's copy, is the check that counts.
+- **The push guard runs inside the hook timeout.** It scans the whole `src` on each push; a file
+  of several MB (a bundled vendor file) takes a fraction of a second, but a very large tree can
+  reach the timeout, and a hook that times out lets the command run.
+- **What the push guard's matcher does not see.** It hooks `Bash` and `PowerShell` only: a push
+  run through the desktop app's `run_in_terminal`, or from a remote device's browser, is not
+  checked.
+- **A URL built from pieces passes.** `"/g" + "ql"`, or a path read from config, names no `/gql`
+  in any one string; only the platform-side refusal would catch it.
 - **Existing repos with direct calls** stop at gate 3c until each call has a row or the repo has a
   baseline; the baseline's 60 days is the time to move them.
 

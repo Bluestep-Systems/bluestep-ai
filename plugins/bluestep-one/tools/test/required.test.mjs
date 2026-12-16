@@ -92,6 +92,32 @@ test("each kind of write is found", (t) => {
   assert.deepEqual(findWrites(app).map((w) => w.what).sort(), ["formEntries.create/submit/save", "formEntries.create/submit/save", "formEntries.draftSession", "useFormDraft"]);
 });
 
+test("a write is found however formEntries is reached: ?., brackets, an alias, destructuring, a passed reference", (t) => {
+  const { app } = workspace(t);
+  const lines = [
+    "await host.formEntries?.save(entry, values);",
+    "await host?.formEntries.save?.(entry, values);",
+    'await host.formEntries["create"](form, record, values);',
+    "const fe = host.formEntries;\nawait fe.submit(x);",
+    "const { save } = host.formEntries;\nawait save(entry, values);",
+    "const { draftSession: open } = host.formEntries;\nopen(slot, base);",
+    "run(host.formEntries.save.bind(host.formEntries));",
+  ];
+  lines.forEach((text, i) => write(app, `src/w${i}.ts`, text + "\n"));
+  write(app, "src/r.ts", "const rows = await host.formEntries.list(form);\nconst saved = values.save();\n");
+  assert.deepEqual(
+    findWrites(app).map((w) => w.file).sort(),
+    lines.map((_, i) => `src/w${i}.ts`),
+  );
+});
+
+test("a check through an alias or ?. counts as host.formEntries.validate", (t) => {
+  const { root, app } = workspace(t);
+  write(app, "src/data/write.ts", WRITE);
+  write(app, "src/entry/Entry.tsx", 'import { save } from "../data/write";\nconst fe = host.formEntries;\nconst report = fe?.validate(def, values);\n');
+  assert.equal(checkRequired(root, "app").state, "validate");
+});
+
 test("a write with no check fails and names what is missing", (t) => {
   const { root, app } = workspace(t);
   write(app, "src/data/write.ts", WRITE);

@@ -49,6 +49,13 @@ test("classify: a component's build or publish is a mutation like any other; a r
   assert.equal(classify('mutation { a }'), "other");
 });
 
+test("classify: a mutation whose space is written escaped (\\n, \\t) is still one", () => {
+  assert.equal(classify('q = "mutation\\n{ save }"'), "other");
+  assert.equal(classify('q = "mutation\\tSave\\n{ save }"'), "other");
+  assert.equal(classify('q = "mutation Save\\r\\n(\\$id: ID!) { save }"'), "other");
+  assert.equal(classify('const word = "mutationally"; f({})'), "none");
+});
+
 test("NOTIFIER builds the system notification from stdin, the text escaped, and takes it back by its tag", async () => {
   const { NOTIFIER } = await import("../lib/tab-script.mjs");
   const { spawnSync } = await import("node:child_process");
