@@ -893,6 +893,19 @@ else
       else echo "  SKIP  no-jq case (no node on this machine)"; fi
       rm -f "$NJ/node"
       c "no jq, python or node, an edit → deny (not allow)" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      # A python3 that does not run (a Store alias) ahead of a real one on PATH: the real one
+      # reads the call, and the shared script gets it too. With no real one, the deny says why.
+      AL=$(mktemp -d); RP=$(mktemp -d)
+      printf '#!/bin/sh\necho "Python was not found" >&2\nexit 9009\n' > "$AL/python3"; chmod +x "$AL/python3"
+      ln -s "$(type -P python3 || type -P python)" "$RP/python3"
+      c "broken python3 ahead of a real one → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL:$RP" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      c "broken python3 ahead of a real one → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL:$RP" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
+      WHYMSG=$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE")
+      case "$WHYMSG" in
+        *"jq is not on PATH"*"$AL/python3 does not run"*"node is not on PATH"*) c "no working parser → the deny names each one and how it failed" ok ok ;;
+        *) c "no working parser → the deny names each one and how it failed" ok "$WHYMSG" ;;
+      esac
+      rm -rf "$AL" "$RP"
       c "no jq, python or node, not an edit → allow" allow "$(pj Bash command 'ls' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
       rm -rf "$NJ" ;;
   esac
