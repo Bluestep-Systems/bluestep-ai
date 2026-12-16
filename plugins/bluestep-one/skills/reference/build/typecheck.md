@@ -1,4 +1,4 @@
-# The type check, the copies check and the required-fields check
+# The type check, the copies check, the required-fields check and the direct-call check
 
 Load before a push to `draft`, and when a check fails.
 
@@ -35,20 +35,22 @@ checked, 2 when the README has no such table. Run it before every publish.
 
 | Copy | Source | Source commit |
 | --- | --- | --- |
-| `src/data/gql.ts` | `<other repo>/src/data/gql.ts` | `abc1234` |
+| `src/ui/Alert.tsx` | `<other repo>/src/ui/Alert.tsx` | `abc1234` |
 ```
 
 ## Required-fields check
 
-A write over `/gql` skips the form's required fields, and the platform then refuses every later
-save of that entry. A component that keeps its own hand-typed list of required fields drifts from
-the form: a field marked required in Build saves empty. So the required fields are read from the
-form definition (`host.forms.get`, each field's `required`) on every load, never typed by hand.
+Never count on the write to check the form's required fields: an entry stored with one of them
+empty is refused by every later save in Manage until each is filled. A component that keeps its own
+hand-typed list of required fields drifts from the form: a field marked required in Build saves
+empty. So the required fields are read from the form definition (`host.forms.get`, each field's
+`required`) on every load, never typed by hand.
 
-`node "${CLAUDE_PLUGIN_ROOT}/tools/required.mjs" <repo>` looks in `src` for form writes, outside
-comments: `createFormRow`, `updateFormRow`, the `setFieldData(field: …)` mutation (a React state
-setter of that name is not one), `formEntries.create(`, `.submit(`, `.save(`, `.draftSession(` and
-`useFormDraft(`. A repo with none passes. A repo with one passes when it either:
+`node "${CLAUDE_PLUGIN_ROOT}/tools/required.mjs" <repo>` looks in `src` for the host's write calls,
+outside comments: `formEntries.create(`, `.submit(`, `.save(`, `.draftSession(` and
+`useFormDraft(`. A write sent over `/gql` is not counted here: component code reaches data only
+through its host (R-16 in `rules.md`). A repo with none passes. A repo with one passes when it
+either:
 
 - checks every write with `host.formEntries.validate(`, the host's own check against the
   definition: each file that writes calls it, or is imported by a file that does. The form kit's
@@ -71,3 +73,59 @@ only when its README lists no row for the module and another repo of the workspa
 there, so it is no way around a copy that drifted. Exit 0 passes, 1 names what is missing,
 2 is a usage error or a repo with no `src`. It is gate 3b of `/bluestep-one:build`, and it has no
 "named as not needed" way out: a form write that checks no required field is the defect.
+
+## Direct-call check
+
+Component code reaches data only through its host (R-16 in `rules.md`).
+`node "${CLAUDE_PLUGIN_ROOT}/tools/direct-gql.mjs" <repo>` reads the source files under `src` with
+comments removed (not test files, declaration files, `test/`, `tests/` or `fixtures/`) and names each direct
+call by file, line, kind and call:
+
+- `request`: a string that names the `/gql` path, any method, or is only that path (`new URL("gql",
+  origin)`); the call is `HEAD /gql` (the method a `method:` after it names) or `/gql`. A message
+  that only mentions `/gql` counts too: reword it.
+- `helper`: a call to `gql(`, `gqlRead(`, `gqlWrite(`, `graphql(` or a `gql` tagged template.
+- `document`: a string that opens with `query`, `mutation` or `subscription` and a brace (GraphQL
+  `#` comment lines before it allowed), or that
+  names `remoteObjects`, `formRows`, `createFormRow`, `updateFormRow`, `deleteFormRow`,
+  `setFieldData` or `relateQuery`, so a document built from parts is found by any literal part.
+- `helper-file`: a `gql.*` file under `src`, or a *Copied* row whose source is one.
+
+A document's call is its first root field. `/api/v1/uploads` and the component's own `/b/` endpoint
+are not hits. Exit 0 when every hit passes, 1 with the message below, 2 on a usage error or a repo
+with no `src`; `--json` prints the result. It is gate 3c of `/bluestep-one:build`. It reads text,
+so a call put together wholly at run time passes: it is a net, not a wall.
+
+```
+Stopped: <repo> sends its own GraphQL. A component reaches data through `host` only.
+  src/data/entries.ts:41  document  formRows
+  src/time/clock.ts:12    request   HEAD /gql
+Look each one up in the BlueStep Docs, Building › BlueStep One components (host recipes).
+No recipe fits: go through "Before you report a gap" there, then report the gap.
+```
+
+The fix is the host recipe. Only a call that waits on a reported gap gets a row in the README's
+*Direct calls* table:
+
+```
+## Direct calls
+
+| File | Call | Why | Ask | Date |
+| --- | --- | --- | --- | --- |
+| `src/time/clock.ts` | HEAD /gql | The host has no server clock | <link or id of the reported ask> | 2026-12-15 |
+```
+
+A row passes every hit with its file and call. A row with no ask or no real date passes nothing,
+and a row that matches no hit is stale: both fail the run, so the table only shrinks. The check cannot
+open the ask; it checks that one is written.
+
+**The baseline**, for a repo that already held direct calls when the check arrived:
+`--baseline` writes the hits no row passes to `.direct-gql-baseline.json` in the repo, with an
+`until` date at most 60 days ahead (`--until <YYYY-MM-DD>` for an earlier one). Each line holds a
+count, so it passes that many hits of its file, kind and call; a new one fails, even a second copy
+of a call it holds. Run again, it only lowers counts and drops lines; once `until` is past, the
+file passes nothing and no new one can be written. A file with dates that are not real days, a
+`written` after today, or more than 60 days passes nothing. Once committed it can only shrink: a
+file with other dates, a new line or a higher count than the last commit's passes nothing, and
+`--baseline` will not write a fresh one while the last commit holds one. Write one only on the
+user's yes in chat, saying how many calls it holds and until when.

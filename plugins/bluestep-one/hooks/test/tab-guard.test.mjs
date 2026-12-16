@@ -60,18 +60,13 @@ test("a read passes", () => {
   });
 });
 
-test("a build or publish of an own component passes, with plain or escaped quotes", () => {
+test("a lone build or publish of a listed component is asked like any other mutation", () => {
   withProject(CONFIG, (dir) => {
-    assert.equal(run(dir, JS, { text: script('mutation { buildCustomComponent(id: "900___1") { sha state } }') }), null);
-    assert.equal(run(dir, JS, { text: "q = 'mutation { publishCustomComponent(id: \"900___1\") { sha state } }'" }), null);
-  });
-});
-
-test("a publish with no selection, or with an inline fragment, is still our own", () => {
-  withProject(CONFIG, (dir) => {
-    assert.equal(run(dir, JS, { text: script('mutation { publishCustomComponent(id: "900___1") }') }), null);
+    assert.equal(run(dir, JS, { text: script('mutation { buildCustomComponent(id: "900___1") { sha state } }') }).permissionDecision, "ask");
+    assert.equal(run(dir, JS, { text: "q = 'mutation { publishCustomComponent(id: \"900___1\") { sha state } }'" }).permissionDecision, "ask");
+    assert.equal(run(dir, JS, { text: script('mutation { publishCustomComponent(id: "900___1") }') }).permissionDecision, "ask");
     const fragment = 'mutation { publishCustomComponent(id: "900___1") { topId ... on CustomComponentInterface { publishedSha } } }';
-    assert.equal(run(dir, JS, { text: script(fragment) }), null);
+    assert.equal(run(dir, JS, { text: script(fragment) }).permissionDecision, "ask");
   });
 });
 
@@ -153,7 +148,7 @@ test("a ticket for another call, another script or from long ago is no ticket", 
   });
 });
 
-test("an unreadable config leaves no own component, so every mutation is asked and reads pass", () => {
+test("an unreadable config is still a project, so every mutation is asked and reads pass", () => {
   withProject(undefined, (dir) => {
     assert.equal(run(dir, JS, { text: script('mutation { buildCustomComponent(id: "900___1") { sha } }') }).permissionDecision, "ask");
     assert.equal(run(dir, JS, { text: "document.title" }), null);

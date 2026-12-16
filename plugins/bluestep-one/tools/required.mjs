@@ -3,10 +3,10 @@
  * Says whether a component repo that writes Manage forms checks each form's own required fields
  * (`node required.mjs my-component [--source <repo>/src/data/required.ts]`).
  *
- * Why: a write over `/gql` (`createFormRow`, `updateFormRow`) skips the form's required fields,
- * and Manage then refuses every later save of that entry until every required field is filled. A
- * screen that keeps its own hand-typed list of required fields drifts from the form: a field
- * marked required in Build saves empty. So the list is read from the form definition, never typed by hand.
+ * Why: never count on the write to check the form's required fields: an entry stored with one of
+ * them empty is refused by every later save in Manage until each is filled. A screen that keeps
+ * its own hand-typed list of required fields drifts from the form: a field marked required in
+ * Build saves empty. So the list is read from the form definition, never typed by hand.
  *
  * A repo passes when nothing in `src` writes a form, or when it does one of these:
  *   - every file that writes calls `host.formEntries.validate(`, or the form kit's
@@ -23,9 +23,9 @@
  * on the repo's own module counts only when the repo lists no row for it and another repo of the
  * workspace copies it from there.
  *
- * What counts as a form write, outside comments: `createFormRow`, `updateFormRow`,
- * `setFieldData(<arg>:` (the mutation, not a React state setter), `formEntries.create(`,
- * `.submit(`, `.save(`, `.draftSession(` and `useFormDraft(`.
+ * What counts as a form write, outside comments: the host's own write calls, `formEntries.create(`,
+ * `.submit(`, `.save(`, `.draftSession(` and `useFormDraft(`. A write sent over `/gql` is not
+ * counted here: component code reaches data only through its host (rule R-16).
  *
  * Exit 0 when the repo passes, 1 when something is missing (each named), 2 on a usage error or a
  * repo with no `src`. `--root <dir>` checks another workspace (the tests).
@@ -36,104 +36,49 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkCopies, parseCopies } from "./copies.mjs";
+import { stripComments, walk } from "./lib/source-scan.mjs";
 
 export const MODULE = "src/data/required.ts";
 
+/**
+ * The `formEntries` members a file uses, however it reaches them: `host.formEntries.save(`,
+ * `formEntries?.save?.(`, `formEntries["save"]`, a reference passed on (`.save.bind`), a name
+ * destructured from `formEntries`, or an alias (`const fe = host.formEntries; fe.save(`).
+ */
+export function formEntriesMembers(text) {
+  const used = new Set();
+  const owners = ["formEntries"];
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[\w$.?]*\bformEntries\b\s*(?:[;,)\n]|$)/g)) owners.push(m[1]);
+  for (const owner of owners) {
+    const name = owner.replace(/\$/g, "\\$");
+    for (const m of text.matchAll(new RegExp(`(?<![\\w$])${name}\\s*(?:\\?\\.|\\.)\\s*([A-Za-z_$][\\w$]*)`, "g"))) used.add(m[1]);
+    for (const m of text.matchAll(new RegExp(`(?<![\\w$])${name}\\s*(?:\\?\\.)?\\s*\\[\\s*["'\`]([A-Za-z_$][\\w$]*)["'\`]\\s*\\]`, "g"))) used.add(m[1]);
+  }
+  for (const m of text.matchAll(/\{([^{}]*)\}\s*=\s*[\w$.?]*\bformEntries\b/g)) {
+    for (const part of m[1].split(",")) {
+      const key = /^\s*([A-Za-z_$][\w$]*)/.exec(part);
+      if (key) used.add(key[1]);
+    }
+  }
+  return used;
+}
+
 const WRITES = [
-  [/\bcreateFormRow\b/, "createFormRow"],
-  [/\bupdateFormRow\b/, "updateFormRow"],
-  [/\bsetFieldData\s*\(\s*\w+\s*:/, "setFieldData"],
-  [/\bformEntries\s*\.\s*(create|submit|save)\s*\(/, "formEntries.create/submit/save"],
-  [/\bformEntries\s*\.\s*draftSession\s*\(/, "formEntries.draftSession"],
-  [/\buseFormDraft\s*\(/, "useFormDraft"],
+  [(text, members) => ["create", "submit", "save"].some((m) => members.has(m)), "formEntries.create/submit/save"],
+  [(text, members) => members.has("draftSession"), "formEntries.draftSession"],
+  [(text) => /\buseFormDraft\s*\(/.test(text), "useFormDraft"],
 ];
-const VALIDATE = /\bformEntries\s*\.\s*validate\s*\(/;
 // The form kit's hook calls `formEntries.validate` itself; `validateAll()` is the check before a save.
 const KIT_HOOK = /\buseFormValidation\s*\(/;
 const KIT_CHECK = /\bvalidateAll\s*\(/;
 
 /** How a file checks required fields: "validate", "kit" (the form kit's hook) or null. */
 function validatesBy(text) {
-  if (VALIDATE.test(text)) return "validate";
+  if (formEntriesMembers(text).has("validate")) return "validate";
   if (KIT_HOOK.test(text) && KIT_CHECK.test(text)) return "kit";
   return null;
 }
 const HOW = { validate: "host.formEntries.validate", kit: "the form kit's useFormValidation + validateAll" };
-const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
-const REGEX_BEFORE = /[(,=:[!&|?{};+\-*%<>~^]/;
-
-/** The index just past the string or template literal that opens at `start`. A quoted string ends at its line's end at the latest. */
-function stringEnd(text, start) {
-  const quote = text[start];
-  let i = start + 1;
-  while (i < text.length) {
-    const c = text[i];
-    if (c === "\\") i += 2;
-    else if (c === quote) return i + 1;
-    else if (c === "\n" && quote !== "`") return i;
-    else i++;
-  }
-  return text.length;
-}
-
-/** The index just past the regex literal that opens at `start`. */
-function regexEnd(text, start) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < text.length && text[i] !== "\n") {
-    const c = text[i];
-    if (c === "\\") i += 2;
-    else if (c === "[") (inClass = true), i++;
-    else if (c === "]") (inClass = false), i++;
-    else if (c === "/" && !inClass) {
-      i++;
-      while (i < text.length && /[a-z]/i.test(text[i])) i++;
-      return i;
-    }
-    else i++;
-  }
-  return i;
-}
-
-/** The text with every comment removed; strings, template literals and regex literals are kept (a mutation name lives in a string). */
-export function stripComments(text) {
-  let out = "";
-  let prev = "";
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    const next = text[i + 1];
-    if (c === "/" && next === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-    } else if (c === "/" && next === "*") {
-      const end = text.indexOf("*/", i + 2);
-      i = end < 0 ? text.length : end + 2;
-      out += " ";
-    } else if (c === '"' || c === "'" || c === "`" || (c === "/" && (prev === "" || REGEX_BEFORE.test(prev)))) {
-      const end = c === "/" ? regexEnd(text, i) : stringEnd(text, i);
-      out += text.slice(i, end);
-      prev = c;
-      i = end;
-    } else {
-      out += c;
-      if (!/\s/.test(c)) prev = c;
-      i++;
-    }
-  }
-  return out;
-}
-
-function walk(dir) {
-  if (!existsSync(dir)) return [];
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    if (name === "node_modules" || name.startsWith(".")) continue;
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...walk(full));
-    else if (SOURCE_EXT.test(name)) out.push(full);
-  }
-  return out;
-}
 
 const rel = (repo, file) => path.relative(repo, file).split(path.sep).join("/");
 const unify = (text) => text.replace(/\r\n/g, "\n");
@@ -145,7 +90,8 @@ export function findWrites(repo) {
   for (const file of walk(path.join(repo, "src"))) {
     if (rel(repo, file) === MODULE) continue;
     const text = code(file);
-    for (const [pattern, what] of WRITES) if (pattern.test(text)) found.push({ file: rel(repo, file), what });
+    const members = formEntriesMembers(text);
+    for (const [writes, what] of WRITES) if (writes(text, members)) found.push({ file: rel(repo, file), what });
   }
   return found;
 }

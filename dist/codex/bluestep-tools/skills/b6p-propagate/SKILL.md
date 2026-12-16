@@ -64,7 +64,9 @@ as not to move, unless the user names it.
    Publish or Save draft is chosen here. A call not in the approved plan needs its own yes.
 3. **Write** — sections 8–9. The org guard holds at every write: the folder's `U######` is this
    target's, every gateway write carries this target's `org` and an `expectedVersion` read in this
-   move, every `/gql` write first checks the tab is signed in to this target. Code goes with
+   move, every `/gql` write first checks the tab is signed in to this target. Those `/gql` writes
+   are the agent's own tooling on an org, run from a signed-in tab; they are never a pattern for the
+   code of a BlueStep One component, which reaches data only through its host. Code goes with
    `b6p script push --file` from this target's own folder, read as `/b6p-push` steps 4–5.
 4. **Read back, update the card** — `references/move-report.md` and `references/task-card.md`:
    read everything back, tick what landed, show the new card text and write it on a yes. Claim the

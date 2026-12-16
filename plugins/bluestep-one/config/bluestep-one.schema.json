@@ -19,7 +19,7 @@
       }
     },
     "components": {
-      "description": "The BlueStep One components this folder builds. A build or publish runs only on these ids, and the tab guard lets a lone build or publish of one of them on to the normal permission prompt.",
+      "description": "The BlueStep One components this folder builds. A build or publish runs only on these ids, and the push guard checks a push or build aimed at one of their repos.",
       "type": "array",
       "items": {
         "type": "object",
@@ -45,7 +45,7 @@
       "properties": {
         "firstContentMs": { "description": "ms from a step's start to the first text drawn inside main that is not a skeleton.", "type": "number", "minimum": 0 },
         "lastSkeletonMs": { "description": "ms from a step's start to the last skeleton gone; one still showing at idle stops.", "type": "number", "minimum": 0 },
-        "gqlPosts": { "description": "/gql POSTs from a step's start until idle.", "type": "integer", "minimum": 0 },
+        "gqlPosts": { "description": "/gql POSTs from a step's start until idle: the host's requests for the screen, a batch of host calls counting once.", "type": "integer", "minimum": 0 },
         "layoutShift": { "description": "Cumulative layout shift of a step, the browser's metric (0.1 is its 'good' bound).", "type": "number", "minimum": 0 },
         "consoleErrors": { "description": "console.error calls, uncaught errors and rejections during a step.", "type": "integer", "minimum": 0 },
         "failedRequests": { "description": "Requests answered 400 or over, or not answered, during a step.", "type": "integer", "minimum": 0 },

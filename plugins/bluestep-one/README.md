@@ -2,8 +2,9 @@
 
 Build BlueStep One custom components with Claude Code. It sets up a component workspace, then
 builds, publishes and checks one component at a time, through a row of gates: a failed gate stops
-the run and says why. It also ships an on-demand BlueStep One reference and a tab guard for the
-GraphQL calls a browser tab sends.
+the run and says why. It also ships an on-demand BlueStep One reference, a tab guard for the
+GraphQL calls a browser tab sends, and a push guard that stops a component that sends its own
+GraphQL.
 
 ## Who installs what
 
@@ -18,11 +19,11 @@ GraphQL calls a browser tab sends.
 bluestep-one runs on Claude Code only. Its hooks are Node scripts and it ships a mod, which are
 Claude Code features, so there is no Cursor or Codex version.
 
-Setup and the first four build gates (types, type check and tests, copies and required fields,
-push to `draft`) run on the Claude Code CLI or in the Claude desktop app. Everything that needs a
-signed-in tab runs only in the **Claude desktop app's built-in browser pane**: the build, the
-publish, and the served, UX, live and design checks (gates 5 to 9). Without the desktop app, a
-build run stops after gate 4.
+Setup and build gates 1 to 6 (types, type check and tests, copies, required fields and direct
+calls, push to `draft`, build and publish with `b6p component`, b6p 1.9.0 or later) run on the
+Claude Code CLI or in the Claude desktop app. What needs a signed-in tab runs only in the **Claude
+desktop app's built-in browser pane**: the served, UX, live and design checks (gates 7 to 9) and
+`--clone`'s create. Without the desktop app, a build run stops after gate 6.
 
 ## Install
 
@@ -51,15 +52,16 @@ Then start a **new** session in the folder where your components will live and r
   bridge and the Claude Code `.claude/settings.json`. It never overwrites a file. `--check`
   reports and writes nothing.
 - **`/bluestep-one:build <component name or id> [--clone | --no-publish]`** — one component, from
-  commit to a checked screen: fresh types, type check and tests, copies and required-fields checks,
-  push to `draft`, build from a signed-in tab, publish (only a new commit that built green, and
+  commit to a checked screen: fresh types, type check and tests, copies, required-fields and
+  direct-call checks, push to `draft`, build with `b6p component build`, publish with
+  `b6p component publish` (only a new commit that built green, and
   only after you say yes), served-commit check after a full reload, a measured UX check, a live
   check on your own test record, and for a UI change a design check against an approved canvas
   export. `--clone` first looks up, creates or registers the component (a create only after you
   say yes) and sets up its repo; `--no-publish` stops before the publish.
-- **`/bluestep-one:reference`** — the on-demand reference: build and publish steps, the checks,
-  rules, patterns, and gotchas of the host, the kit, `/gql` reads and writes, rights, pages and
-  tooling. Its `SKILL.md` lists one line per file; an agent reads only the file a task needs.
+- **`/bluestep-one:reference`** — the on-demand reference: where the host recipes are and how to
+  report a host gap, build and publish steps, the checks, rules, patterns, and gotchas of the host,
+  the kit, rights, pages and tooling. Its `SKILL.md` lists one line per file; an agent reads only the file a task needs.
 
 ## The project config: `.claude/bluestep-one.json`
 
@@ -68,7 +70,7 @@ BlueStep One project, and the hooks do nothing there.
 
 | Key | What it holds |
 | --- | --- |
-| `one.host` | The BlueStep One host the components are served from. Builds and publishes run from a tab signed in here. |
+| `one.host` | The BlueStep One host the components are served from. The served, UX, live and design checks and `--clone`'s create run in a tab signed in here. |
 | `one.gitHost` | The host whose git serves the component repos. |
 | `components` | The components this folder builds: `id`, `name`, and `repo` (the path to its checkout, relative to this folder). A build or publish runs only on an id listed here. |
 | `testPrefix` | Name prefix for test data, written out in full. The live check runs only on test records whose names start with it. |
@@ -77,12 +79,23 @@ BlueStep One project, and the hooks do nothing there.
 The schema is `config/bluestep-one.schema.json`; the `uxCheck` defaults are in
 `config/defaults.json`.
 
+## The direct-call check and the push guard
+
+A component reaches data only through its host: a request of its own to `/gql` gives up the
+viewer's rights, the offline queue and the conflict prompt. Gate 3c of the build runs
+`tools/direct-gql.mjs`, which names each direct GraphQL call in a component's `src` by file and
+line. The push guard (`hooks/push-guard.mjs`) runs the same check when a `git push` or a
+`b6p component build | publish` aimed at a component repo is typed outside the build, and refuses
+it on a hit. A call that waits on a reported host gap passes with a row in the component README's
+*Direct calls* table; a repo that held direct calls already can start with a dated baseline. Both
+read source text, so they catch mistakes and are not a wall; a push from a plain terminal, Cursor
+or Codex is not checked.
+
 ## The tab guard
 
-Since the gateway lost its GraphQL tools, writes go to `/gql` from a signed-in tab, and the tab
-guard watches those scripts. A script with no GraphQL mutation goes on as usual. A lone build or
-publish of a component listed in `components` goes on to the normal permission prompt. Any other
-mutation is put to you first, because a tab may be signed in to any org and only you can tell a
+The agent's own GraphQL calls (probes, `--clone`'s create) go to `/gql` from a signed-in tab, and
+the tab guard watches those scripts. A script with no GraphQL mutation goes on as usual. Any
+mutation, a component's build or publish included, is put to you first, because a tab may be signed in to any org and only you can tell a
 test save from a write to a real one. Where mods are on, the mod shows a fuller card first (what
 the script says it saves, the site the tab is on, Proceed or Cancel), and after Proceed the hooks
 do not ask again. `bluestep-tools` has its own tab guard that runs beside this one and honors the
@@ -92,9 +105,10 @@ built at run time is not seen.
 ## Contents
 
 - `skills/` — `setup`, `build`, and `reference` (the reference files).
-- `tools/` — the Node scripts the build gates run (types, type check, copies, required fields, UX
-  check, canvas serving), with their tests in `tools/test/`.
-- `hooks/` — `hooks.json`, the tab guard (`tab-guard.mjs`), the mod (`register.tsx`), shared code
+- `tools/` — the Node scripts the build gates run (types, type check, copies, required fields,
+  direct calls, UX check, canvas serving), with their tests in `tools/test/`.
+- `hooks/` — `hooks.json`, the push guard (`push-guard.mjs`), the tab guard (`tab-guard.mjs`), the
+  mod (`register.tsx`), shared code
   in `hooks/lib/`, tests in `hooks/test/`.
 - `templates/` — the component repo files, the change's `design-audit.md`, the canvas `launch.json`.
 - `config/` — the config schema and defaults. `types/` and `tests/` — the mod's types and its test.

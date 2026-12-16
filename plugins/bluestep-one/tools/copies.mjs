@@ -3,7 +3,7 @@
  * Says, for every file a component repo copied from another repo, whether the
  * source has changed since the copy (`node copies.mjs my-component`).
  *
- * Why: repos share no code, so a component copies what it needs (`gql.ts`,
+ * Why: repos share no code, so a component copies what it needs (`format.ts`,
  * `Alert`, `Checkbox`) from another one, and a later fix to the source does
  * not reach the copy (one fix then has to be made twice). Run it before each
  * publish and carry any fix over.
@@ -17,7 +17,7 @@
  *
  *   | Copy | Source | Source commit |
  *   | --- | --- | --- |
- *   | `src/data/gql.ts` | `<other repo>/src/data/gql.ts` | `abc1234` |
+ *   | `src/ui/Alert.tsx` | `<other repo>/src/ui/Alert.tsx` | `abc1234` |
  *
  * For each row it reads the source repo's git history: the commits after that
  * one that touch the file, and any edit not committed yet. Exit 0 when every
