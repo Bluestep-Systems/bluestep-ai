@@ -10,6 +10,15 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tab-guard.mjs\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/push-guard.mjs\""
+          }
+        ]
       }
     ]
   }
