@@ -3,6 +3,9 @@
 Load before building or publishing, when a build fails, and when setting a component's summary,
 description or use cases.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 A push to `draft` serves nobody. A commit is served only once it is **built** and **published**;
 publishing fast-forwards the protected `master` to the built commit, and that is what the tenant
 serves.

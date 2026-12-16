@@ -20,8 +20,8 @@ Each check is read-only. Report each as ok / missing, with the fix for each miss
 
 1. **bluestep-tools.** Its skills are in this session (`b6p-setup`, `bluestep-reference`). This
    plugin declares it as a dependency, so it is normally installed with it; if it is missing or
-   fails to load, name the install line from this plugin's README and stop: the build's GraphQL
-   reference and the platform token come from it.
+   fails to load, name the install line from this plugin's README and stop: the GraphQL reference for the
+   agent's own calls and the platform token come from it.
 2. **The platform token.** It is kept by `b6p`, and bluestep-tools' gateway gets it from there.
    `b6p --json auth status` (it never prompts and never prints the token): `{"authenticated": true}`
    → ok. `false`, or `b6p` missing: point to bluestep-tools' `/b6p-setup`, which sets it up (and

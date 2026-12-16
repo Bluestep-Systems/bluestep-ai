@@ -2,6 +2,9 @@
 
 Prefix `G`.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 ---
 
 ### G-237 — A screen's windowed read misses entries made outside the window, so read an entry's kind from the entry itself, not from a match to the window

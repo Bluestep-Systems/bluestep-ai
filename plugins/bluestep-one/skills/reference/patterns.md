@@ -2,6 +2,9 @@
 
 Prefix `P`. Patterns that hold for any BlueStep One component.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 ---
 
 ### P-14 — Read rights up front through the host; fall back to read only on a refusal

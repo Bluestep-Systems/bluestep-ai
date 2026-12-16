@@ -2,6 +2,9 @@
 
 Load after every publish, before any live check.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 A live check on the wrong build proves nothing, and the page gives no sign of which build it runs.
 
 1. **Full reload** (F5) of the tab. A tab that has loaded one build of a component fails to load

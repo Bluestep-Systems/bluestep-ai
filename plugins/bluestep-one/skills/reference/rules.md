@@ -2,6 +2,9 @@
 
 Prefix `R`.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 ---
 
 ### R-13 — Never put private entry data in a component's placement props, or a secret in a component repo: every signed-in user of the tenant can read both

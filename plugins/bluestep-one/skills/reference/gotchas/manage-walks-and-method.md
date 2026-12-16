@@ -2,6 +2,9 @@
 
 Prefix `G`.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 ---
 
 ### G-169 — Code copied from one component repo into another has to be fixed in every copy, and a later fix to the source does not reach the copies

@@ -2,6 +2,9 @@
 
 Prefix `G`.
 
+A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
+never a pattern for component code, which reaches data only through its host.
+
 ---
 
 ### G-91 — A host save without `expectedVersion` is last-writer-wins, a refused save rejects the call, and a write waits while offline

@@ -37,7 +37,7 @@ Open a file when its words match the task:
 - `conventions/public-facing-api.md` — an API outside consumers call, and its consumer account
 - `conventions/client-form-markup.md`, `conventions/ts-in-template-literal.md` — markup of platform-drawn fields; a backtick inside `B.out`
 - `reference/server-side-compile.md` — saves through GraphQL or the editor, and other builds the Docs do not have yet
-- `reference/gql-in-a-tab.md` — run a GraphQL query or mutation from a signed-in tab
+- `reference/gql-in-a-tab.md` — run a GraphQL query or mutation from a signed-in tab (the agent's own calls, never component code)
 - `reference/api-patterns.md`, `reference/code-patterns.md` — `mergeTag()` codes, RelateScript `runFormula`, merge report skeletons
 - `reference/fid-alternate-identifier.md` — `FID=` alternate ids, the Formula ID, the on-demand Identifier
 - `reference/endpoint-urls.md`, `reference/internal-loopback-fetch.md`, `reference/session-cookie-forwarding.md` — `/b/` addresses, one endpoint calling another, the session cookie
