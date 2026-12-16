@@ -23,9 +23,14 @@ A component's types are seven `.d.ts` files the running tenant generates and ser
 
 ## A new component repo
 
+This part is the agent's own tooling, run from a tab signed in to `one.host`; it is never a
+pattern for component code, which reaches data only through its host. Create and register run over
+`/gql` until b6p has a command for them
+([b6p-cli#64](https://github.com/Bluestep-Systems/b6p-cli/issues/64)).
+
 A component is a row on the BlueStep One host (`one.host`) with a git repo on `one.gitHost`. The
-agent builds and publishes only the ids in `.claude/bluestep-one.json` › `components`, and the tab
-guard lets no other through without asking. For a name not listed there,
+agent builds and publishes, with `b6p component`, only the ids in `.claude/bluestep-one.json` ›
+`components` (`build/publish.md`). For a name not listed there,
 `/bluestep-one:build <name> --clone` looks it up, creates it only when it does not exist, clones
 it, registers it, and sets the checkout up. Every call is a `/gql` POST from a tab signed in to
 `one.host` (`/bluestep-tools:bluestep-reference` › `reference/gql-in-a-tab.md` › *The call from a
@@ -131,7 +136,7 @@ JSON.stringify(body.errors ?? body.data);
   `gitCloneUrl`. `repoProvisioned: false` → one provision update as in the lookup, then read again;
   still `false` → stop and report the id.
 - **A lost answer** → resend the same script, same `X-Request-Id`: the server replays the first
-  answer and makes no twin (P-38). Never a new id on a retry.
+  answer and makes no twin. Never a new id on a retry.
 - **A taken name** → HTTP 200, `createCustomComponent: null`, code `PRECONDITION`. The exact repo
   name gets "already used by another component"; a name that differs only in `.`, `-` or `_` gets a
   message about a colliding container name. Either way, back to the lookup; never a second create
