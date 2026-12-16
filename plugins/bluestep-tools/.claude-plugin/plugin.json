@@ -1,6 +1,6 @@
 {
   "name": "bluestep-tools",
   "description": "Spec-driven BlueStep (B6P) development tooling for AI coding agents (Claude Code, Cursor, Codex): b6p platform CLI skills, the spec-* workflow, BlueStep subagents, guardrail hooks, and a guide to the public BlueStep Docs.",
-  "version": "0.65.3",
+  "version": "0.65.4",
   "author": { "name": "BlueStep Systems" }
 }
