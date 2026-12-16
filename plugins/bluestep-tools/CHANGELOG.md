@@ -11,6 +11,44 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.65.4] — 2026-12-16
+
+### Changed
+
+- **`reference/git-site-spa.md` keeps only the mounted bundle.** Three deploy details were run on a
+  test organization on 2026-12-14, and the Docs were right on each: a BlueStep Git repository works
+  as Repository URL (`forge:<name>`, not only github.com); the status line shows `PENDING @`
+  while a deploy runs and `FAILED @` with the error when it fails; and a commit a force-push left
+  on no branch still deploys by its SHA, so the Agent user manual's force-pushed deploy branch is
+  fine. The plugin's three lines that said otherwise are gone. "Set up a GitSite" in the
+  [Docs](https://gateway.bluestep.net/support/docs) now names `PENDING`, `FAILED` and the
+  "Not an accepted repo URL" error.
+- **The GraphQL reference says it is the agent's own tooling, never a pattern for a BlueStep One
+  component.** `reference/gql-in-a-tab.md`, its line in the `bluestep-reference` index and
+  `/b6p-propagate`'s write step now say so; a component reaches data only through its host. The
+  page's recipe for building and publishing a component over GraphQL is replaced by a pointer to
+  `b6p component build | status | publish`. The change log's reference adds that a component's
+  `git push` or `b6p component build | publish` is not logged.
+- **The manifest now carries `author` and no longer carries the generator's `crossTool` flag.**
+  The flag moved to the repo's generator config, `tools/gen-cross-tool/cross-tool.json`, so
+  `plugin.json` holds only Claude Code's own fields and `claude plugin validate --strict` passes.
+  No effect on installed behaviour; nothing to do but update.
+
+### Fixed
+
+- **`public-facing-api.md` and `reference/csv-parsing.md` no longer say every document read needs
+  Run as Super User.** Run on a test organization on 2026-12-14: from an endpoint with Run as
+  Super User off, a user who is not a super user read a document in a Shared-Files folder with all
+  four content calls when they had Reader on the folder. The older report of a `!isSuperUser` throw
+  stays, marked as reported. The [Docs](https://gateway.bluestep.net/support/docs) page "Documents
+  and CSV" has the run.
+- **`/b6p-push` and `reference/server-side-compile.md` no longer say a type error is a warning.**
+  Run again on a test organization on 2026-12-14 with b6p 1.9.0: the platform's build reports no
+  plain type error, in `scripts/` or in a merge report's `static/`, with or without
+  `--fail-on-type-errors`. It reports an import it cannot find (TS2307) as a warning, and the
+  flag fails the push on that. The b6p user manual's "Scripts" page and the Agent user manual now
+  say the same in the [Docs](https://gateway.bluestep.net/support/docs).
+
 ## [plugin 0.65.3] — 2026-12-14
 
 ### Changed
