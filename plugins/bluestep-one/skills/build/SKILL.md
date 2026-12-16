@@ -1,6 +1,6 @@
 ---
 name: build
-description: "Build, publish and check a BlueStep One custom component, one gate at a time — fresh types, type check and tests, copies check, required-fields check, push to draft, build with b6p component build, publish with b6p component publish only a new sha that built green, served-sha check after a full reload, a measured UX check of the served screen against the project's thresholds, live check on your own test record, and for a UI change the design check against an approved canvas export. With --clone, also looks up, creates or registers the component, then clones and sets up its repo. Build and publish run with the b6p CLI (b6p component build | status | publish); the served, UX, live and design checks and --clone's create need the Claude desktop app's built-in browser pane. Use when a task changes a component. Usage: /bluestep-one:build <component name or id> [--clone | --no-publish]."
+description: "Build, publish and check a BlueStep One custom component, one gate at a time — fresh types, type check and tests, copies check, required-fields check, direct-call check, push to draft, build with b6p component build, publish with b6p component publish only a new sha that built green, served-sha check after a full reload, a measured UX check of the served screen against the project's thresholds, live check on your own test record, and for a UI change the design check against an approved canvas export. With --clone, also looks up, creates or registers the component, then clones and sets up its repo. Build and publish run with the b6p CLI (b6p component build | status | publish); the served, UX, live and design checks and --clone's create need the Claude desktop app's built-in browser pane. Use when a task changes a component. Usage: /bluestep-one:build <component name or id> [--clone | --no-publish]."
 ---
 
 # /bluestep-one:build — one component, from commit to a checked screen
@@ -62,6 +62,13 @@ Each is a gate: a failure stops the run there, says which gate and why, and noth
    coverage test (`typecheck.md` › *Required-fields check*). For the repo that holds the module's
    source, add `--source <that repo>/src/data/required.ts`. Exit 1 stops the run until the
    component reads the flags from the form definition; there is no "named as not needed" here.
+
+   **3c. Direct calls.** `node "${CLAUDE_PLUGIN_ROOT}/tools/direct-gql.mjs" <repo>` exits 0: the
+   component sends no GraphQL of its own, or each call it still sends has a *Direct calls* row tied
+   to a reported gap, or is in the repo's live baseline (`typecheck.md` › *Direct-call check*).
+   Exit 1 stops the run with the scanner's message: move each hit to its host recipe, or, when no
+   recipe fits, take the gap path the message names. Never add a row or write a baseline to get
+   past it without the user's yes in chat.
 4. **Push.** On `draft` only, files staged by name (never `git add .`: `.scratch/` would go to the
    platform). `git -C <repo> push origin draft`. Note the sha.
 5. **Build.** First `b6p --version`: the `b6p component` commands are in b6p since 1.9.0, so with
