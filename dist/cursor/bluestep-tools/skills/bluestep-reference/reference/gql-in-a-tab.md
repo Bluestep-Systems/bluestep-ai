@@ -4,6 +4,9 @@ description: "The plugin's rules for running a GraphQL query or mutation from a 
 
 # GraphQL on an org: from a signed-in tab
 
+This page is the agent's own tooling on an org, run from a signed-in tab. It is never a pattern for
+the code of a BlueStep One component: a component reaches data only through its host.
+
 > This page holds only what the BlueStep Docs do not have yet: how the plugin's agent runs GraphQL from a signed-in tab (what to say, when to ask, what to report), and a few reads no tool covers. The platform side is in the BlueStep Docs, Agent user manual: "Platform tools over MCP" (which tool reads what; `graphql_query`, `graphql_mutation` and the record tools are not served to outside agents) and "GraphQL" (the CSRF token from a `HEAD /gql`, which stays the same for the session; check the HTTP status before you parse the body; a 403 `Invalid or missing CSRF token` is not a GraphQL answer; a 400 with an empty body means `/gql` was opened as a page; reads and writes of record data). Where this page and the Docs disagree, the Docs win.
 
 Claude picks the route; the user never has to, and never hears about it. Do not tell the user which
@@ -105,12 +108,7 @@ Every prompt is a stop for the user, so ask as few times as the work allows:
 
 ## Build and publish a BlueStep One component
 
-The gateway has no build or publish tool, so a component is built and published with `/gql` calls
-from a tab signed in to the BlueStep One host that serves it, as a user who can edit the component.
-The calls, their order, the checks around them and what to do when the browser refuses the POST are
-in `/bluestep-one:reference` (`build/publish.md`), from the `bluestep-one` plugin (Claude Code only).
-Without that plugin, ask the user to press *Rebuild draft*, then *Publish*, in the component's
-*Build* tab.
+Not from a tab: use the b6p CLI, `b6p component build | status | publish`, in the component's repo.
 
 ## When nothing can run it
 

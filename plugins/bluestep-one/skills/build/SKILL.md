@@ -1,14 +1,17 @@
 ---
 name: build
-description: "Build, publish and check a BlueStep One custom component, one gate at a time — fresh types, type check and tests, copies check, required-fields check, push to draft, build over /gql from a signed-in tab, publish only a new sha that built green, served-sha check after a full reload, a measured UX check of the served screen against the project's thresholds, live check on your own test record, and for a UI change the design check against an approved canvas export. With --clone, also looks up, creates or registers the component, then clones and sets up its repo. Needs the Claude desktop app's built-in browser pane for the build, publish and checks. Use when a task changes a component. Usage: /bluestep-one:build <component name or id> [--clone | --no-publish]."
+description: "Build, publish and check a BlueStep One custom component, one gate at a time — fresh types, type check and tests, copies check, required-fields check, push to draft, build with b6p component build, publish with b6p component publish only a new sha that built green, served-sha check after a full reload, a measured UX check of the served screen against the project's thresholds, live check on your own test record, and for a UI change the design check against an approved canvas export. With --clone, also looks up, creates or registers the component, then clones and sets up its repo. Build and publish run with the b6p CLI (b6p component build | status | publish); the served, UX, live and design checks and --clone's create need the Claude desktop app's built-in browser pane. Use when a task changes a component. Usage: /bluestep-one:build <component name or id> [--clone | --no-publish]."
 ---
 
 # /bluestep-one:build — one component, from commit to a checked screen
 
 The details of each gate are in `${CLAUDE_PLUGIN_ROOT}/skills/reference/build/` (`types.md`,
 `typecheck.md`, `publish.md`, `served-check.md`, `ux-check.md`, `design-check.md`). Read the one a
-gate names when that gate runs. Gates 5 to 9 run in a tab of the Claude desktop app's built-in
-browser pane; without the desktop app, the run stops after gate 4.
+gate names when that gate runs. Gates 5 and 6 build and publish with the b6p CLI
+(`b6p component build | status | publish`, in b6p since 1.9.0), in the component repo. Gates 7 to 9 (the
+served check, the UX check, the live check and the design check) and `--clone`'s create run in a
+tab of the Claude desktop app's built-in browser pane; without the desktop app, the run stops
+after gate 6.
 
 ## Before anything
 
@@ -61,22 +64,29 @@ Each is a gate: a failure stops the run there, says which gate and why, and noth
    component reads the flags from the form definition; there is no "named as not needed" here.
 4. **Push.** On `draft` only, files staged by name (never `git add .`: `.scratch/` would go to the
    platform). `git -C <repo> push origin draft`. Note the sha.
-5. **Build.** POSTs to `/gql` from a tab of the desktop app's built-in browser pane, signed in to
-   `one.host` (`publish.md`): check who is signed in, then a lone
-   `buildCustomComponent(id)` mutation, then poll `customComponentBuild(id, sha)` until
-   `SUCCEEDED`. The gateway has no build tool. On `FAILED` with "source fetch answered 404", build
-   the same commit again, as `publish.md` › *Known failures* says (how many tries, and when to
-   stop and hand the build to the *Build* tab). With no signed-in tab, ask the user
-   to sign in to that site in the app's browser; if a POST is refused, ask them to press *Rebuild
-   draft* in the component's *Build* tab.
-6. **Publish.** Read `publishedSha`. Publish only when it differs from the built sha and the build
-   of exactly that sha is `SUCCEEDED`. **Ask the user before each publish**, naming the component
-   and the commit, and saying in a line what changes for the people who use it, unless the
-   project's `AGENTS.md` says otherwise; `--no-publish` stops here. Then a lone
-   `publishCustomComponent(id)` mutation, from the same tab. Publish one screen once its tasks are
-   all in (`publish.md` › *When*).
-7. **Served.** Full reload; the network shows `/component/<name>/<sha>`, or `publishedSha` over
-   `/gql` reads the sha (`served-check.md`). Not the sha just published: stop, nothing is checked.
+5. **Build.** First `b6p --version`: the `b6p component` commands are in b6p since 1.9.0, so with
+   a b6p before 1.9.0 stop and say "update b6p" (`/bluestep-tools:b6p-setup`). Then, in the
+   component repo, `b6p component build` (`publish.md`); it waits for the
+   result. Exit 0 and a `Build <id> (draft@<sha>): SUCCEEDED` line for the pushed sha: pass.
+   Exit 1: stop, with the builder's lines. The platform build does not type check, so gate 2 is
+   the only type check. On a failure whose text is "source fetch answered 404", build the same
+   commit again, as `publish.md` › *Known failures* says (how many tries, and when to stop and
+   hand the build to the *Build* tab).
+6. **Publish.** Publish only a new commit, whose build of exactly that sha is `SUCCEEDED`. **Ask
+   the user before each publish**, naming the component and the commit, and saying in a line what
+   changes for the people who use it, unless the project's `AGENTS.md` says otherwise;
+   `--no-publish` stops here. Then `b6p component publish` in the repo: exit 0 and a `Published.`
+   line is a pass; exit 1 means nothing was published, stop. Publish one screen once its tasks
+   are all in (`publish.md` › *When*). `b6p component publish` publishes again without complaint
+   when the commit is already published, and b6p has no command that reads the published sha. So
+   whether it is already published is read by the network check of gate 7 on the screen as served
+   now, or by this:
+
+   Probe, run by the agent from a tab (never component code): `remoteObjects(ids: ["<id>"]) { ... on CustomComponent { publishedSha } }` over `/gql`.
+7. **Served.** Full reload; the network shows `/component/<name>/<sha>` (`served-check.md`). Not
+   the sha just published: stop, nothing is checked.
+
+   Probe, run by the agent from a tab (never component code): `publishedSha` over `/gql` reads the same sha.
 
    **7b. UX check.** On the same tab, after a full reload: paste
    `${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js`, `uxc.open("#/page/<id>")` for each page the component

@@ -8,8 +8,10 @@ A live check on the wrong build proves nothing, and the page gives no sign of wh
    another build of it ("The remote … is already registered", "Cannot access '…' before
    initialization") until reloaded.
 2. In the network panel, find `/component/<name>/<sha>/…`. Only when `<sha>` is the commit just
-   published is the check made. The same answer over `/gql`:
-   `remoteObjects(ids: ["<id>"]) { ... on CustomComponent { publishedSha } }`.
+   published is the check made. Prefer this line. `b6p component status` says what was built, not
+   what is published.
+
+   Probe, run by the agent from a tab (never component code): `remoteObjects(ids: ["<id>"]) { ... on CustomComponent { publishedSha } }` over `/gql` reads the published sha.
 3. **A *Temporary login* session keeps the build it started with**, over many reloads, while
    `publishedSha` already reads the new one. Publish before the temporary login, or log in again
    after the publish.
