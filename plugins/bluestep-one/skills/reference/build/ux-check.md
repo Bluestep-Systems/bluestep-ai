@@ -42,8 +42,8 @@ tab), with the pane showing:
    components. A page cannot empty the browser's HTTP cache; the report says how many of the
    component's files came from it and which sha served them (`served`), so the served check's sha
    is confirmed here too.
-2. **Paste the probe**: the text of `${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js` (or
-   `ux-check.mjs --probe`) as one `javascript_tool` call. It holds no mutation, so the tab guard
+2. **Paste the probe** (the agent's own tooling, never a pattern for component code): the text of
+   `${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js` (or `ux-check.mjs --probe`) as one `javascript_tool` call. It holds no mutation, so the tab guard
    lets it run. It wraps `fetch` and `XMLHttpRequest`, watches the DOM, and observes
    `layout-shift` before the page under check is opened.
 3. **Each page**: `uxc.open("#/page/<id>")`, then `await uxc.stop()`. The route is a hash, so the
@@ -72,7 +72,7 @@ never idle, or a screen not scanned for names stops too.
   name: name each by what it does.
 - **A number the screen cannot meet yet**, for a cause outside the component (a server read with
   no batch form): raise that one key in the project's `uxCheck`, write the reason where the
-  project keeps its design decisions, and report the missing server read to the platform team.
+  project keeps its design decisions, and report the missing server read by the gap path in `reference/SKILL.md` › *Host recipes*.
   Lower it again once the server serves it. Never raise a
   key to pass a run without that reason.
 - **Only a "[Federation Runtime] … shared singleton … does not satisfy" console error** on the

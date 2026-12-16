@@ -118,7 +118,7 @@ and the next `rowVersion`; `publishedSha` and `slots` stay as they were.
   is wrong with the commit: run `b6p component build` on it again. A later try builds, sometimes
   only after several. The second line can also be "not found" at `postResult`; it is the same
   failure. After four failed tries, stop: as a last resort ask the user to press *Build* and
-  *Publish* in the component's *Build* tab of the app, and report it to the platform team.
+  *Publish* in the component's *Build* tab of the app, and report it by the gap path in `reference/SKILL.md` › *Host recipes*.
 - **Three builds at once per org.** A fourth is refused, so build a batch two or three at a time.
 - **A push the Build tab does not show.** The tab cannot tell whether a push is waiting; run
   `b6p component status --sha <sha>` for the pushed sha instead.

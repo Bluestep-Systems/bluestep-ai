@@ -106,8 +106,8 @@ Each is a gate: a failure stops the run there, says which gate and why, and noth
    each under `uxCheck` of `.claude/bluestep-one.json` (`ux-check.md`). Exit 1 stops the run with
    its table: fix and publish again (gates 2 to 7), or, for a number the screen cannot meet yet
    (a server read with no batch form), raise that one key in `uxCheck` with the reason written
-   where the project keeps its design decisions, and the missing server read reported to the
-   platform team. A layout shift sampled from a hidden pane is no pass near its
+   where the project keeps its design decisions, and the missing server read reported by the gap
+   path (`reference/SKILL.md` › *Host recipes*). A layout shift sampled from a hidden pane is no pass near its
    threshold: show the pane and run again.
 8. **Live check.** On the user's own test record, named with `testPrefix`, never one another
    person owns. Write each finding down where the project keeps findings before the run goes on.
