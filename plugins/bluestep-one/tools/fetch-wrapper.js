@@ -3,7 +3,10 @@
 //
 // Paste the whole file into the browser console on a BlueStep One page, once the app has
 // loaded (a wrapper set before the host's own start is lost). It changes what the page's
-// `/gql` calls get back and sends nothing it stops. Then use the rules below on `fw`:
+// `/gql` calls get back and sends nothing it stops. A component's reads and writes go through
+// its host, and the host sends them through this same fetch under its own operation names
+// (`fw.ops()` lists them; `Batch_…` is several host calls in one request, so a rule on it hits
+// them all). Then use the rules below on `fw`:
 //
 //   fw.delay("ListRows", 8000)     hold a read 8 s, then send it (a loading screen)
 //   fw.empty("ListRows")           send the read, answer it with every list emptied and every

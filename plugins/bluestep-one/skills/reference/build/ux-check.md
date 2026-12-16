@@ -17,7 +17,7 @@ Per step (a page opened, or the first click a user makes on it):
 | --- | --- | --- |
 | `firstContentMs` | 1000 | ms to the first text drawn inside `main` that is not a skeleton |
 | `lastSkeletonMs` | 3000 | ms to the last skeleton gone; one still showing at idle stops |
-| `gqlPosts` | 10 | `/gql` POSTs from the step's start until idle, with each operation's count |
+| `gqlPosts` | 10 | `/gql` POSTs from the step's start until idle, with each operation's count: the host's requests for the screen, plus any the component sends itself. The host may batch several calls into one POST (an operation named `Batch_…`), so this counts requests, not host calls |
 | `layoutShift` | 0.1 | cumulative layout shift, the browser's metric (0.1 is its "good" bound) |
 | `consoleErrors` | 0 | `console.error` calls, uncaught errors and rejections |
 | `failedRequests` | 0 | requests answered 400 or over, or not answered |
