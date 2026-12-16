@@ -3,10 +3,10 @@
  * Says whether a component repo that writes Manage forms checks each form's own required fields
  * (`node required.mjs my-component [--source <repo>/src/data/required.ts]`).
  *
- * Why: a write over `/gql` (`createFormRow`, `updateFormRow`) skips the form's required fields,
- * and Manage then refuses every later save of that entry until every required field is filled. A
- * screen that keeps its own hand-typed list of required fields drifts from the form: a field
- * marked required in Build saves empty. So the list is read from the form definition, never typed by hand.
+ * Why: never count on the write to check the form's required fields: an entry stored with one of
+ * them empty is refused by every later save in Manage until each is filled. A screen that keeps
+ * its own hand-typed list of required fields drifts from the form: a field marked required in
+ * Build saves empty. So the list is read from the form definition, never typed by hand.
  *
  * A repo passes when nothing in `src` writes a form, or when it does one of these:
  *   - every file that writes calls `host.formEntries.validate(`, or the form kit's
@@ -23,9 +23,9 @@
  * on the repo's own module counts only when the repo lists no row for it and another repo of the
  * workspace copies it from there.
  *
- * What counts as a form write, outside comments: `createFormRow`, `updateFormRow`,
- * `setFieldData(<arg>:` (the mutation, not a React state setter), `formEntries.create(`,
- * `.submit(`, `.save(`, `.draftSession(` and `useFormDraft(`.
+ * What counts as a form write, outside comments: the host's own write calls, `formEntries.create(`,
+ * `.submit(`, `.save(`, `.draftSession(` and `useFormDraft(`. A write sent over `/gql` is not
+ * counted here: component code reaches data only through its host (rule R-16).
  *
  * Exit 0 when the repo passes, 1 when something is missing (each named), 2 on a usage error or a
  * repo with no `src`. `--root <dir>` checks another workspace (the tests).
@@ -36,13 +36,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkCopies, parseCopies } from "./copies.mjs";
+import { stripComments, walk } from "./lib/source-scan.mjs";
 
 export const MODULE = "src/data/required.ts";
 
 const WRITES = [
-  [/\bcreateFormRow\b/, "createFormRow"],
-  [/\bupdateFormRow\b/, "updateFormRow"],
-  [/\bsetFieldData\s*\(\s*\w+\s*:/, "setFieldData"],
   [/\bformEntries\s*\.\s*(create|submit|save)\s*\(/, "formEntries.create/submit/save"],
   [/\bformEntries\s*\.\s*draftSession\s*\(/, "formEntries.draftSession"],
   [/\buseFormDraft\s*\(/, "useFormDraft"],
@@ -59,81 +57,6 @@ function validatesBy(text) {
   return null;
 }
 const HOW = { validate: "host.formEntries.validate", kit: "the form kit's useFormValidation + validateAll" };
-const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
-const REGEX_BEFORE = /[(,=:[!&|?{};+\-*%<>~^]/;
-
-/** The index just past the string or template literal that opens at `start`. A quoted string ends at its line's end at the latest. */
-function stringEnd(text, start) {
-  const quote = text[start];
-  let i = start + 1;
-  while (i < text.length) {
-    const c = text[i];
-    if (c === "\\") i += 2;
-    else if (c === quote) return i + 1;
-    else if (c === "\n" && quote !== "`") return i;
-    else i++;
-  }
-  return text.length;
-}
-
-/** The index just past the regex literal that opens at `start`. */
-function regexEnd(text, start) {
-  let i = start + 1;
-  let inClass = false;
-  while (i < text.length && text[i] !== "\n") {
-    const c = text[i];
-    if (c === "\\") i += 2;
-    else if (c === "[") (inClass = true), i++;
-    else if (c === "]") (inClass = false), i++;
-    else if (c === "/" && !inClass) {
-      i++;
-      while (i < text.length && /[a-z]/i.test(text[i])) i++;
-      return i;
-    }
-    else i++;
-  }
-  return i;
-}
-
-/** The text with every comment removed; strings, template literals and regex literals are kept (a mutation name lives in a string). */
-export function stripComments(text) {
-  let out = "";
-  let prev = "";
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    const next = text[i + 1];
-    if (c === "/" && next === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-    } else if (c === "/" && next === "*") {
-      const end = text.indexOf("*/", i + 2);
-      i = end < 0 ? text.length : end + 2;
-      out += " ";
-    } else if (c === '"' || c === "'" || c === "`" || (c === "/" && (prev === "" || REGEX_BEFORE.test(prev)))) {
-      const end = c === "/" ? regexEnd(text, i) : stringEnd(text, i);
-      out += text.slice(i, end);
-      prev = c;
-      i = end;
-    } else {
-      out += c;
-      if (!/\s/.test(c)) prev = c;
-      i++;
-    }
-  }
-  return out;
-}
-
-function walk(dir) {
-  if (!existsSync(dir)) return [];
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    if (name === "node_modules" || name.startsWith(".")) continue;
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...walk(full));
-    else if (SOURCE_EXT.test(name)) out.push(full);
-  }
-  return out;
-}
 
 const rel = (repo, file) => path.relative(repo, file).split(path.sep).join("/");
 const unify = (text) => text.replace(/\r\n/g, "\n");

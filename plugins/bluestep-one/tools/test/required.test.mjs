@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkRequired, findWrites, importsOf, stripComments } from "../required.mjs";
+import { checkRequired, findWrites, importsOf } from "../required.mjs";
+import { stripComments } from "../lib/source-scan.mjs";
 
 const script = fileURLToPath(new URL("../required.mjs", import.meta.url));
 
@@ -22,7 +23,7 @@ function write(root, file, text) {
 }
 
 const MODULE_TEXT = "export type RequiredPolicy = Record<string, unknown>;\nexport function uncovered() { return []; }\n";
-const WRITE = 'export const save = () => gql(`mutation { createFormRow(input: $x) { id } }`);\n';
+const WRITE = 'export const save = (host, form, record, values) => host.formEntries.create(form, record, values);\n';
 const POLICY = 'import type { RequiredPolicy } from "../data/required";\nexport const POLICY: RequiredPolicy = {};\n';
 const COVERAGE = 'const required = await import("../src/data/required.ts");\nconst policy = await import("../src/rules/policy.ts");\nrequired.uncovered([], policy.POLICY, new Set());\n';
 
@@ -62,6 +63,14 @@ test("stripComments drops comments and keeps strings", () => {
   assert.equal(stripComments(text).includes('"https://x/*"'), true);
 });
 
+test("stripComments keeps a block comment's line breaks, so a line number is the file's", () => {
+  const text = "/**\n * two\n * lines\n */\nconst q = `x`;\n/* one */ const r = 1;\n";
+  const out = stripComments(text);
+  assert.equal(out.split("\n").length, text.split("\n").length);
+  assert.equal(out.split("\n").findIndex((line) => line.includes("const q")), 4);
+  assert.equal(out.split("\n").findIndex((line) => line.includes("const r")), 5);
+});
+
 test("importsOf reads static, dynamic and side-effect imports, relative ones only", () => {
   const text = 'import a from "./a";\nimport "./b.ts";\nconst c = await import("../c.ts");\nexport { d } from "./d";\nimport x from "node:fs";\n';
   assert.deepEqual(importsOf(text), ["./a", "./b.ts", "../c.ts", "./d"]);
@@ -79,8 +88,8 @@ test("each kind of write is found", (t) => {
   write(app, "src/a.ts", "host.formEntries.submit(x);\n");
   write(app, "src/b.ts", "const s = host.formEntries.draftSession(slot, base);\n");
   write(app, "src/c.tsx", "useFormDraft(host.formEntries, slot, base);\n");
-  write(app, "src/d.ts", "const m = `updateFormRow`;\n");
-  assert.deepEqual(findWrites(app).map((w) => w.what).sort(), ["formEntries.create/submit/save", "formEntries.draftSession", "updateFormRow", "useFormDraft"]);
+  write(app, "src/d.ts", "await host.formEntries.save(entry, values);\n");
+  assert.deepEqual(findWrites(app).map((w) => w.what).sort(), ["formEntries.create/submit/save", "formEntries.create/submit/save", "formEntries.draftSession", "useFormDraft"]);
 });
 
 test("a write with no check fails and names what is missing", (t) => {
@@ -92,7 +101,7 @@ test("a write with no check fails and names what is missing", (t) => {
   assert.ok(result.missing.some((line) => line.startsWith("no coverage test")));
   const run = cli(root, "app");
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /^MISSING app: writes forms \(createFormRow, in 1 file\(s\): src\/data\/write\.ts\)/m);
+  assert.match(run.stdout, /^MISSING app: writes forms \(formEntries\.create\/submit\/save, in 1 file\(s\): src\/data\/write\.ts\)/m);
 });
 
 test("a write checked by host.formEntries.validate passes", (t) => {
@@ -126,24 +135,25 @@ test("useFormValidation with no validateAll does not count as the check", (t) =>
 test("a write in a file no validating file imports is not checked by validate", (t) => {
   const { root, app } = workspace(t);
   write(app, "src/data/write.ts", WRITE);
-  write(app, "src/data/other.ts", "export const fix = () => gql(`mutation { updateFormRow(id: $id) { id } }`);\n");
+  write(app, "src/data/other.ts", "export const fix = (host, entry, values) => host.formEntries.save(entry, values);\n");
   write(app, "src/entry/Entry.tsx", 'import { save } from "../data/write";\nconst report = host.formEntries.validate(def, values);\n');
   const result = checkRequired(root, "app");
   assert.equal(result.state, "missing");
   assert.ok(result.missing.some((line) => line.includes("the writes in src/data/other.ts")));
 });
 
-test("a React state setter named setFieldData is no form write", (t) => {
+test("a write over /gql is not one gate 3b counts; only the host's write calls are", (t) => {
   const { app } = workspace(t);
-  write(app, "src/a.tsx", "const [fieldData, setFieldData] = useState({});\nsetFieldData({ a: 1 });\nsetFieldData(next);\n");
+  write(app, "src/a.ts", "gql(`mutation { createFormRow(input: $x) { id } updateFormRow(id: $id) { id } }`);\n");
   write(app, "src/b.ts", "gql(`mutation ($f: ID!) {\n  setFieldData(field: $f, value: $v)\n}`);\n");
-  assert.deepEqual(findWrites(app).map((w) => w.file), ["src/b.ts"]);
+  write(app, "src/c.tsx", "const [fieldData, setFieldData] = useState({});\nsetFieldData({ a: 1 });\n");
+  assert.deepEqual(findWrites(app), []);
 });
 
 test("a /* inside a string does not hide the code after it", (t) => {
   const { app } = workspace(t);
-  write(app, "src/a.ts", 'const glob = "forms/*";\nexport const save = () => gql(`mutation { createFormRow(x: 1) { id } }`);\n/** a doc comment */\nconst re = /\\/*x/;\n');
-  assert.deepEqual(findWrites(app).map((w) => w.what), ["createFormRow"]);
+  write(app, "src/a.ts", 'const glob = "forms/*";\nexport const save = () => host.formEntries.create(form, record, values);\n/** a doc comment */\nconst re = /\\/*x/;\n');
+  assert.deepEqual(findWrites(app).map((w) => w.what), ["formEntries.create/submit/save"]);
 });
 
 test("the module imported from its own folder or with a .js specifier counts as used", (t) => {

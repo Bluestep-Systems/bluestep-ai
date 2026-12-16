@@ -35,20 +35,22 @@ checked, 2 when the README has no such table. Run it before every publish.
 
 | Copy | Source | Source commit |
 | --- | --- | --- |
-| `src/data/gql.ts` | `<other repo>/src/data/gql.ts` | `abc1234` |
+| `src/ui/Alert.tsx` | `<other repo>/src/ui/Alert.tsx` | `abc1234` |
 ```
 
 ## Required-fields check
 
-A write over `/gql` skips the form's required fields, and the platform then refuses every later
-save of that entry. A component that keeps its own hand-typed list of required fields drifts from
-the form: a field marked required in Build saves empty. So the required fields are read from the
-form definition (`host.forms.get`, each field's `required`) on every load, never typed by hand.
+Never count on the write to check the form's required fields: an entry stored with one of them
+empty is refused by every later save in Manage until each is filled. A component that keeps its own
+hand-typed list of required fields drifts from the form: a field marked required in Build saves
+empty. So the required fields are read from the form definition (`host.forms.get`, each field's
+`required`) on every load, never typed by hand.
 
-`node "${CLAUDE_PLUGIN_ROOT}/tools/required.mjs" <repo>` looks in `src` for form writes, outside
-comments: `createFormRow`, `updateFormRow`, the `setFieldData(field: …)` mutation (a React state
-setter of that name is not one), `formEntries.create(`, `.submit(`, `.save(`, `.draftSession(` and
-`useFormDraft(`. A repo with none passes. A repo with one passes when it either:
+`node "${CLAUDE_PLUGIN_ROOT}/tools/required.mjs" <repo>` looks in `src` for the host's write calls,
+outside comments: `formEntries.create(`, `.submit(`, `.save(`, `.draftSession(` and
+`useFormDraft(`. A write sent over `/gql` is not counted here: component code reaches data only
+through its host (R-16 in `rules.md`). A repo with none passes. A repo with one passes when it
+either:
 
 - checks every write with `host.formEntries.validate(`, the host's own check against the
   definition: each file that writes calls it, or is imported by a file that does. The form kit's
