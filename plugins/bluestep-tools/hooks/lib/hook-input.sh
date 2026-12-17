@@ -18,13 +18,23 @@
 #   FILE=$(hook_field file_path path)
 #   CMD=$(hook_field command)
 
+# _hook_jq <jq args> -> jq, with Git Bash's argument conversion off. Git Bash rewrites the
+# arguments of a native Windows program when they look like POSIX paths, and a jq.exe from
+# winget, scoop or choco is one: the "/" in the slash filter below reached it as
+# "C:/Program Files/Git/", every backslash became that text, no path test matched and edits
+# under declarations\ and draft\.git\ were allowed (the fail-open shape again). Both variables
+# are no-ops outside Git Bash and MSYS2.
+_hook_jq() {
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq "$@"
+}
+
 # _hook_reads <parser> -> 0 if <parser> runs and reads $HOOK_INPUT as JSON with a tool_input
 # object. This parses for real — a grep for the "tool_input" string let a truncated payload
 # through (hook_field came back empty, nothing matched, exit 0: the fail-open shape again).
 _hook_reads() {
   case "$1" in
     jq)
-      printf '%s' "$HOOK_INPUT" | jq -e '.tool_input | type == "object"' >/dev/null 2>&1
+      printf '%s' "$HOOK_INPUT" | _hook_jq -e '.tool_input | type == "object"' >/dev/null 2>&1
       ;;
     python3 | python)
       printf '%s' "$HOOK_INPUT" | "$1" -I -c '
@@ -55,7 +65,7 @@ process.stdin.on("data", d => s += d).on("end", () => {
 # pays for it. stdin is closed so nothing launched here can sit waiting on a prompt.
 _hook_works() {
   case "$1" in
-    jq)               jq -n 1 ;;
+    jq)               _hook_jq -n 1 ;;
     python3 | python) "$1" -I -c 'import json' ;;
     node)             node -e 0 ;;
     *)                false ;;
@@ -122,7 +132,7 @@ hook_field_path() {
 
 _hook_slashes() {
   case "$_hook_parser" in
-    jq)                 jq -Rr 'gsub("\\\\"; "/")' 2>/dev/null ;;
+    jq)                 _hook_jq -Rr 'gsub("\\\\"; "/")' 2>/dev/null ;;
     python3 | python)   "$_hook_parser" -I -c 'import sys; sys.stdout.write(sys.stdin.read().replace(chr(92), "/"))' 2>/dev/null ;;
     node)               node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(s.split("\\").join("/")))' 2>/dev/null ;;
   esac
@@ -136,7 +146,7 @@ _hook_slashes() {
 hook_field_items() {
   case "$_hook_parser" in
     jq)
-      printf '%s' "$HOOK_INPUT" | jq -r --arg l "$1" --arg k "$2" \
+      printf '%s' "$HOOK_INPUT" | _hook_jq -r --arg l "$1" --arg k "$2" \
         '(.tool_input[$l] // []) | if type == "array" then .[] | (.[$k] // empty) | select(. != "") | if type == "string" then . else tojson end else empty end' 2>/dev/null
       ;;
     python3 | python)
@@ -178,7 +188,7 @@ hook_field() {
     jq)
       local filter="" k
       for k in "$@"; do filter="${filter}.${k} // "; done
-      printf '%s' "$HOOK_INPUT" | jq -r ".tool_input | (${filter}empty)" 2>/dev/null
+      printf '%s' "$HOOK_INPUT" | _hook_jq -r ".tool_input | (${filter}empty)" 2>/dev/null
       ;;
     python3 | python)
       printf '%s' "$HOOK_INPUT" | "$_hook_parser" -I -c '

@@ -931,6 +931,24 @@ else
     c "a failing bash beside the working parser, behind a broken one → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | cw "$BP:$AL:$SB" | dec)"
     c "a failing bash beside the working parser, behind a broken one → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | cw "$BP:$AL:$SB" | dec)"
     rm -rf "$AL" "$RP" "$SB"
+    # Git Bash rewrites the arguments of a native jq.exe (the "/" of the slash filter became the
+    # Git folder, so declarations\ was allowed). Every jq call in hook-input.sh must carry the two
+    # variables that turn that off: this jq refuses to run without them, and it is the only parser.
+    RJ=$(type -P jq)
+    if [ -n "$RJ" ]; then
+      FJ=$(mktemp -d)
+      printf '#!/bin/sh\n[ "$MSYS_NO_PATHCONV" = 1 ] && [ "$MSYS2_ARG_CONV_EXCL" = "*" ] || exit 97\nexec "%s" "$@"\n' "$RJ" > "$FJ/jq"; chmod +x "$FJ/jq"
+      for hk in "$H/block-generated-files.sh" "$CR/hooks/shared/block-generated-files.sh"; do
+        JOUT=$(j file_path 'C:\x\U1\Comp\declarations\index.d.ts' | PATH="$FJ:$BP" bash "$hk" 2>&1); JRC=$?
+        case "$JRC:$JOUT" in
+          2:*"C:/x/U1/Comp/declarations/index.d.ts"*) c "jq is the only parser → declarations\\ blocked, path read with conversion off (${hk#"$ROOT/"})" ok ok ;;
+          *) c "jq is the only parser → declarations\\ blocked, path read with conversion off (${hk#"$ROOT/"})" ok "exit $JRC: ${JOUT:0:120}" ;;
+        esac
+      done
+      JOUT=$(j file_path 'C:\x\U1\Comp\draft\scripts\app.ts' | PATH="$FJ:$BP" bash "$H/block-generated-files.sh" 2>&1); JRC=$?
+      c "jq is the only parser → app.ts (backslashes) allowed" 0 "$JRC"
+      rm -rf "$FJ"
+    else echo "  SKIP  jq conversion cases (no jq on this machine)"; fi
   fi
   [ -z "$BPD" ] || rm -rf "$BPD"
   PGW="$ROOT/dist/codex/phi-guard/hooks/phi-guard-codex.sh"
