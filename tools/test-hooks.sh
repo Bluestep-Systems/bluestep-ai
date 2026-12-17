@@ -893,22 +893,46 @@ else
       else echo "  SKIP  no-jq case (no node on this machine)"; fi
       rm -f "$NJ/node"
       c "no jq, python or node, an edit → deny (not allow)" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
-      # A python3 that does not run (a Store alias) ahead of a real one on PATH: the real one
-      # reads the call, and the shared script gets it too. With no real one, the deny says why.
-      AL=$(mktemp -d); RP=$(mktemp -d)
-      printf '#!/bin/sh\necho "Python was not found" >&2\nexit 9009\n' > "$AL/python3"; chmod +x "$AL/python3"
-      ln -s "$(type -P python3 || type -P python)" "$RP/python3"
-      c "broken python3 ahead of a real one → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL:$RP" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
-      c "broken python3 ahead of a real one → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL:$RP" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
-      WHYMSG=$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | env -i PATH="$NJ:$AL" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE")
-      case "$WHYMSG" in
-        *"jq is not on PATH"*"$AL/python3 does not run"*"node is not on PATH"*) c "no working parser → the deny names each one and how it failed" ok ok ;;
-        *) c "no working parser → the deny names each one and how it failed" ok "$WHYMSG" ;;
-      esac
-      rm -rf "$AL" "$RP"
       c "no jq, python or node, not an edit → allow" allow "$(pj Bash command 'ls' | env -i PATH="$NJ" PLUGIN_ROOT="$CR" "$NJ/sh" "$CE" | dec)"
       rm -rf "$NJ" ;;
   esac
+  # Parser cases that run in Git Bash too: the fakes are shell scripts, never ln -s. BP is a PATH
+  # with the shell tools and no jq, python or node (Git's own /usr/bin on Windows).
+  BPD=""
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) BP="/usr/bin:/bin" ;;
+    *)
+      BPD=$(mktemp -d); BP=$BPD
+      for tool in bash sh cat tr sed awk dirname; do p=$(type -P "$tool") && ln -s "$p" "$BPD/$tool"; done ;;
+  esac
+  BPHAS=""
+  for tool in jq python3 python node; do (PATH="$BP"; type -P "$tool" >/dev/null 2>&1) && BPHAS=$tool; done
+  if [ -n "$BPHAS" ]; then
+    echo "  SKIP  parser-order cases ($BPHAS is in $BP)"
+  else
+    cw() { PATH="$1" PLUGIN_ROOT="$CR" sh "$CE"; }   # the wrapper under PATH $1
+    # A python3 that does not run (a Store alias) ahead of a real one on PATH: the real one
+    # reads the call, and the shared script gets it too. With no real one, the deny says why.
+    AL=$(mktemp -d); RP=$(mktemp -d); SB=$(mktemp -d)
+    printf '#!/bin/sh\necho "Python was not found" >&2\nexit 9009\n' > "$AL/python3"; chmod +x "$AL/python3"
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$PY" > "$RP/python3"; chmod +x "$RP/python3"
+    c "broken python3 ahead of a real one → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | cw "$BP:$AL:$RP" | dec)"
+    c "broken python3 ahead of a real one → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | cw "$BP:$AL:$RP" | dec)"
+    WHYMSG=$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | cw "$BP:$AL")
+    case "$WHYMSG" in
+      *"jq is not on PATH"*"$AL/python3 does not run"*"node is not on PATH"*) c "no working parser → the deny names each one and how it failed" ok ok ;;
+      *) c "no working parser → the deny names each one and how it failed" ok "$WHYMSG" ;;
+    esac
+    # The working parser's folder also holds a bash that fails (WindowsApps: a Store Python next
+    # to bash.exe, the WSL launcher). The shared script must still run with the real bash, both
+    # when that parser is the first copy and when it sits behind a broken one.
+    cp "$RP/python3" "$SB/python3"; printf '#!/bin/sh\nexit 127\n' > "$SB/bash"; chmod +x "$SB/python3" "$SB/bash"
+    c "a failing bash beside the working parser → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | cw "$BP:$SB" | dec)"
+    c "a failing bash beside the working parser, behind a broken one → src/ edit allowed" allow "$(pj apply_patch command '*** Begin Patch\n*** Add File: src/a.ts\n+x\n*** End Patch' | cw "$BP:$AL:$SB" | dec)"
+    c "a failing bash beside the working parser, behind a broken one → still deny on declarations/" deny "$(pj apply_patch command '*** Begin Patch\n*** Add File: declarations/x.d.ts\n+x\n*** End Patch' | cw "$BP:$AL:$SB" | dec)"
+    rm -rf "$AL" "$RP" "$SB"
+  fi
+  [ -z "$BPD" ] || rm -rf "$BPD"
   PGW="$ROOT/dist/codex/phi-guard/hooks/phi-guard-codex.sh"
   NB=$(mktemp -d)
   c "phi-guard wrapper: apply_patch outside a B6P project → allow" allow "$(cd "$NB" && pj apply_patch command '*** Begin Patch\n*** Add File: notes.md\n+hello\n*** End Patch' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGW" | dec)"

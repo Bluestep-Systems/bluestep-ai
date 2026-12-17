@@ -116,15 +116,18 @@ TOOL=""
 PARSER=""
 PEXE=""
 WHY=""
+HIDDEN=""
 for c in jq python3 python node; do
   LIST=$(copies "$c")
   if [ -z "$LIST" ]; then
     note "$c is not on PATH"
     continue
   fi
+  HIDDEN=""
   while IFS= read -r exe; do
     TOOL=$(rd "$c" "$exe" name) && [ -n "$TOOL" ] && { PARSER=$c; PEXE=$exe; break; }
     TOOL=""
+    HIDDEN=1
     if runs "$c" "$exe"; then
       note "$exe ran but could not read the call"
     else
@@ -141,7 +144,7 @@ if [ -z "$PARSER" ]; then
   # otherwise it is not ours to judge.
   case "$INPUT" in
     *'"apply_patch"'* | *'"Edit"'* | *'"Write"'* | *'"MultiEdit"'* | *'"NotebookEdit"'*)
-      deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) cannot read its input with jq, python3, python or node ($WHY), so it cannot tell whether this edit is safe. If one of them is installed, restart Codex so it sees the current PATH; on Windows a python that does not run is usually a Store alias, turned off under Settings, Apps, Advanced app settings, App execution aliases. Otherwise install Node, Python or jq."
+      deny "BLOCKED: the BlueStep guardrail hook (block-generated-files.sh) cannot read its input with jq, python3, python or node ($WHY), so it cannot tell whether this edit is safe. If one of them is installed, restart Codex so it sees the current PATH; on Windows a python that does not run is usually a Store alias, turned off under Settings, Apps, Advanced app settings, App execution aliases. If one ran but could not read the call, report this. Otherwise install Node, Python or jq."
       ;;
   esac
   exit 0
@@ -167,12 +170,18 @@ SHARED="$ROOT/hooks/shared/block-generated-files.sh"
 
 # check <payload> -> returns when the shared script allows this one Claude
 # Code-shaped payload; denies (and exits) when it blocks or does not run. The
-# shared script looks its parser up by name, so the folder of the copy that read
-# the call goes first on its PATH: a broken copy earlier on PATH (a Store alias)
-# would otherwise make it block a call this wrapper could read.
-PDIR=${PEXE%/*}
+# shared script looks its parser up by name. When the copy that read the call
+# sits behind a broken copy of the same name (a Store alias), its folder goes
+# first on the shared script's PATH; otherwise the shared script would pick the
+# broken copy and block a call this wrapper could read. PATH is left alone when
+# the first copy works. bash is found BEFORE that change: the folder can hold
+# another bash (WindowsApps has bash.exe, the WSL launcher, next to a Store
+# Python), and running that one fails every edit with exit 127.
+BASH_EXE=$(command -v bash 2>/dev/null) || BASH_EXE=bash
+SPATH=$PATH
+[ -z "$HIDDEN" ] || SPATH="${PEXE%/*}:$PATH"
 check() {
-  MSG=$(printf '%s' "$1" | PATH="$PDIR:$PATH" bash "$SHARED" 2>&1 >/dev/null)
+  MSG=$(printf '%s' "$1" | PATH="$SPATH" "$BASH_EXE" "$SHARED" 2>&1 >/dev/null)
   STATUS=$?
   case "$STATUS" in
     0) return 0 ;;
