@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.8 — 2026-12-17
+
+### Changed
+
+- **The manifest now carries `author` and no longer carries the generator's `crossTool` flag.**
+  The flag moved to the repo's generator config, `tools/gen-cross-tool/cross-tool.json`, so
+  `plugin.json` holds only Claude Code's own fields. No effect on installed behaviour; nothing to
+  do but update.
+
+### Fixed
+
+- **Codex on Windows: a broken python ahead of a working one no longer blocks every edit.** The Codex guardrail hook now tries every copy of jq, python3, python and node on PATH, not just the first, so a Microsoft Store alias no longer hides a real Python. When none of them can read the call, the message now names each one and says whether it is missing, does not run, or ran but could not read the call.
+
 ## 0.1.7 — 2026-12-10
 
 **No change to phi-guard itself.** The shared generator that builds the Cursor and Codex copies of
