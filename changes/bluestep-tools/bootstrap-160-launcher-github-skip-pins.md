@@ -1,0 +1,8 @@
+---
+level: minor
+section: Changed
+---
+- **The Windows setup line has no version in it, and `/b6p-setup` hands over that line.** `irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1 | iex` runs a small launcher that finds the newest published bootstrap and runs it, so the line never goes out of date. Until now the skill still handed over `bootstrap-v1.5.0`, which installs `b6p` 1.8.0, below the skills' own minimum.
+- **Setup installs `b6p` 1.14.0 and Node.js 26.15.1, and the Node.js minimum is 24.** `tool-versions.json` carries the new download URLs, SHA-256 and npm integrity. Node.js 24 is what `b6p` from npm needs. Bootstrap 1.6.0 also brings the tools it installed itself (Node.js, `gh`, `b6p`) up to these versions when you run it again; a copy you installed yourself is still left alone.
+- **One answer to "update my `b6p`".** `/b6p-setup` looks at where the `b6p` that runs lives: the bootstrap's copy is updated by running the setup line again; an npm copy with `npm i -g @bluestep-systems/b6p-cli@latest`, and only when Node.js is 24 or newer (on an older Node.js that command installs a `b6p` that refuses to start); any other binary from the releases page. `/b6p-push` now sends you to `/b6p-setup` for it instead of naming a command of its own.
+- **The GitHub sign-in can be skipped.** Bootstrap 1.6.0 asks before it starts (`S` skips), `Esc` stops it while it waits for the browser, and `-SkipGitHub` skips only that step. The BlueStep sign-in and the public plugins still run; `one-tools` is not offered without a GitHub sign-in. `/b6p-setup` says so when it hands the line over.

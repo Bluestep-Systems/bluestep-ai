@@ -47,7 +47,7 @@ It reads the org's host from b6p's own store (`~/.b6p/state.json`, `b6p:u_cache`
 
 - **At or above the minimum** → continue.
 - **Older** → STOP. Do **not** run the push. On an org with the git-only release b6p 0.8.x is refused (HTTP 403), and 0.9.0 fails its first platform request on a CSRF token; before 1.8.0 the bundled gateway MCP cannot get its token from `b6p`; and on an org from web release 26.12.07.00 on, b6p 1.8.0 and older fail script push and pull with a GraphQL `TopId!` error (b6p-cli issue 58). Tell the user:
-  > Your `b6p` CLI is <version>; this skill needs <minimum> or later. Update it — installed with npm (needs Node.js 24 or newer): `npm i -g @bluestep-systems/b6p-cli@latest`; a downloaded binary: get the new one from https://github.com/Bluestep-Systems/b6p-cli/releases — then retry `/b6p-push <component>`.
+  > Your `b6p` CLI is <version>; this skill needs <minimum> or later. Run `/b6p-setup`: it finds which copy of `b6p` runs here and hands you the one update that fits it. Then retry `/b6p-push <component>`.
 - **Not a version number** (no output, an error, a wrapper's own text) → say so and ask the user which version they have before pushing; do not guess. `command not found` → see "If the CLI fails".
 
 **Login.** Run `b6p --json auth status`. It never prompts and prints `{"authenticated": true}` or `false`.

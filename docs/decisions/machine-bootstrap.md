@@ -1,10 +1,12 @@
 # ADR: A machine bootstrap script the user runs, with pinned and hashed tools
 
 **Status:** Accepted (2026-11-05). The Windows script (`bootstrap/bootstrap.ps1`) is bootstrap
-1.5.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
+1.6.0 (1.1.0, 2026-11-09: decisions 10 and 11 and the `requires` / `min` part of 3; 1.2.0,
 2026-11-17: b6p 1.0 and `b6p-legacy`; 1.3.0: decision 12; 1.4.0, 2026-12-05: decision 4 amended, the
 token is stored in `b6p` only and the `B6PT_TOKEN` variable is no longer written; 1.5.0,
-2026-12-08: decision 13, the browser sign-in comes first and the pasted token second). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
+2026-12-08: decision 13, the browser sign-in comes first and the pasted token second; 1.6.0,
+2026-12-17: decisions 14 to 16, a GitHub sign-in the user can skip, the script's own tools
+follow the pin, and a launcher so the one-liner carries no version). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
 macOS and Linux parts below are the plan for it.
 
 **Date:** 2026-11-05
@@ -55,7 +57,8 @@ command (Cursor), and quit and reopen the app.
    minimum is left alone, never downgraded. After an install the tool is resolved the way a new
    shell would; if another copy still wins, the item says "needs you" with that copy's path. A tool
    that installs but does not run from the user folder (AppLocker, WDAC, antivirus) says "needs
-   IT". The body is one function called on the last line, so a download cut off halfway runs
+   IT". (Since 1.6.0 the script's own copies of Node, gh and `b6p` are the exception to "left
+   alone": decision 15.) The body is one function called on the last line, so a download cut off halfway runs
    nothing. Each step checks state before it acts, so a second run changes nothing that works and
    a stopped run continues.
 3. **Pinned versions and SHA-256 in one versions file.**
@@ -104,7 +107,9 @@ command (Cursor), and quit and reopen the app.
    `--force`), and the Release notes carry the SHA-256 of each script and the one-liners pinned to
    that tag. The documented one-liner names the tag, and the "download, check the hash, read, run"
    form sits next to it. CI fails a change under `bootstrap/**` or to `tool-versions.json` without a
-   `bootstrap/version.json` bump that is not tagged yet, and fails when the script's own
+   `bootstrap/version.json` bump that is not tagged yet (**amended in 1.6.0:** the documented
+   one-liner no longer names a tag, it runs the launcher of decision 16; only the "download,
+   check the hash, read, run" form still names one), and fails when the script's own
    `$ScriptVersion` differs from `version.json` (the script cannot read that file when it runs
    through `iex`). One step is by hand: after each bootstrap tag, its note goes into the AI Dev
    Kit release notes, because the Support page "BlueStep machine setup" takes the version it
@@ -230,6 +235,76 @@ IT"; 1 when an item failed or the run stopped early.
     (asked again), and an old `B6PT_TOKEN` moved into `b6p`. Not run: a sign-in that does not
     finish, a refused token in `b6p`, and the Cursor and Codex lines with the final script.
 
+14. **The GitHub sign-in can be skipped from inside the run (1.6.0).** On 2026-12-17 three
+    outside adopters ran the script on a call: two had no GitHub account and one could not sign
+    in. `gh auth login` gave no way out, and the only escape, `-SkipToken`, also dropped the
+    BlueStep sign-in, which they then did by hand. The public plugins installed without GitHub.
+    So the step now asks first, the way decision 13 asks: Enter signs in, `S` skips. For the
+    sign-in, `gh auth login --web` runs with its keyboard closed. Measured with gh 2.101.0 in a
+    scratch `GH_CONFIG_DIR`: it then prints the one-time code and the address, asks nothing
+    (neither "Press Enter" nor "Authenticate Git with your GitHub credentials?") and waits for
+    the approval. The script opens the browser itself and keeps the keyboard, so `Esc` during
+    the wait stops the `gh` it started (and anything that `gh` started, for a `gh` behind a
+    shim) and the run goes on. `Esc` and not a letter: a one-time code typed or pasted into the
+    window by mistake can hold any letter. It waits for `gh` alone, never with
+    `Start-Process -Wait` (the hang decision 13 found for `b6p`). The code that set gh as git's
+    credential helper before the login is gone: it existed only to keep gh from asking that
+    question. A skipped sign-in is reported `skipped`, with "the public plugins install without
+    it" and "run this script again" in the line. `-SkipGitHub` skips only this step;
+    `-SkipToken` still skips both. The plugin step always runs. Without a GitHub sign-in the
+    one-tools question is not asked (its repo is private) and its line says what it needs;
+    `-OneTools` still tries and reports the missing access.
+15. **The script's own tools follow the pin; Node 24 is the minimum (1.6.0).** Until 1.6.0 a
+    tool at or above its minimum was never touched, so a machine set up by an older bootstrap
+    stayed on that bootstrap's versions, and "run the bootstrap again" could not update `b6p`.
+    Now a copy of Node, gh or `b6p` that the script installed (it resolves under
+    `%LOCALAPPDATA%\BlueStep\tools\`) and is below `pinned` is replaced with the pinned version
+    and reported `updated`. The replace is a swap: the old folder is set aside, the new one
+    moved in, and the old one deleted only then; if the new one cannot be moved in, the old one
+    goes back and the line says `needs you` (quit the apps, run again). Only a failed swap gets
+    that line: a failed download or a SHA-256 that does not match is `failed`, as for a first
+    install. Windows lets a folder be renamed while a program in it runs (an adversarial review
+    probed it), so a running `node.exe` does not block the update; what is left of the old
+    folder is removed by the next run. Anyone else's copy is still left alone.
+    The Node minimum goes from 20 to 24, the version `b6p` from npm needs: on the same call a
+    user's own Node 22 was kept, an agent handed over `npm i -g @bluestep-systems/b6p-cli@latest`,
+    and the `b6p` it installed refused to start. A user's own Node below 24 is not changed: the
+    script installs its copy next to it and the line says to update or remove the other one.
+    When another `b6p` wins on the `PATH`, the line gives the command (`npm uninstall -g
+    @bluestep-systems/b6p-cli` for an npm copy); the script does not reorder the `PATH`. Why
+    that machine had `b6p` 1.8.0, below the 1.8.1 minimum: bootstrap 1.5.0 pins 1.8.0, and
+    release 1.5.1 moved the pin but not the one-liner in `/b6p-setup` and the root README, so
+    the plugin kept handing over 1.5.0. Decision 16 removes the number those pages could forget.
+16. **A launcher, so the one-liner carries no version (1.6.0).** `bootstrap/install.ps1`, served
+    from `main`, is what the documented line runs. It lists the `bootstrap-v*` tags (GitHub API,
+    `git/matching-refs`), takes the newest whose Release is published and not a pre-release
+    (`releases/tags/<tag>`) and whose commit is on `main` (`compare/main...<tag>` with
+    `ahead_by` 0), downloads that tag's `bootstrap.ps1`, checks that its
+    `$ScriptVersion` is the tag's version, and runs it with the options it was given. The script
+    still loads `tool-versions.json` from its own tag, so the two never mix, and `bootstrap.ps1`
+    from `main` is never run. GitHub's `releases/latest` is no use here: the repo's "Latest" is
+    always a bluestep-tools release. When the API cannot be reached (or its limit of 60 calls an
+    hour per address is hit) the launcher stops and runs nothing; it never guesses a version.
+    It also stops when the picked version has no option the user passed (a new option while an
+    older version is the published one), and it hands the script's exit code back when run as a
+    file. A change to `install.ps1` alone needs no `version.json` bump: it belongs to no tag.
+    **Pulling a release back** is marking its Release as pre-release: no tag moves and no PR.
+    Every new user gets a new release at once, so that switch is the control. The launcher
+    The `main` check is there because CI tags only what a reviewed merge put on `main`, while a
+    tag and a Release can be made by hand by anyone with push rights; without it such a tag
+    would reach every new user. It does not replace the tag ruleset below, which also keeps the
+    existing tags from being moved. The launcher
+    lives on `main` because a merge to `main` already decides what is tagged, so it adds no new
+    trust, and a fix to it reaches every page; the cost is that a launcher change is live at
+    merge, so it stays small and `tools/bootstrap-test/launcher-test.ps1` runs it in CI against
+    a local stand-in for GitHub (tag order, pre-release and no-Release tags skipped, options
+    passed through `irm | iex` and the script-block form, GitHub unreachable, a script that
+    names another version). **Rejected: a moving `bootstrap-latest` tag.** No API and no
+    launcher, but every release would force-move a tag, which decision 5 forbids, anyone who can
+    move it changes what everyone runs with no review, and a pull-back is one more forced move.
+    The "download, check the hash, read, run" form keeps a pinned tag, because a hash means
+    something only for one exact file.
+
 ## Consequences
 
 **Good.** One command, at most two answers that are the user's (the GitHub sign-in and the
@@ -284,7 +359,9 @@ after the script turned it on (it needs a signed-in interactive session in the s
 ## Open admin step
 
 After the first merge: a repository ruleset that blocks moving or deleting `bootstrap-v*` tags. Until
-it exists, a tag can be moved by anyone with push rights. Then confirm that the first
+it exists, a tag can be moved by anyone with push rights. On 2026-12-17 the repo had only the
+`main` branch ruleset; with the launcher of decision 16 a moved or new `bootstrap-v*` tag with a
+Release reaches every new user, so this step matters more. Then confirm that the first
 `bootstrap-v1.0.0` Release shows the script's SHA-256.
 
 ## Testing
