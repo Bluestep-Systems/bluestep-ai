@@ -14,4 +14,4 @@ Two scopes:
 
 Plugin-bundled surfaces (MCP servers, hooks) load at session start: after enabling, use a fresh session or `/reload-plugins`.
 
-**Desktop-app note.** Plugin-bundled MCP is account-managed via claude.ai, not local config, so desktop-app users may need to add the gateway **once** as a claude.ai custom connector (URL `https://gateway.bluestep.net/mcp`, Authorization `Bearer <b6pt_ token>`) rather than relying on the bundle. That is one gateway connector — **not** one per org.
+**Desktop-app note.** Plugin-bundled MCP is account-managed via claude.ai, not local config, so desktop-app users may need to add the gateway **once** as a claude.ai custom connector (URL `https://gateway.bluestep.net/mcp`, Authorization `Bearer <b6pt_ token>`) rather than relying on the bundle. That is one gateway connector — **not** one per org. The desktop app takes its plugins and marketplaces from the claude.ai account too: `claude plugin …` and the files under `~/.claude/plugins/` change only the terminal Claude Code, and a plugin removed in the app comes back at its next launch. To add, remove or update one for the desktop app, do it on claude.ai.

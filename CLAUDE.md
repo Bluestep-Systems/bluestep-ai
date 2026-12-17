@@ -122,8 +122,9 @@ conversationally.
 
 ## Running / testing
 
-`npm run test:hooks` (the hook harness) and `npm run gen:check` (generator self-test and lint)
-run by hand and in CI's `cross-tool-drift` job, next to the drift diff; the `node-tests` job runs
+`npm run test:hooks` (the hook harness) and `npm run gen:check` (generator self-test and lint;
+it prints its `FAIL` lines on stderr, so never judge it with stderr dropped: keep `2>&1` and check
+the exit code) run by hand and in CI's `cross-tool-drift` job, next to the drift diff; the `node-tests` job runs
 the `*.test.mjs` files under `plugins/*/hooks/` and `plugins/*/tools/`. By hand: add the in-repo marketplace, install the plugins into a scratch
 project, and confirm the skills appear, the Edit/Write guardrail hooks fire, and
 `bluestep-reference` sends the agent to the Docs; then `/b6p-setup` in a scratch dir writes the root
