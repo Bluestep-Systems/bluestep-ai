@@ -345,7 +345,7 @@ jobs:
           & ([scriptblock]::Create((irm $BS_RAW/main/bootstrap/install.ps1))) -DryRun
           \`\`\`
 
-          Exactly this version, whatever is newest:
+          To run exactly this version, also when a newer one is out (for a test, or to go back to it):
 
           \`\`\`powershell
           irm $url_ps1 | iex

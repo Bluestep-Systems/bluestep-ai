@@ -243,8 +243,10 @@ IT"; 1 when an item failed or the run stopped early.
     sign-in, `gh auth login --web` runs with its keyboard closed. Measured with gh 2.101.0 in a
     scratch `GH_CONFIG_DIR`: it then prints the one-time code and the address, asks nothing
     (neither "Press Enter" nor "Authenticate Git with your GitHub credentials?") and waits for
-    the approval. The script opens the browser itself and keeps the keyboard, so `S` during the
-    wait stops the `gh` it started and the run goes on. It waits for `gh` alone, never with
+    the approval. The script opens the browser itself and keeps the keyboard, so `Esc` during
+    the wait stops the `gh` it started (and anything that `gh` started, for a `gh` behind a
+    shim) and the run goes on. `Esc` and not a letter: a one-time code typed or pasted into the
+    window by mistake can hold any letter. It waits for `gh` alone, never with
     `Start-Process -Wait` (the hang decision 13 found for `b6p`). The code that set gh as git's
     credential helper before the login is gone: it existed only to keep gh from asking that
     question. A skipped sign-in is reported `skipped`, with "the public plugins install without
@@ -257,8 +259,13 @@ IT"; 1 when an item failed or the run stopped early.
     stayed on that bootstrap's versions, and "run the bootstrap again" could not update `b6p`.
     Now a copy of Node, gh or `b6p` that the script installed (it resolves under
     `%LOCALAPPDATA%\BlueStep\tools\`) and is below `pinned` is replaced with the pinned version
-    and reported `updated`. A copy that cannot be replaced because it is in use stays as it is
-    and says `needs you` (quit the apps, run again). Anyone else's copy is still left alone.
+    and reported `updated`. The replace is a swap: the old folder is set aside, the new one
+    moved in, and the old one deleted only then; if the new one cannot be moved in, the old one
+    goes back and the line says `needs you` (quit the apps, run again). Only a failed swap gets
+    that line: a failed download or a SHA-256 that does not match is `failed`, as for a first
+    install. Windows lets a folder be renamed while a program in it runs (an adversarial review
+    probed it), so a running `node.exe` does not block the update; what is left of the old
+    folder is removed by the next run. Anyone else's copy is still left alone.
     The Node minimum goes from 20 to 24, the version `b6p` from npm needs: on the same call a
     user's own Node 22 was kept, an agent handed over `npm i -g @bluestep-systems/b6p-cli@latest`,
     and the `b6p` it installed refused to start. A user's own Node below 24 is not changed: the
@@ -277,6 +284,9 @@ IT"; 1 when an item failed or the run stopped early.
     from `main` is never run. GitHub's `releases/latest` is no use here: the repo's "Latest" is
     always a bluestep-tools release. When the API cannot be reached (or its limit of 60 calls an
     hour per address is hit) the launcher stops and runs nothing; it never guesses a version.
+    It also stops when the picked version has no option the user passed (a new option while an
+    older version is the published one), and it hands the script's exit code back when run as a
+    file. A change to `install.ps1` alone needs no `version.json` bump: it belongs to no tag.
     **Pulling a release back** is marking its Release as pre-release: no tag moves and no PR.
     Every new user gets a new release at once, so that switch is the control. The launcher
     lives on `main` because a merge to `main` already decides what is tagged, so it adds no new

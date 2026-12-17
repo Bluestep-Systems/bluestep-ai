@@ -79,7 +79,7 @@ conversationally.
   line people paste runs `bootstrap/install.ps1` from `main`, a launcher that picks the newest
   `bootstrap-v*` tag whose Release is not a pre-release, so no page names a version (marking a
   Release pre-release pulls it back); test it with `tools/bootstrap-test/launcher-test.ps1`. A change
-  under `bootstrap/**` or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
+  under `bootstrap/**` (except `install.ps1`, which has no version) or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
 - **The gateway token comes from b6p.** `.mcp.json` sets `headersHelper` to `mcp/b6p-mcp-headers`
   (finds `b6p`, runs `b6p auth mcp-headers`, b6p 1.8.0+); the static `${B6PT_TOKEN:-}` header beside it
   is Claude Code's fallback for one release only. The Codex emitter turns the helper into an

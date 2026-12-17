@@ -22,7 +22,7 @@ It does not need admin rights, and it never asks for an admin password.
    an empty line to skip it; `/b6p-push` asks for them later. Nothing is ever guessed.
 4. **Offers to sign you in to GitHub** in your browser. Press Enter to sign in: a one-time code
    shows in the window, your browser opens, and you enter the code there. **No GitHub account,
-   or you cannot sign in right now?** Type `S` to skip it, or press `S` while the script waits
+   or you cannot sign in right now?** Type `S` to skip it, or press `Esc` while the script waits
    for the browser. Nothing else is lost: the BlueStep sign-in and the public plugins still run.
    Only `one-tools` (a private repo, staff only) needs the GitHub sign-in. To sign in later,
    run the script again.
@@ -206,7 +206,8 @@ changes nothing. If a run stopped halfway, or something broke later, or there is
 the script, just run it again: it repairs what is missing, updates plugins that are too old, and
 brings the tools it installed (Node.js, `gh`, `b6p`) up to the tested versions. That is also how
 you update `b6p` on a computer this script set up. If the line for a tool says it could not be
-replaced, quit Claude, Cursor and Codex fully and run it again.
+replaced, the copy you had is still there and works: quit Claude, Cursor and Codex fully and run
+it again.
 
 ## Undo
 
@@ -259,7 +260,9 @@ lists the `bootstrap-v*` tags, takes the newest one whose Release is published a
 pre-release, and runs that tag's `bootstrap.ps1`. So a new release reaches every new user as soon
 as its Release exists, with no page to edit. **To pull a bad release back:** open its Release on
 GitHub, tick "Set as a pre-release" and save; the launcher then runs the one before it. Untick it
-to put it back. A change to the launcher is live for everyone when it merges, so keep it small;
+to put it back. If the newest published version does not have an option the user passed, the
+launcher stops and says so. A change to the launcher is live for everyone when it merges and needs
+no `version.json` bump, so keep it small;
 `tools/bootstrap-test/launcher-test.ps1` tests it against a local stand-in for GitHub (CI runs it
 under Windows PowerShell 5.1 and PowerShell 7). Why it works this way:
 [`docs/decisions/machine-bootstrap.md`](../docs/decisions/machine-bootstrap.md).

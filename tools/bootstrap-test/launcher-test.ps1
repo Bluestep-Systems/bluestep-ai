@@ -27,13 +27,14 @@ function Assert-Case([string]$Name, [bool]$Ok, [string]$Detail) {
     if ($Ok) { Write-Host "ok   $Name" } else { Write-Host "FAIL $Name`n     $Detail"; $script:failed++ }
 }
 
-function Start-Fake([bool]$Mismatch) {
+function Start-Fake([bool]$Mismatch, [string]$ExitCode = '') {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = (Get-Command node -CommandType Application | Select-Object -First 1).Source
     $psi.Arguments = '"' + $fake + '" "' + $launcher + '"'
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.EnvironmentVariables['FAKE_MISMATCH'] = $(if ($Mismatch) { '1' } else { '' })
+    $psi.EnvironmentVariables['FAKE_EXIT'] = $ExitCode
     $p = [System.Diagnostics.Process]::Start($psi)
     $line = $p.StandardOutput.ReadLine()
     if ($line -notmatch '^PORT (\d+)$') { try { $p.Kill() } catch { }; throw "fake-github did not start: $line" }
@@ -66,7 +67,13 @@ try {
         $n = Split-Path -Leaf $h
 
         $r = Invoke-Host $h "& '$launcher'; exit `$LASTEXITCODE" $f.Port
-        Assert-Case "$n file: picks 1.10.0 (above 1.9.0; pre-release, draft and no-Release tags skipped)" ($r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=False' -and $r.Text -match '1\.11\.0 is marked pre-release' -and $r.Text -match '1\.12\.0 has no published Release') $r.Text
+        Assert-Case "$n file: picks 1.10.0 (above 1.9.0; pre-release, draft and no-Release tags skipped), exit 0" ($r.Code -eq 0 -and $r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=False' -and $r.Text -match '1\.11\.0 is a draft or marked pre-release' -and $r.Text -match '1\.13\.0 is a draft or marked pre-release' -and $r.Text -match '1\.12\.0 has no published Release') "exit $($r.Code)`n$($r.Text)"
+
+        $r = Invoke-Host $h "& '$launcher' -NoSuchOption; exit `$LASTEXITCODE" $f.Port
+        Assert-Case "$n file: an option the picked version lacks stops the run, exit 1" ($r.Code -eq 1 -and $r.Text -match 'has no option -NoSuchOption' -and $r.Text -notmatch 'STUB') "exit $($r.Code)`n$($r.Text)"
+
+        $r = Invoke-Host $h "& '$launcher' -Dry; exit `$LASTEXITCODE" $f.Port
+        Assert-Case "$n file: a shortened option name still passes" ($r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=True') $r.Text
 
         $r = Invoke-Host $h "& '$launcher' -DryRun -VersionsFile 'C:\x y\v.json'; exit `$LASTEXITCODE" $f.Port
         Assert-Case "$n file: options reach the bootstrap" ($r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=True SkipGitHub=False VersionsFile=C:\\x y\\v\.json') $r.Text
@@ -86,6 +93,20 @@ foreach ($h in $hosts) {
     $n = Split-Path -Leaf $h
     $r = Invoke-Host $h "& '$launcher'; exit `$LASTEXITCODE" $f.Port
     Assert-Case "$n GitHub unreachable: stops, runs nothing, exit 1" ($r.Code -eq 1 -and $r.Text -match 'did not start' -and $r.Text -notmatch 'STUB') "exit $($r.Code)`n$($r.Text)"
+}
+
+# The bootstrap's exit code comes back through the launcher.
+$f = Start-Fake $false '3'
+try {
+    foreach ($h in $hosts) {
+        $n = Split-Path -Leaf $h
+        $r = Invoke-Host $h "& '$launcher'; exit `$LASTEXITCODE" $f.Port
+        Assert-Case "$n file: the bootstrap's exit code (3) is the launcher's" ($r.Code -eq 3 -and $r.Text -match 'STUB bootstrap 1\.10\.0') "exit $($r.Code)`n$($r.Text)"
+        $r = Invoke-Host $h "`$ProgressPreference='SilentlyContinue'; irm 'http://127.0.0.1:$($f.Port)/raw/main/bootstrap/install.ps1' | iex; 'LEFT=' + [bool](Get-Variable BlueStepBootstrapExitCode -Scope Global -ErrorAction SilentlyContinue)" $f.Port
+        Assert-Case "$n irm | iex: no variable is left in the shell" ($r.Text -match 'LEFT=False') $r.Text
+    }
+} finally {
+    try { $f.Process.Kill() } catch { }
 }
 
 # The script at the tag names another version.

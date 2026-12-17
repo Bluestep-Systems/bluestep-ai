@@ -42,11 +42,26 @@ function Invoke-BlueStepInstall {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    function Stop-Install([string]$Why) {
+    function Stop-Install([string]$Why, [string]$Next = 'Try again in a few minutes.') {
         Write-Host ''
         Write-Host "BlueStep setup did not start: $Why" -ForegroundColor Red
-        Write-Host 'Nothing was downloaded or changed. Try again in a few minutes.'
+        Write-Host "Nothing was downloaded or changed. $Next"
         Write-Host "If it keeps failing, the releases page has a command for one fixed version: $releasesPage"
+    }
+
+    function Get-HttpStatus($ErrorRecord) {
+        try { return [int]$ErrorRecord.Exception.Response.StatusCode } catch { return 0 }
+    }
+
+    function Stop-ApiError($ErrorRecord, [string]$What) {
+        # 403 and 429 are GitHub's limit on questions from one network address (60 an hour
+        # without a sign-in), which an office behind one address can reach.
+        $status = Get-HttpStatus $ErrorRecord
+        if ($status -eq 403 -or $status -eq 429) {
+            Stop-Install "GitHub is not answering this network for now ($What): too many requests came from its address." 'The limit clears within an hour: try again later, or from another network.'
+        } else {
+            Stop-Install "GitHub could not be asked $What ($($ErrorRecord.Exception.Message))."
+        }
     }
 
     function Get-Text([string]$Url) {
@@ -67,7 +82,7 @@ function Invoke-BlueStepInstall {
         # object, and the assignment is what unwraps it.
         $refs = (Get-Text "$api/git/matching-refs/tags/bootstrap-v") | ConvertFrom-Json
     } catch {
-        Stop-Install "GitHub could not be asked for the list of versions ($($_.Exception.Message))."
+        Stop-ApiError $_ 'for the list of versions'
         return 1
     }
     $versions = @(
@@ -88,13 +103,11 @@ function Invoke-BlueStepInstall {
         try {
             $rel = (Get-Text "$api/releases/tags/$tag") | ConvertFrom-Json
         } catch {
-            $status = $null
-            try { $status = [int]$_.Exception.Response.StatusCode } catch { }
-            if ($status -eq 404) { Write-Host "  $tag has no published Release: skipped."; continue }
-            Stop-Install "GitHub could not be asked about $tag ($($_.Exception.Message))."
+            if ((Get-HttpStatus $_) -eq 404) { Write-Host "  $tag has no published Release: skipped."; continue }
+            Stop-ApiError $_ "about $tag"
             return 1
         }
-        if ($rel.draft -or $rel.prerelease) { Write-Host "  $tag is marked pre-release: skipped."; continue }
+        if ($rel.draft -or $rel.prerelease) { Write-Host "  $tag is a draft or marked pre-release: skipped."; continue }
         $picked = [string]$v
         break
     }
@@ -117,9 +130,36 @@ function Invoke-BlueStepInstall {
         Stop-Install "the script at $tag does not say it is version $picked."
         return 1
     }
+    $block = [scriptblock]::Create($body)
+
+    # An option the picked version does not have (a newer option while an older version is the
+    # published one) stops here, with the reason, instead of failing inside the script.
+    $known = @()
+    try { if ($block.Ast.ParamBlock) { $known = @($block.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) } } catch { $known = @() }
+    if ($known.Count) {
+        foreach ($a in $args) {
+            if ($a -is [string] -and $a -match '^-([A-Za-z]\w*)') {
+                $name = $Matches[1]
+                if (-not @($known | Where-Object { $_ -like "$name*" }).Count) {
+                    Stop-Install "bootstrap $picked, the newest published version, has no option -$name." 'Run the command without that option, or try again later if a newer version was just announced.'
+                    return 1
+                }
+            }
+        }
+    }
+
     Write-Host "Running BlueStep bootstrap $picked ($url)"
     Write-Host ''
-    & ([scriptblock]::Create($body)) @args
+    # The script exits with its code only when run as a file. Run from here it puts the code in
+    # this variable when the variable exists (bootstrap 1.6.0 and newer).
+    $global:BlueStepBootstrapExitCode = $null
+    try {
+        & $block @args
+        $code = $global:BlueStepBootstrapExitCode
+    } finally {
+        Remove-Variable -Name BlueStepBootstrapExitCode -Scope Global -ErrorAction SilentlyContinue
+    }
+    if ($null -ne $code) { return [int]$code }
 }
 
 # Exit with a code only when run as a file. Under iex an exit would close the caller's

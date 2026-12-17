@@ -28,6 +28,8 @@ const stub = (v) =>
     'param([switch]$DryRun, [switch]$SkipGitHub, [string]$VersionsFile)',
     `    $ScriptVersion = '${MISMATCH ? '9.9.9' : v}'`,
     'Write-Host "STUB bootstrap $ScriptVersion DryRun=$DryRun SkipGitHub=$SkipGitHub VersionsFile=$VersionsFile"',
+    // What bootstrap.ps1 does at its end when the launcher asked for the code.
+    `if (Test-Path -LiteralPath variable:global:BlueStepBootstrapExitCode) { $global:BlueStepBootstrapExitCode = ${Number(process.env.FAKE_EXIT || 0)} }`,
     '',
   ].join('\n');
 

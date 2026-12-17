@@ -23,8 +23,8 @@
        once and sets them there. Enter on an empty line skips it; nothing is ever guessed.
     4. GitHub login: when gh is not signed in, asks first: Enter signs in, S skips (no GitHub
        account, or no way to sign in now). The sign-in runs "gh auth login --web" with gh's
-       keyboard closed: gh prints a one-time code, this script opens the browser, and S in this
-       window stops the wait. Then "gh auth setup-git", so git can read private repos. A skipped
+       keyboard closed: gh prints a one-time code, this script opens the browser, and Esc in
+       this window stops the wait. Then "gh auth setup-git", so git can read private repos. A skipped
        sign-in stops nothing: the BlueStep sign-in and the public plugins still run.
 
   Every point where you must act shows a "YOUR TURN (n of N)" block with a beep, and the
@@ -48,7 +48,8 @@
          removed (that uninstalls its plugins and deletes their saved data). Then installs
          bluestep-tools and core-tools at user scope when they are not installed yet, and the
          opt-ins you choose: phi-guard, one-tools (private: the GitHub login must be able to
-         read its repo first; if not, you are told whom to ask and the rest goes on), and
+         read its repo first; if not, you are told whom to ask and the rest goes on; with no
+         GitHub sign-in at all it is not offered), and
          bluestep-one (asked only when one-tools is not chosen: one-tools needs it, so it then
          comes with it). Which plugin needs which, and the lowest version each must be at, come
          from tool-versions.json ("requires", "min"); a plugin is installed only once what it
@@ -70,7 +71,8 @@
   secret to the screen or the log.
 
   Statuses in the report: ok (already fine, nothing changed), installed (done by this run),
-  updated (a plugin below its minimum version, brought up to date by this run), would install
+  updated (a plugin below its minimum version, or this script's own copy of a tool below the
+  pinned version, brought up to date by this run), would install
   and would update (dry run), needs you (a step only you can do; the detail says which), needs
   IT, failed, skipped.
 
@@ -657,12 +659,37 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 
     function Set-ToolFolder([string]$Source, [string]$Target) {
         # Replaces our own folder for a tool (never anything outside %LOCALAPPDATA%\BlueStep\tools).
-        if (Test-Path -LiteralPath $Target) {
-            $old = $Target + '.old-' + (Get-Date -Format 'yyyyMMddHHmmss')
-            Rename-Item -LiteralPath $Target -NewName (Split-Path -Leaf $old)
-            Remove-DirQuiet $old
+        # A swap: the old folder is set aside, the new one is moved in, and only then is the old
+        # one deleted. When the new one cannot be moved in, the old one goes back, so a failed
+        # update never leaves the tool missing. A failure here sets ReplaceFailed, which is how
+        # Invoke-ToolStep tells "could not replace a working copy" from a bad download.
+        $old = $null
+        try {
+            if (Test-Path -LiteralPath $Target) {
+                $old = $Target + '.old-' + (Get-Date -Format 'yyyyMMddHHmmss')
+                Rename-Item -LiteralPath $Target -NewName (Split-Path -Leaf $old)
+            }
+            [IO.Directory]::Move($Source, $Target)
+        } catch {
+            $err = $_
+            $runFlags.ReplaceFailed = $true
+            if ($old -and (Test-Path -LiteralPath $old)) {
+                try {
+                    if (Test-Path -LiteralPath $Target) { Remove-Item -LiteralPath $Target -Recurse -Force }
+                    Rename-Item -LiteralPath $old -NewName (Split-Path -Leaf $Target)
+                } catch { Write-Log "could not put $old back as ${Target}: $($_.Exception.Message)" 'warn' }
+            }
+            throw $err
         }
-        [IO.Directory]::Move($Source, $Target)
+        # A file still in use (a running node.exe) stays behind in the old folder; the next
+        # run removes it (Remove-StaleToolFolders).
+        if ($old) { Remove-DirQuiet $old }
+    }
+
+    function Remove-StaleToolFolders {
+        # Old tool folders an earlier run could not delete, because a program in them was running.
+        if ($DryRun -or -not (Test-Path -LiteralPath $toolsRoot)) { return }
+        foreach ($d in @(Get-ChildItem -LiteralPath $toolsRoot -Directory -Filter '*.old-*' -ErrorAction SilentlyContinue)) { Remove-DirQuiet $d.FullName }
     }
 
     function Find-Exe([string]$Root, [string]$Exe) {
@@ -703,7 +730,18 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             $file = Get-VerifiedDownload $Asset.url $Asset.sha256 $dl $Meta.Label $Meta.DlEta
             $target = Join-Path $toolsRoot $Tool
             [void](New-Item -ItemType Directory -Path $target -Force)
-            Copy-Item -LiteralPath $file -Destination (Join-Path $target $Exe) -Force
+            # Copied next to the old file first, then moved over it in one step, so a copy cut
+            # off halfway never replaces a working exe.
+            $new = Join-Path $target ($Exe + '.new')
+            try {
+                Copy-Item -LiteralPath $file -Destination $new -Force
+                Move-Item -LiteralPath $new -Destination (Join-Path $target $Exe) -Force
+            } catch {
+                $err = $_
+                $runFlags.ReplaceFailed = $true
+                Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
+                throw $err
+            }
             return $target
         } finally {
             Remove-DirQuiet $dl
@@ -859,6 +897,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             else { Add-Result $Tool 'would install' "$pinned ($why)" }
             return
         }
+        $runFlags.ReplaceFailed = $false
         try {
             $binDir = switch ($meta.Kind) {
                 'zip'       { Install-ZipTool $Tool $meta.Exe $asset $meta }
@@ -867,9 +906,11 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 'claude'    { Install-ClaudeTool $asset $pinned $meta }
             }
         } catch {
-            if ($updateFrom) {
-                # The old copy is still there and still works (a file in use cannot be replaced).
-                Add-Result $Tool 'needs you' "$updateFrom works, but it could not be replaced with $pinned ($($_.Exception.Message)). Quit Claude, Cursor and Codex fully and run this script again"
+            if ($updateFrom -and $runFlags.ReplaceFailed) {
+                # Only the swap itself failed (a file in use, or something holding the folder):
+                # the old copy was put back and still works. A failed download or a SHA-256
+                # that does not match is never this case: it stays "failed" below.
+                Add-Result $Tool 'needs you' "$updateFrom is still there and works, but it could not be replaced with $pinned ($($_.Exception.Message)). Quit Claude, Cursor and Codex fully and run this script again"
                 return
             }
             Add-Result $Tool 'failed' $_.Exception.Message
@@ -994,10 +1035,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return ($r.ExitCode -eq 0 -and ((($r.Output, $r.Error) -join "`n") -match ('(?m)\s' + [regex]::Escape($Flag) + '\b')))
     }
 
-    function Get-GitHubSkipDetail([string]$How) {
+    function Get-GitHubSkipDetail([string]$How, [string]$Again = 'run this script again') {
         # One wording for every way the GitHub sign-in is left out: what still works, and how
         # to come back to it.
-        return "$How; the public plugins install without it. To sign in later: run this script again"
+        return "$How; the public plugins install without it. To sign in later: $Again"
     }
 
     function Read-GitHubChoice {
@@ -1018,7 +1059,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 return 'noinput'
             }
             $answer = $answer.Trim()
-            if ($answer -eq '') { Write-TurnEcho 'GitHub sign-in: through the browser'; return 'signin' }
+            if ($answer -eq '' -or $answer -match '^(?i:y|yes)$') { Write-TurnEcho 'GitHub sign-in: through the browser'; return 'signin' }
             if ($answer -ieq 's') { return 'skip' }
             Say '    Type only S here, or press Enter alone.' 'warn'
         }
@@ -1056,7 +1097,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         # gh runs with its keyboard closed. Measured with gh 2.101.0: it then prints the
         # one-time code and the address, asks nothing ("Press Enter", "Authenticate Git with
         # your GitHub credentials?") and waits for the browser approval. So this script opens
-        # the browser itself and keeps the keyboard: S stops the wait, which gh's own prompt
+        # the browser itself and keeps the keyboard: Esc stops the wait, which gh's own prompt
         # never allowed (three adopters, 2026-12-17: no account, no way out but -SkipToken).
         $loginArgs = @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web')
         if (Test-GhLoginFlag $gh.Source '--clipboard') { $loginArgs += '--clipboard' }
@@ -1067,7 +1108,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         Write-Host '     was copied, paste it with Ctrl+V) and approve.'
         Write-Host '  2. Come back to this window: the script goes on by itself.'
         Write-Host "No browser opened? Open $url yourself and enter the code there."
-        Write-Host 'To give up, press S in this window: the setup goes on without GitHub.'
+        Write-Host 'To give up, press Esc in this window: the setup goes on without GitHub.'
         Write-Host ''
         Write-Log "running: gh $($loginArgs -join ' ') (stdin closed)"
         $gaveUp = $false
@@ -1093,14 +1134,18 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 Start-Sleep -Milliseconds 250
                 try {
                     while ([Console]::KeyAvailable) {
-                        if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::S) { $gaveUp = $true }
+                        # Esc, not a letter: a one-time code typed or pasted into this window
+                        # by mistake can hold any letter, and must not end the sign-in.
+                        if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::Escape) { $gaveUp = $true }
                     }
                 } catch { }
                 if ($gaveUp -or (Get-Date) -gt $deadline) { break }
             }
             if (-not $p.HasExited) {
-                # Only the gh this step started.
-                try { $p.Kill() } catch { }
+                # Only the gh this step started, with what it started: behind a shim (Scoop)
+                # the real gh.exe is a child and would go on waiting for the browser.
+                try { $null = & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /T /F /PID $p.Id 2>&1 } catch { }
+                try { if (-not $p.HasExited) { $p.Kill() } } catch { }
                 [void]$p.WaitForExit(5000)
             }
             if ($p.HasExited) { $code = $p.ExitCode }
@@ -1111,7 +1156,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         } finally {
             Exit-TurnWait $old
         }
-        Write-Log "gh auth login: exit $code$(if ($gaveUp) { ' (stopped: S pressed)' })"
+        Write-Log "gh auth login: exit $code$(if ($gaveUp) { ' (stopped: Esc pressed)' })"
         $status = Get-GhStatus $gh.Source
         if (-not $status.LoggedIn) {
             if ($gaveUp) {
@@ -2269,7 +2314,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 Add-Result $otItem 'needs you' "$($other -join ', ') is installed from another marketplace; switch to $otId as its README says (do not keep both)"
                 $runFlags.OneTools = $true
                 $otWants = $true
-            } elseif (-not $DryRun -and -not $OneTools -and $ot.accessRepo -and -not (Test-GitHubSignedIn)) {
+            } elseif (-not $DryRun -and -not $OneTools -and -not $NoOptIns -and $ot.accessRepo -and -not (Test-GitHubSignedIn)) {
                 # A private repo: without a GitHub sign-in the install cannot work, so the
                 # question is not asked. -OneTools still tries and says what is missing.
                 Skip-Turn 'one-tools'
@@ -2623,6 +2668,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         }
 
         # Step 3: tools, in order. Node first: the guardrail hooks need a JSON parser.
+        Remove-StaleToolFolders
         foreach ($tool in @('node', 'git', 'gh', 'b6p', 'b6p-legacy', 'claude')) {
             $spec = $versions.tools.PSObject.Properties[$tool]
             if (-not $spec) { Add-Result $tool 'failed' 'missing from tool-versions.json'; continue }
@@ -2653,7 +2699,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         } else {
             if ($SkipGitHub) {
                 Say '[github login] skipped (-SkipGitHub)' 'step'
-                Add-Result 'github login' 'skipped' (Get-GitHubSkipDetail '-SkipGitHub')
+                Add-Result 'github login' 'skipped' (Get-GitHubSkipDetail '-SkipGitHub' 'run this script again without -SkipGitHub')
             } else {
                 try { Invoke-GitHubLoginStep } catch { Add-Result 'github login' 'failed' $_.Exception.Message }
             }
@@ -2683,5 +2729,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 $bsFromFile = [bool]${function:Invoke-BlueStepBootstrap}.File
 $bsExitCode = Invoke-BlueStepBootstrap @PSBoundParameters | Select-Object -Last 1
 if ($bsFromFile) { exit $bsExitCode }
+# The launcher (install.ps1) creates this variable before it runs the script, to get the code back.
+if (Test-Path -LiteralPath variable:global:BlueStepBootstrapExitCode) { $global:BlueStepBootstrapExitCode = $bsExitCode }
 Remove-Item -Path function:Invoke-BlueStepBootstrap -ErrorAction SilentlyContinue
 Remove-Variable -Name bsExitCode, bsFromFile -ErrorAction SilentlyContinue

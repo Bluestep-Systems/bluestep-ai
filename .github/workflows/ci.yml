@@ -535,7 +535,9 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames "$MB" "$HEAD_SHA")"
           REASONS=""
           # grep without -q reads all of its input (no SIGPIPE under pipefail).
-          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' >/dev/null; then
+          # bootstrap/install.ps1 is the launcher: it is served from main, belongs to no
+          # bootstrap-v tag, and a fix to it must not cut a bootstrap release.
+          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' | grep -v -Fx 'bootstrap/install.ps1' >/dev/null; then
             REASONS="bootstrap/**"
           fi
           if printf '%s\n' "$CHANGED" | grep -Fx "$TV" >/dev/null; then
