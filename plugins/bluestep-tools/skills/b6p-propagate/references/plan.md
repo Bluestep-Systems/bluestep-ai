@@ -2,8 +2,8 @@
 
 How a move is built and run: what to move, what it depends on, how each artifact is matched in
 a target, the plan per target and its approval, the guard at every write, the code path, and the
-rollout loop. The config file is in `project-config.md`, the log in `change-log.md`, the card in
-`task-card.md`, every config item's read and write route in `config-matrix.md`, and the report
+rollout loop. The config file is in `project-config.md`, the log in `change-log.md`, the change's record in
+`record.md`, every config item's read and write route in `config-matrix.md`, and the report
 and restore points in `move-report.md`.
 
 ## 1. Collect what to move
@@ -12,13 +12,19 @@ Take the first of these that applies:
 
 - **A task, and a log here.** The entries claimed for that task (`change-log.md`). Entries with
   `role:"target"` are direct changes in a target: they are never moved.
-- **A task, no log here** (another machine, or nothing claimed for it). Parse the card's
-  "Propagation list" (`task-card.md`). Each line is one artifact. A ticked line in a target's
-  section is already there.
+- **A task, no log here** (another machine, or nothing claimed for it). Parse the list in
+  the task's record (`record.md` says where it lives for this project). Each line is one
+  artifact. A ticked line in a target's section is already there.
 - **No task.** Show the open source entries, grouped by component, with session and date. The
-  user picks. There is no card to tick: the plan and the report are the only record. Once the
-  first target ran, claim the picked entries as `no-task` (`change-log.md`) so the close-out does
-  not offer them again.
+  user picks.
+  - In a project with no tracker (`tracker.kind` `"none"`): ask for a label before the first
+    target and write a record file for the move (`record.md` › "A workspace file"), so it can be
+    ticked and resumed like any other.
+  - In a project with a tracker: there is no task to hold a record, so the plan and the report
+    are the only account of the move.
+
+  Either way, once the first target ran, claim the picked entries as `no-task` (`change-log.md`)
+  so the close-out does not offer them again.
 - **None of these.** Ask the user for the components.
 
 Then:
@@ -77,7 +83,7 @@ found.
 - **Never by id.** Two orgs can share an id by chance (the `bluestep-reference` skill's
   `gotchas/cross-org-push.md` and `gotchas/field-ids-not-portable-across-propagation.md`).
 - Every item ends in one of these:
-  - **already there** (equal in the target): no step; its card line is ticked;
+  - **already there** (equal in the target): no step; its line in the record is ticked;
   - **differs**: a change step;
   - **missing**: a create step;
   - **two candidates** by name: ask; never pick one;
@@ -88,13 +94,13 @@ found.
 ## 5. The overlap check
 
 For each component in the move, look for other entries on it that are open (no claim), or claimed
-by another task but not yet ticked for this target on its card. If there are any, show whose they
+by another task but not yet ticked for this target in its record. If there are any, show whose they
 are (task or session), when, and what they did. Moving the code carries both changes. The user
 chooses:
 
 - **Move both.** The other entries ride along; the report names them.
-- **Wait.** The component stays out of this move, with every step that depends on it. Its card line
-  stays `[ ]`.
+- **Wait.** The component stays out of this move, with every step that depends on it. Its line in
+  the record stays `[ ]`.
 
 ## 6. Build one plan per target
 
@@ -270,7 +276,7 @@ other. The steps are the same; the commands and results are the ones each skill 
    by file and line. In code, a hit is a reference that will not resolve in the target: it stops the
    target until the user settles it. In a README or comment it is only misleading: offer to replace
    it with the target value read in this move. Add nothing of your own to the mirrored files (no
-   "propagated from" note): the task card and the version history already say where it came from.
+   "propagated from" note): the record and the version history already say where it came from.
 7. **Check the org guard** (section 8).
 8. **Push** as `/b6p-push` steps 4–5, with the plan's Publish or Save draft choice and description:
    `b6p --yes --json script push --file "U<target>/<Component>/draft/scripts/app.ts" [--snapshot --message "<description>"]`.
@@ -292,17 +298,17 @@ org (`/gql`, `config-matrix.md`).
 
 ## 11. The rollout loop
 
-Targets go in the order of `project.json`. A target whose card section is fully ticked is skipped.
+Targets go in the order of `project.json`. A target whose section in the record is fully ticked is skipped.
 
 For each target: match, overlap check, plan, approval, run the steps, read back and report
-(`move-report.md`), then show the card update and write it on yes (`task-card.md`).
+(`move-report.md`), then show the record's update and write it on yes (`record.md`).
 
 - **A refusal or failure stops that target** at that step; nothing after it runs. What already
   landed stays. Report it, then ask whether to go on with the next target.
 - **A refusal for a missing right** (this user's token or login lacks it, such as the endpoint
   privilege) names the right. It is never retried another way: no other tool, no `/gql`, no
   different call.
-- **Resume** ("move to the rest") reads the card. Fully ticked targets are skipped. In a target
+- **Resume** ("move to the rest") reads the record. Fully ticked targets are skipped. In a target
   that stopped half-way, the match finds what already landed as "already there", and the plan
   covers only what is left.
 

@@ -1,7 +1,7 @@
 ---
 name: b6p-propagate
 description: Move a change made in one BlueStep org (a sandbox, a template or config org, a sibling) to its target orgs — code, config, and any new fields, option lists, queries or forms — one target at a time, after one plan and one approval per target; or bring components back from a target (refresh). Use when the user wants a change "pushed to production", "promoted", "propagated", "rolled out to the other orgs", or a sandbox brought up to date, in a workspace with `.bluestep/project.json`; `enable` sets that file up.
-compatibility: Needs the b6p CLI and its login, and the bluestep-gateway MCP server with the user's own token. A ClickUp connector and a browser the agent drives are optional.
+compatibility: Needs the b6p CLI and its login, and the bluestep-gateway MCP server with the user's own token. A connector for the project's tracker and a browser the agent drives are optional.
 ---
 
 # /b6p-propagate — move a change to its target orgs
@@ -21,7 +21,7 @@ its step comes, and do not restate them.
 - [ ] 0. Preflight
 - [ ] 1. Orgs confirmed by name (once per session)
 - [ ] 2. Collect what to move
-- [ ] 3. Per target: match, plan, approve, write, read back, card
+- [ ] 3. Per target: match, plan, approve, write, read back, record
 - [ ] 4. Report
 ```
 
@@ -46,7 +46,8 @@ U-number and one read on it (`references/project-config.md`). A "no" stops the m
 ### 2. Collect what to move
 
 `references/plan.md` sections 1–5: the task's claimed log entries (`references/change-log.md`), or
-the task card's list on a machine with no log (`references/task-card.md`), or the entries the user
+the list in the change's record on a machine with no log (`references/record.md`: on the task in
+the project's tracker, or in a workspace file when the project has none), or the entries the user
 picks; resolve each in the source; walk its dependencies; match each one in every target by FID or
 exact name, never by id; name overlapping changes. Leave out what the project, or a target, marks
 as not to move, unless the user names it.
@@ -68,8 +69,9 @@ as not to move, unless the user names it.
    are the agent's own tooling on an org, run from a signed-in tab; they are never a pattern for the
    code of a BlueStep One component, which reaches data only through its host. Code goes with
    `b6p script push --file` from this target's own folder, read as `/b6p-push` steps 4–5.
-4. **Read back, update the card** — `references/move-report.md` and `references/task-card.md`:
-   read everything back, tick what landed, show the new card text and write it on a yes. Claim the
+4. **Read back, update the record** — `references/move-report.md` and `references/record.md`:
+   read everything back, tick what landed, show the record's new text and write it on a yes, where
+   the project's `tracker` setting says it lives. Claim the
    target-role log entries this move wrote in that org as `move` (`references/change-log.md`).
 5. **On a failure** — section 11: stop this target, say what landed, ask whether to go on with the
    next. A refusal for a missing right names the right.
@@ -90,11 +92,14 @@ that names the risk. One plan, one approval, the same org guard. Claim the resul
 
 ## enable and status
 
-- **enable** — `references/project-config.md` › `enable`: ask for the source and the targets in
-  rollout order, confirm them by name, ask for the task list, write `.bluestep/project.json`, and
-  on a yes add the one line to the project's own rules in `AGENTS.md`.
-- **status** — read `.bluestep/changes.jsonl` and, when a task is named, its card: open entries by
-  component, and per target what has landed. Read only.
+- **enable** — `references/project-config.md` › `enable`: four questions. Ask for the source,
+  for the targets in rollout order, and how the project tracks its work (ClickUp, another
+  tracker, or none); then show one summary (the orgs by name, the tracking, the files to write)
+  and on one yes write `.bluestep/project.json` and the one line in the project's own rules in
+  `AGENTS.md`.
+- **status** — read `.bluestep/changes.jsonl` and, when a task is named, its record: open entries
+  by component, and per target what has landed. In a project with no tracker, also list the
+  record files and their state (`references/record.md`). Read only.
 
 ## What this skill must NOT do
 

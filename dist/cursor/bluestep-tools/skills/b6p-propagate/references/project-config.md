@@ -1,8 +1,8 @@
-# The project config file (read by `/b6p-propagate enable`, and by every step that needs the orgs or the task list)
+# The project config file (read by `/b6p-propagate enable`, and by every step that needs the orgs or where the project tracks its work)
 
 `.bluestep/project.json` turns the propagation flow on for one workspace. It names the source org,
-the target orgs in rollout order, the task list, and what never moves. It holds project values
-only; nothing in it is personal, so anyone who opens the workspace uses the same file.
+the target orgs in rollout order, how the project tracks its work, and what never moves. It holds
+project values only; nothing in it is personal, so anyone who opens the workspace uses the same file.
 
 ## Where it lives
 
@@ -20,14 +20,18 @@ find it from any subfolder: they start at the session's folder and walk up the p
     { "org": "U######", "name": "<first target name>", "doNotMove": [] },
     { "org": "U######", "name": "<second target name>", "doNotMove": ["<component>"] }
   ],
-  "tracker": {
-    "kind": "clickup",
-    "listId": "<list id>",
-    "listField": "Propagation list",
-    "statusField": "Propagation"
-  },
+  "tracker": { "kind": "none" },
   "doNotMove": ["<component>"]
 }
+```
+
+`tracker` says how the project tracks its work, and so where a change's record is kept
+(`references/record.md`). It has one of three shapes:
+
+```json
+"tracker": { "kind": "none" }
+"tracker": { "kind": "clickup", "listId": "<list id>", "listField": "Propagation list", "statusField": "Propagation" }
+"tracker": { "kind": "other", "name": "<tracker name>", "where": "<where the tasks live>", "spot": "description" }
 ```
 
 | Key | Required | What it holds |
@@ -38,16 +42,23 @@ find it from any subfolder: they start at the session's folder and walk up the p
 | `targets` | yes | One entry per target org, **in rollout order**. A move goes to the first, then the next. One entry is the usual sandbox-to-production case. |
 | `targets[].org`, `targets[].name` | yes | Same as `source`. |
 | `targets[].doNotMove` | no | Names never moved to that target only. Empty or missing means none. |
-| `tracker.kind` | yes | `"clickup"` in v1. |
-| `tracker.listId` | yes | The list the project's tasks live in. |
-| `tracker.listField` | no | The long-text field that holds the propagation list. Default `"Propagation list"`. |
-| `tracker.statusField` | no | The dropdown that mirrors the state. Default `"Propagation"`. |
+| `tracker.kind` | no | `"none"` (the record is a file in the workspace), `"clickup"` or `"other"`. No `tracker` block reads as `"none"`. |
+| `tracker.listId` | for `clickup` | The ClickUp list the project's tasks live in. |
+| `tracker.listField` | no | `clickup` only. The long-text field that holds the propagation list. Default `"Propagation list"`. |
+| `tracker.statusField` | no | `clickup` only. The dropdown that mirrors the state. Default `"Propagation"`. |
+| `tracker.name` | for `other` | The tracker's name as the user says it. Used in questions and in the text to paste, and to pick a connector. |
+| `tracker.where` | no | `other` only. Where the project's tasks live there, in the user's words. |
+| `tracker.spot` | no | `other` only. Where on a task the text goes: `"description"` (the default) or the name of a text field. |
 | `doNotMove` | no | Names never moved to any target. |
+
+A `tracker.kind` that is none of the three: say so and use the paste route of
+`references/record.md` › "Another tracker". It never stops a move. A file written before `"none"`
+and `"other"` existed has `"clickup"` and is read the same as before.
 
 A `doNotMove` name is a component folder name (the `<ComponentName>` in `U######/<ComponentName>/`)
 or the exact name of another artifact (a form, a query, an option list). A move leaves those out
-unless the user names one for that move. The card fields and their text are in
-`references/task-card.md`.
+unless the user names one for that move. The record and its text are in `references/record.md`;
+the ClickUp fields are in `references/tracker-clickup.md`.
 
 ## On and off
 
@@ -55,30 +66,57 @@ unless the user names one for that move. The card fields and their text are in
 - **Off:** delete the file. The hook then exits at its first check, the task skills skip their
   close-out line, and `/b6p-propagate` says the flow is off and offers `enable`. The log can stay as
   history; nothing reads it while the flow is off.
-- To add, remove or reorder targets, edit the file, or run `enable` again (it shows the current
-  values and asks what to change).
+- **Asked once:** `/b6p-setup` asks each project one time whether to turn the flow on. A "Not
+  now" is kept in `.bluestep/propagation-offer.json`, which turns nothing on or off: it only stops
+  the question from coming back. `enable` works with or without it.
+- To add, remove or reorder targets, or to change how work is tracked, edit the file, or run
+  `enable` again (it shows the current values and asks what to change).
+- Changing `tracker` moves no record. Records written before the change stay where they are, and
+  `status` reads only the current setting; say so in one line when the setting changes.
 
 ## `enable`
 
-Run by `/b6p-propagate enable`. Each write below is shown first and made on the user's yes.
+Run by `/b6p-propagate enable`. **Four questions, no more:** the source, the targets, how work is
+tracked, and one yes on a summary of everything that will be written. Ask one thing per question,
+with the agent tool's question tool where it has one, and offer the likely answers as choices
+(orgs from `available_tenants`, the three tracking answers below). Never ask a separate yes per
+file, and never ask what has one right answer.
 
-Ask one thing per question, in this order, with the agent tool's question tool where it has one:
-the source, the targets, the task list, what never moves. Offer the likely answers as choices (orgs
-from `available_tenants`, "None" for what never moves); never send the four as one list.
-
-1. **Ask for the orgs.** The source, then each target in rollout order. The user may give a name or
-   a U-number.
-2. **Confirm each org's name.** Call the gateway's `available_tenants` and match each org to its
-   `orgKey` and `name`. Show the list of source and targets with their names; the user confirms.
+1. **Ask for the source org, then for the targets** in rollout order (two questions). The user may
+   give a name or a U-number.
+2. **Resolve each org's name**, without a question. Call the gateway's `available_tenants` and
+   match each org to its `orgKey` and `name`; the names go in the summary of step 4, where the user
+   confirms them.
    - An org **not in that list** is not unreachable: the list shows only AI-enabled orgs for this
-     token. Ask for its U-number, make one read on it through `invoke_org_tool`, and ask the user for
-     its name. A read that answers confirms it. How orgs are resolved is in the `bluestep-reference`
-     skill's `conventions/mcp-platform-authoring.md`.
-3. **Ask for the task list** (its id) and for anything never to move, for the whole project and per
-   target. Leave the field names at their defaults unless the list uses other names.
-4. **Write `.bluestep/project.json`.**
-5. **Add one line to the project's own rules** in `AGENTS.md`, under its `## Project rules` heading,
-   on the user's yes. The line names no org; the values stay in the config file:
+     token. Make one read on its U-number through `invoke_org_tool`; a read that answers confirms
+     it. Only then ask the user for its name, since nothing else gives it. How orgs are resolved is
+     in the `bluestep-reference` skill's `conventions/mcp-platform-authoring.md`.
+3. **Ask "How do you track this project's work?"** with three choices:
+   - **ClickUp** → ask for the list's id. Leave the field names at their defaults unless the list
+     uses other names. Writes `kind: "clickup"`.
+   - **Another tracker** → ask for its name and, if the user wants to give it, where the project's
+     tasks live there. Writes `kind: "other"` with `name` (and `where`); `spot` is left out unless
+     the user names a field for the text.
+   - **None (a file in this workspace)** → nothing more to ask. Writes `kind: "none"`.
+
+   Do not ask what never moves: `doNotMove` starts empty, for the project and for each target.
+   The summary says so and that the file can be edited, or `enable` run again, to add names.
+4. **Show one summary and take one yes.** In plain words, in one message:
+   - the source and the targets in rollout order, each with its name and U-number;
+   - how work is tracked;
+   - nothing is marked as never to move;
+   - what will be written: `.bluestep/project.json`; one line in `AGENTS.md` that tells agents in
+     every tool to log their changes and offer to move them when work is done (without it, Cursor
+     and Codex agents do not log here); and, in a git repo, `.bluestep/backups/` in `.gitignore`.
+
+   One question: write it all, or change something. A user who wants the config without the rules
+   line says so here; then leave the line out and say in the report what that costs. A "no" writes
+   nothing.
+5. **Write `.bluestep/project.json`.** If `.bluestep/propagation-offer.json` is there (the project
+   once answered "Not now" to `/b6p-setup`'s question), delete it in the same step and say so: the
+   flow is on now.
+6. **Add one line to the project's own rules** in `AGENTS.md`, under its `## Project rules` heading.
+   The line names no org; the values stay in the config file:
 
    ```markdown
    - This workspace propagates platform changes (`.bluestep/project.json`). Where no hook logs them, append each platform write to `.bluestep/changes.jsonl` as `/b6p-propagate`'s `references/change-log.md` says; when work is done, run the close-out (`bluestep-reference` › `conventions/close-out.md`).
@@ -88,15 +126,19 @@ from `available_tenants`, "None" for what never moves); never send the four as o
    file, with the line under it. **No `AGENTS.md` at all** → never write one holding only this line:
    the other skills read a rules file without the template's marker as a project not set up, and
    offer `/b6p-setup` at every push. Offer `/b6p-setup` first (it writes the project files), then
-   add the line. If the user says no, write nothing and say that the line is missing, so Cursor and
-   Codex agents will not log their writes here.
-6. **Git, only if the workspace is a git repo** (a `.git` in the workspace root): add
-   `.bluestep/backups/` to the workspace's `.gitignore` if it is not there. When the repo root is a
-   parent folder, say which one and ask; on a yes, write `.bluestep/backups/` to a `.gitignore` in
-   the workspace root, never to the parent's. Backups are per machine. The config
-   and the log are meant to be shared; committing them is the user's call. In a plain folder there
+   add the line. If the user says no to that, write no rules line and say that it is missing, so
+   Cursor and Codex agents will not log their writes here.
+7. **Git, only if the workspace is a git repo** (a `.git` in the workspace root): add
+   `.bluestep/backups/` to the workspace's `.gitignore` if it is not there, without a question:
+   backups are per machine, so the line has one right answer. When the repo root is a parent
+   folder, write it to a `.gitignore` in the workspace root, never to the parent's, and say which
+   folder the repo starts in. The config,
+   the log and the record files under `.bluestep/propagation/` are meant to be shared; committing them is the user's call. In a plain folder there
    is nothing to do: never run `git init`, never commit, never assume a remote.
-7. **Report** the file written, the rules line, and the `.gitignore` line if any.
+8. **Report** the file written, the rules line, and the `.gitignore` line if any.
+
+Running `enable` again in a project that has the config shows the current values and asks only
+what the user wants to change, then the same one yes.
 
 ## What the flow needs on a machine
 
@@ -113,9 +155,10 @@ Only what the plugin's machine setup installs (versions in `/b6p-setup`'s
 
 Optional. Each is an extra route when present, never the only one:
 
-- **A ClickUp connector** in the user's agent tool, **or the user's own ClickUp token**. Without
-  either, the skill prints the card text for the user to paste. The routes are in
-  `references/task-card.md`.
+- **A connector for the project's tracker** in the user's agent tool (for ClickUp, the connector
+  **or the user's own ClickUp token**). Without one, the skill prints the record's text for the
+  user to paste. A project with `tracker.kind` `"none"` needs none of this: its record is a file.
+  The routes are in `references/record.md` and `references/tracker-clickup.md`.
 - **A browser the agent drives**, signed in to the org. It reads and writes the settings only
   `/gql` reaches (`bluestep-reference` › `reference/gql-in-a-tab.md`). Without it, those settings
   become "check by hand" lines in the plan.
