@@ -11,7 +11,9 @@
     2. Loads tool-versions.json (pinned versions, download URLs, SHA-256) from this script's own
        release tag, or from -Ref / -VersionsFile.
     3. For node, git, gh, b6p, b6p-legacy and the Claude Code CLI: a copy that works and is at or above the
-       minimum is left alone (never downgraded). A missing, old or broken one is downloaded at the
+       minimum is left alone (never downgraded), except the script's own copy of node, gh or b6p
+       under %LOCALAPPDATA%\BlueStep\tools\, which is brought up to the pinned version when it is
+       older ("updated"). A missing, old or broken one is downloaded at the
        pinned version, its SHA-256 is checked against tool-versions.json BEFORE it is unpacked or
        run, and it is installed per user under %LOCALAPPDATA%\BlueStep\tools\ (Git and the Claude
        CLI use their own per-user installers). The user PATH and this session's PATH are updated.
@@ -19,11 +21,11 @@
    3b. Git author: b6p 1.0 saves every push as a git commit under a name and email. When
        "git config --global" has no user.name or user.email, asks for your name and work email
        once and sets them there. Enter on an empty line skips it; nothing is ever guessed.
-    4. GitHub login: when gh is not signed in, runs "gh auth login --web" in this console (you
-       sign in in the browser), then "gh auth setup-git", so git can read private repos. When
-       your git config has no GitHub credential helper yet, gh is set as that helper first, so
-       gh does not ask "Authenticate Git with your GitHub credentials?" (undone if the sign-in
-       does not finish).
+    4. GitHub login: when gh is not signed in, asks first: Enter signs in, S skips (no GitHub
+       account, or no way to sign in now). The sign-in runs "gh auth login --web" with gh's
+       keyboard closed: gh prints a one-time code, this script opens the browser, and S in this
+       window stops the wait. Then "gh auth setup-git", so git can read private repos. A skipped
+       sign-in stops nothing: the BlueStep sign-in and the public plugins still run.
 
   Every point where you must act shows a "YOUR TURN (n of N)" block with a beep, and the
   window title says "Waiting for you". Anything that takes more than a few seconds says what
@@ -87,6 +89,10 @@
 .PARAMETER SkipToken
   Skip the GitHub login and platform token steps (steps 4-5). Both are reported as skipped.
 
+.PARAMETER SkipGitHub
+  Skip only the GitHub login (step 4), for a user with no GitHub account. The BlueStep sign-in
+  and the public plugins still run; one-tools (a private repo) is not offered.
+
 .PARAMETER SkipGitAuthor
   Skip the git author step (step 3b): your name and work email are not asked for. Reported as
   skipped. The step also skips itself when no one can answer (input is redirected).
@@ -116,12 +122,12 @@
   powershell -NoProfile -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DryRun
 
 .EXAMPLE
-  # One-liner with no options:
-  irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.1.0/bootstrap/bootstrap.ps1 | iex
+  # One-liner with no options (install.ps1 finds the newest published bootstrap and runs it):
+  irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1 | iex
 
 .EXAMPLE
   # One-liner with options (iex cannot pass parameters; a script block can):
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.1.0/bootstrap/bootstrap.ps1))) -DryRun
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1))) -DryRun
 
 .NOTES
   Exit code (when run as a file): 0 when no item failed, also when some items say "needs you"
@@ -135,6 +141,7 @@ param(
     [string]$VersionsFile,
     [string]$Ref,
     [switch]$SkipToken,
+    [switch]$SkipGitHub,
     [switch]$SkipGitAuthor,
     [switch]$SkipPlugins,
     [switch]$PhiGuard,
@@ -149,6 +156,7 @@ function Invoke-BlueStepBootstrap {
         [string]$VersionsFile,
         [string]$Ref,
         [switch]$SkipToken,
+        [switch]$SkipGitHub,
         [switch]$SkipGitAuthor,
         [switch]$SkipPlugins,
         [switch]$PhiGuard,
@@ -158,7 +166,7 @@ function Invoke-BlueStepBootstrap {
     )
 
     # Keep in step with bootstrap/version.json (the script cannot read that file under iex).
-    $ScriptVersion = '1.5.1'
+    $ScriptVersion = '1.6.0'
     $TokenDocsUrl = 'https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
     $RepoSlug = 'Bluestep-Systems/bluestep-ai'
     $VersionsPathInRepo = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
@@ -787,15 +795,25 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         # 1. What this shell resolves today.
         $cmd = Get-Command $Tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         $why = $null
+        $updateFrom = $null   # set when our own copy works but is older than the pin
         if ($cmd) {
             $t = Test-ToolCopy $cmd.Source
             Say "    found $($cmd.Source): $(if ($t.Version) { $t.Version } else { 'no version' })"
             Write-Log "    $Tool --version: $($t.Note)"
             if ($t.Works -and (Compare-Version $t.Version $min) -ge 0) {
-                Add-Result $Tool 'ok' "$($t.Version) at $($cmd.Source)"
-                return
+                # A copy this script installed (node, gh, b6p under BlueStep\tools) follows the
+                # pin, so running the script again is how it is updated. Anyone else's copy at
+                # or above the minimum is left alone.
+                $ours = ($meta.Kind -eq 'zip' -or $meta.Kind -eq 'exe') -and
+                    ((Get-NormalDir (Split-Path -Parent $cmd.Source)) + '\').StartsWith((Get-NormalDir $meta.OurDir) + '\')
+                if (-not $ours -or (Compare-Version $t.Version $pinned) -ge 0) {
+                    Add-Result $Tool 'ok' "$($t.Version) at $($cmd.Source)"
+                    return
+                }
+                $updateFrom = $t.Version
             }
-            $why = if (-not $t.Works) { "broken ($($t.Note))" } else { "$($t.Version) is below $min" }
+            $why = if ($updateFrom) { "our own copy is $updateFrom; the tested version is now $pinned" }
+                elseif (-not $t.Works) { "broken ($($t.Note))" } else { "$($t.Version) is below $min" }
         } else {
             $why = 'not found'
         }
@@ -803,7 +821,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 
         # 2. Our own copy may already be there (a run stopped before the PATH edit).
         $ourExe = Find-Exe $meta.OurDir $meta.Exe
-        if ($ourExe -and $ourExe -ne $cmd.Source) {
+        if ($ourExe -and -not $updateFrom -and $ourExe -ne $cmd.Source) {
             $t = Test-ToolCopy $ourExe
             if ($t.Works -and (Compare-Version $t.Version $min) -ge 0) {
                 Say "    our copy is already installed: $ourExe ($($t.Version))"
@@ -837,7 +855,8 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             if ($cmd -and (Test-OnMachinePath (Split-Path -Parent $cmd.Source))) {
                 Say "    note: $($cmd.Source) is on the machine PATH and would still win in a new shell" 'warn'
             }
-            Add-Result $Tool 'would install' "$pinned ($why)"
+            if ($updateFrom) { Add-Result $Tool 'would update' "$updateFrom -> $pinned" }
+            else { Add-Result $Tool 'would install' "$pinned ($why)" }
             return
         }
         try {
@@ -848,13 +867,33 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 'claude'    { Install-ClaudeTool $asset $pinned $meta }
             }
         } catch {
+            if ($updateFrom) {
+                # The old copy is still there and still works (a file in use cannot be replaced).
+                Add-Result $Tool 'needs you' "$updateFrom works, but it could not be replaced with $pinned ($($_.Exception.Message)). Quit Claude, Cursor and Codex fully and run this script again"
+                return
+            }
             Add-Result $Tool 'failed' $_.Exception.Message
             return
         }
-        Complete-ToolStep $Tool $meta $binDir $min "$pinned installed"
+        if ($updateFrom) { Complete-ToolStep $Tool $meta $binDir $min "$updateFrom -> $pinned" 'updated' }
+        else { Complete-ToolStep $Tool $meta $binDir $min "$pinned installed" }
     }
 
-    function Complete-ToolStep([string]$Tool, $Meta, [string]$BinDir, [string]$Min, [string]$Done) {
+    function Get-CopyFixHint([string]$Tool, [string]$Winner, [string]$Min) {
+        # What to do about another copy that a new shell finds first. This script never
+        # changes or removes a copy it did not install.
+        if ($Tool -eq 'b6p') {
+            $dir = Split-Path -Parent $Winner
+            if (Test-Path -LiteralPath (Join-Path $dir 'node_modules\@bluestep-systems\b6p-cli')) {
+                return 'it was installed with npm, so remove it with: npm uninstall -g @bluestep-systems/b6p-cli (then open a new terminal)'
+            }
+            return "delete that file, or replace it with b6p $Min or newer (then open a new terminal)"
+        }
+        if ($Tool -eq 'node') { return "update that Node.js to $Min or newer the way you installed it, or remove it" }
+        return 'remove or update that copy'
+    }
+
+    function Complete-ToolStep([string]$Tool, $Meta, [string]$BinDir, [string]$Min, [string]$Done, [string]$Status = 'installed') {
         $exe = Join-Path $BinDir $Meta.Exe
         if (-not (Test-Path -LiteralPath $exe)) { Add-Result $Tool 'failed' "$exe is missing after the install"; return }
         $t = Test-ToolCopy $exe
@@ -877,14 +916,14 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             $wt = Test-ToolCopy $winner
             $wv = if ($wt.Version) { $wt.Version } else { 'broken' }
             $where = if (Test-OnMachinePath (Split-Path -Parent $winner)) { 'the machine PATH' } else { 'earlier on the user PATH' }
-            Add-Result $Tool 'needs you' "$Done at $exe, but a new shell finds $winner ($wv, $where) first; remove or update that copy"
+            Add-Result $Tool 'needs you' "$Done at $exe, but a new shell finds $winner ($wv, $where) first; $(Get-CopyFixHint $Tool $winner $Min)"
             return
         }
         if (-not $winner) {
             Add-Result $Tool 'needs you' "$Done at $exe, but a new shell does not find it on the PATH"
             return
         }
-        Add-Result $Tool 'installed' "$($t.Version) at $exe ($Done)"
+        Add-Result $Tool $Status "$($t.Version) at $exe ($Done)"
     }
 
     # ---------------------------------------------------------------- detect (step 1)
@@ -948,50 +987,6 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return [pscustomobject]@{ LoggedIn = ($r.ExitCode -eq 0); Line = $line }
     }
 
-    function Get-GitHelperKeys {
-        # The two keys "gh auth setup-git --hostname github.com" writes.
-        return @('credential.https://github.com.helper', 'credential.https://gist.github.com.helper')
-    }
-
-    function Get-GitHelperState([string]$Key) {
-        # One git credential key in the global config, read only: absent | ours (gh's own
-        # helper is the value git uses) | other | unknown (git missing or an unexpected answer).
-        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $git) { return 'unknown' }
-        $r = Invoke-Captured $git.Source @('config', '--global', '--get-all', $Key) 15
-        if ($r.ExitCode -eq 1 -and -not ([string]$r.Output).Trim()) { return 'absent' }
-        if ($r.ExitCode -ne 0) { return 'unknown' }
-        # git uses the last value; setup-git writes "" then "!<gh> auth git-credential".
-        $vals = ([string]$r.Output).Replace("`r", '').TrimEnd("`n").Split("`n")
-        if ($vals[$vals.Length - 1] -match '^!\s*''?(?:[^'']*[\\/])?gh(?:\.exe)?''?\s+auth\s+git-credential') { return 'ours' }
-        return 'other'
-    }
-
-    function Set-GhGitHelperFirst([string]$Gh) {
-        # ours: gh will not ask. set: this run set it now (undo with Undo-GhGitHelper if the
-        # sign-in fails). asks: left alone, gh asks "Authenticate Git...".
-        $keys = Get-GitHelperKeys
-        $main = Get-GitHelperState $keys[0]
-        if ($main -eq 'ours') { return 'ours' }
-        if ($main -ne 'absent') { return 'asks' }
-        if ((Get-GitHelperState $keys[1]) -ne 'absent') { return 'asks' }
-        $r = Invoke-Captured $Gh @('auth', 'setup-git', '--hostname', 'github.com', '--force') 60
-        Write-Log "gh auth setup-git --force (before login): exit $($r.ExitCode) $((($r.Output, $r.Error) -join ' ').Trim())"
-        if ($r.ExitCode -eq 0 -and (Get-GitHelperState $keys[0]) -eq 'ours') { return 'set' }
-        Undo-GhGitHelper
-        return 'asks'
-    }
-
-    function Undo-GhGitHelper {
-        # Only after Set-GhGitHelperFirst found both keys absent: removing them restores ~\.gitconfig.
-        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $git) { return }
-        foreach ($k in (Get-GitHelperKeys)) {
-            $r = Invoke-Captured $git.Source @('config', '--global', '--unset-all', $k) 15
-            Write-Log "git config --global --unset-all ${k}: exit $($r.ExitCode)"
-        }
-    }
-
     function Test-GhLoginFlag([string]$Gh, [string]$Flag) {
         # Read only: does this gh's "auth login --help" list the flag? (--clipboard is newer
         # than some gh versions at or above the minimum.)
@@ -999,70 +994,136 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return ($r.ExitCode -eq 0 -and ((($r.Output, $r.Error) -join "`n") -match ('(?m)\s' + [regex]::Escape($Flag) + '\b')))
     }
 
+    function Get-GitHubSkipDetail([string]$How) {
+        # One wording for every way the GitHub sign-in is left out: what still works, and how
+        # to come back to it.
+        return "$How; the public plugins install without it. To sign in later: run this script again"
+    }
+
+    function Read-GitHubChoice {
+        # signin (Enter) | skip (S) | noinput (this terminal cannot read an answer). Asked
+        # before gh starts, so a user with no GitHub account never has to stop the run.
+        $lines = @(
+            'GitHub''s own tool (gh) signs you in through your browser, so this computer can',
+            'download plugins that live in private repositories.',
+            '  - Press Enter to sign in (the usual way).',
+            '  - No GitHub account, or you cannot sign in right now? Type S and press Enter.',
+            '    The rest of the setup goes on, and the public plugins install without it.'
+        )
+        for ($try = 1; $try -le 3; $try++) {
+            Show-TurnBlock 'github' 'GitHub sign-in' $lines
+            try {
+                $answer = [string](Read-TurnAnswer 'GitHub sign-in' 'Press Enter to sign in (or type S to skip)')
+            } catch {
+                return 'noinput'
+            }
+            $answer = $answer.Trim()
+            if ($answer -eq '') { Write-TurnEcho 'GitHub sign-in: through the browser'; return 'signin' }
+            if ($answer -ieq 's') { return 'skip' }
+            Say '    Type only S here, or press Enter alone.' 'warn'
+        }
+        return 'skip'
+    }
+
     function Invoke-GitHubLoginStep {
         # gh auth status ok -> nothing to do (git may already have its own GitHub login, e.g.
-        # Git Credential Manager; that is left alone). Otherwise gh auth login --web in this
-        # console (the user answers gh's questions and signs in in the browser), then
-        # gh auth setup-git, so git reads private repos for plugin installs and updates.
+        # Git Credential Manager; that is left alone). Otherwise the user chooses: sign in, or
+        # skip. The sign-in is "gh auth login --web" with gh's keyboard closed, then
+        # "gh auth setup-git", so git reads private repos for plugin installs and updates.
         $item = 'github login'
         Say '[github login]' 'step'
         $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $gh) { Add-Result $item 'needs you' 'gh is not installed (see the gh item); run this script again once it is'; return }
         $status = Get-GhStatus $gh.Source
-        if ($status.LoggedIn) { Add-Result $item 'ok' $status.Line; return }
-        if ($DryRun) { Add-Result $item 'would install' 'not signed in; would run: gh auth login --web, then gh auth setup-git'; return }
-
-        # gh's "Authenticate Git with your GitHub credentials?" (seen twice in the first live
-        # run). No gh auth login flag skips it (gh 2.101 --help). gh's source (v2.101.0,
-        # pkg/cmd/auth/shared/git_credential.go) does not ask when git's helper for github.com is
-        # already gh itself, and "gh auth setup-git --hostname github.com --force" sets that
-        # before a login. That changes ~\.gitconfig, so it is done only when neither credential
-        # key exists there yet (so removing them restores the file exactly), and they are
-        # removed again when the sign-in does not finish. Otherwise gh asks, and the steps
-        # below say to answer Y each time. setup-git still runs after the login either way.
-        # A non-interactive gh (GH_PROMPT_DISABLED, internal/authflow/flow.go) would skip the
-        # question too, but it only prints the URL and never opens the browser, so it is not used.
-        $helper = Set-GhGitHelperFirst $gh.Source
-        $clip = Test-GhLoginFlag $gh.Source '--clipboard'
-        $loginArgs = @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web')
-        if ($clip) { $loginArgs += '--clipboard' }
-        $codeLine = if ($clip) { 'paste the code (it is already copied: Ctrl+V)' } else { 'type the code it showed here' }
-        $lines = @('GitHub''s own tool (gh) signs you in now. Do this, in order:')
-        if ($helper -eq 'asks') {
-            $lines += '  1. When asked "Authenticate Git with your GitHub credentials?", type Y and'
-            $lines += '     press Enter. It may ask the same question twice: answer Y both times.'
-            $lines += '  2. When it shows a code and says "Press Enter", press Enter HERE (in this window).'
-            $lines += "  3. A browser opens: $codeLine and approve."
-        } else {
-            $lines += '  1. When it shows a code and says "Press Enter", press Enter HERE (in this window).'
-            $lines += "  2. A browser opens: $codeLine and approve."
-            $lines += '  3. Come back to this window: the script goes on by itself.'
+        if ($status.LoggedIn) { $runFlags.GitHubIn = $true; Add-Result $item 'ok' $status.Line; return }
+        if ($DryRun) { Add-Result $item 'would install' 'not signed in; would ask whether to sign in (gh auth login --web, then gh auth setup-git) or to skip'; return }
+        if (-not (Test-ConsoleInteractive)) {
+            Add-Result $item 'needs you' 'not signed in, and this window cannot read an answer; run the script in a terminal, or run gh auth login yourself'
+            return
         }
-        $lines += 'No browser? Open https://github.com/login/device yourself and enter the code there.'
-        Show-TurnBlock 'github' 'GitHub sign-in' $lines
+
+        $choice = Read-GitHubChoice
+        if ($choice -eq 'noinput') {
+            Add-Result $item 'needs you' 'not signed in, and this window cannot read an answer; run the script in a terminal, or run gh auth login yourself'
+            return
+        }
+        if ($choice -eq 'skip') {
+            Write-TurnEcho 'GitHub sign-in: skipped (run this script again to sign in)'
+            Add-Result $item 'skipped' (Get-GitHubSkipDetail 'you skipped it')
+            return
+        }
+
+        # gh runs with its keyboard closed. Measured with gh 2.101.0: it then prints the
+        # one-time code and the address, asks nothing ("Press Enter", "Authenticate Git with
+        # your GitHub credentials?") and waits for the browser approval. So this script opens
+        # the browser itself and keeps the keyboard: S stops the wait, which gh's own prompt
+        # never allowed (three adopters, 2026-12-17: no account, no way out but -SkipToken).
+        $loginArgs = @('auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web')
+        if (Test-GhLoginFlag $gh.Source '--clipboard') { $loginArgs += '--clipboard' }
+        $url = 'https://github.com/login/device'
         Write-Host ''
-        Write-Log "running: gh $($loginArgs -join ' ') (git helper: $helper)"
+        Write-Host 'A one-time code appears below, and your browser opens on GitHub.'
+        Write-Host '  1. In the browser, sign in if asked, then enter the code (if a line below says it'
+        Write-Host '     was copied, paste it with Ctrl+V) and approve.'
+        Write-Host '  2. Come back to this window: the script goes on by itself.'
+        Write-Host "No browser opened? Open $url yourself and enter the code there."
+        Write-Host 'To give up, press S in this window: the setup goes on without GitHub.'
+        Write-Host ''
+        Write-Log "running: gh $($loginArgs -join ' ') (stdin closed)"
+        $gaveUp = $false
+        $code = -1
         $old = Enter-TurnWait 'GitHub sign-in'
         try {
-            # Start-Process -NoNewWindow keeps gh on this console (its prompts need a terminal)
-            # and out of this function's output.
-            $p = Start-Process -FilePath $gh.Source -ArgumentList $loginArgs -NoNewWindow -Wait -PassThru
-            $code = $p.ExitCode
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $gh.Source
+            $psi.Arguments = (@($loginArgs | ForEach-Object { ConvertTo-ArgString $_ }) -join ' ')
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardInput = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $p.StandardInput.Close()
+            # Give gh a moment to print the code before the browser covers this window.
+            Start-Sleep -Seconds 3
+            if (-not $p.HasExited) {
+                try { Start-Process $url } catch { Write-Log "could not open the browser: $($_.Exception.Message)" 'warn' }
+            }
+            # gh alone is waited for (never Start-Process -Wait, which also waits for the
+            # browser's processes). GitHub's code lasts 15 minutes; gh then exits by itself.
+            $deadline = (Get-Date).AddMinutes(16)
+            while (-not $p.HasExited) {
+                Start-Sleep -Milliseconds 250
+                try {
+                    while ([Console]::KeyAvailable) {
+                        if ([Console]::ReadKey($true).Key -eq [ConsoleKey]::S) { $gaveUp = $true }
+                    }
+                } catch { }
+                if ($gaveUp -or (Get-Date) -gt $deadline) { break }
+            }
+            if (-not $p.HasExited) {
+                # Only the gh this step started.
+                try { $p.Kill() } catch { }
+                [void]$p.WaitForExit(5000)
+            }
+            if ($p.HasExited) { $code = $p.ExitCode }
         } catch {
-            if ($helper -eq 'set') { Undo-GhGitHelper }
             Write-TurnEcho 'GitHub: not signed in (gh did not start)'
             Add-Result $item 'failed' "could not start gh auth login: $($_.Exception.Message)"
             return
         } finally {
             Exit-TurnWait $old
         }
+        Write-Log "gh auth login: exit $code$(if ($gaveUp) { ' (stopped: S pressed)' })"
         $status = Get-GhStatus $gh.Source
         if (-not $status.LoggedIn) {
-            if ($helper -eq 'set') { Undo-GhGitHelper }
+            if ($gaveUp) {
+                Write-TurnEcho 'GitHub sign-in: skipped (run this script again to sign in)'
+                Add-Result $item 'skipped' (Get-GitHubSkipDetail 'you stopped the sign-in')
+                return
+            }
             Write-TurnEcho 'GitHub: not signed in (run this script again to retry)'
-            Add-Result $item 'needs you' "gh auth login did not finish (exit $code); run this script again to retry"
+            Add-Result $item 'needs you' "gh auth login did not finish (exit $code); the public plugins install without it. Run this script again to retry"
             return
         }
+        $runFlags.GitHubIn = $true
         Write-TurnEcho 'GitHub: signed in'
         $sg = Invoke-Captured $gh.Source @('auth', 'setup-git', '--hostname', 'github.com') 60 -Activity 'Letting git use your GitHub sign-in' -Eta 'a few seconds'
         if ($sg.ExitCode -ne 0) {
@@ -1715,6 +1776,16 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return $a
     }
 
+    function Test-GitHubSignedIn {
+        # Read only. True when the GitHub step signed in or found a sign-in; with -SkipToken or
+        # -SkipGitHub that step did not look, so gh is asked here.
+        if ($runFlags.GitHubIn) { return $true }
+        $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $gh) { return $false }
+        $runFlags.GitHubIn = [bool](Get-GhStatus $gh.Source).LoggedIn
+        return $runFlags.GitHubIn
+    }
+
     function Test-GitHubRepoAccess([string]$Repo) {
         # Read only: can this machine's GitHub login see the repo? Ok, Detail.
         $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -2198,6 +2269,11 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 Add-Result $otItem 'needs you' "$($other -join ', ') is installed from another marketplace; switch to $otId as its README says (do not keep both)"
                 $runFlags.OneTools = $true
                 $otWants = $true
+            } elseif (-not $DryRun -and -not $OneTools -and $ot.accessRepo -and -not (Test-GitHubSignedIn)) {
+                # A private repo: without a GitHub sign-in the install cannot work, so the
+                # question is not asked. -OneTools still tries and says what is missing.
+                Skip-Turn 'one-tools'
+                Add-Result $otItem 'skipped' "not offered: it needs a GitHub sign-in with access to $($ot.accessRepo). Run this script again and sign in to GitHub to add it"
             } else {
                 $c = Get-OptIn 'one-tools' $otName (Get-OneToolsWhat $otName ([string]$ot.accessRepo))
                 if (-not $c.Yes) { Add-Result $otItem 'skipped' "opt-in, not chosen ($($c.How))" }
@@ -2405,7 +2481,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         }
         if (-not $SkipToken) {
             $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($gh -and -not (Get-GhStatus $gh.Source).LoggedIn) { $plan.Add('github') }
+            if (-not $SkipGitHub -and $gh -and -not (Get-GhStatus $gh.Source).LoggedIn -and (Test-ConsoleInteractive)) { $plan.Add('github') }
             if (-not (Get-B6pStoreState).Exists -and -not (Get-UserTokenValue) -and -not $env:B6PT_TOKEN) { $plan.Add('token') }
         }
         if (-not $SkipPlugins -and -not $NoOptIns) {
@@ -2575,7 +2651,12 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             Add-Result 'github login' 'skipped' '-SkipToken'
             Add-Result 'platform token' 'skipped' '-SkipToken'
         } else {
-            Invoke-GitHubLoginStep
+            if ($SkipGitHub) {
+                Say '[github login] skipped (-SkipGitHub)' 'step'
+                Add-Result 'github login' 'skipped' (Get-GitHubSkipDetail '-SkipGitHub')
+            } else {
+                try { Invoke-GitHubLoginStep } catch { Add-Result 'github login' 'failed' $_.Exception.Message }
+            }
             Skip-Turn 'github'
             Invoke-TokenStep
             Skip-Turn 'token'
