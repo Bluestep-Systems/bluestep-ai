@@ -67,7 +67,7 @@ try {
         $n = Split-Path -Leaf $h
 
         $r = Invoke-Host $h "& '$launcher'; exit `$LASTEXITCODE" $f.Port
-        Assert-Case "$n file: picks 1.10.0 (above 1.9.0; pre-release, draft and no-Release tags skipped), exit 0" ($r.Code -eq 0 -and $r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=False' -and $r.Text -match '1\.11\.0 is a draft or marked pre-release' -and $r.Text -match '1\.13\.0 is a draft or marked pre-release' -and $r.Text -match '1\.12\.0 has no published Release') "exit $($r.Code)`n$($r.Text)"
+        Assert-Case "$n file: picks 1.10.0 (above 1.9.0; pre-release, draft, no-Release and off-main tags skipped), exit 0" ($r.Code -eq 0 -and $r.Text -match '1\.14\.0 is not on the main branch' -and $r.Text -match 'STUB bootstrap 1\.10\.0 DryRun=False' -and $r.Text -match '1\.11\.0 is a draft or marked pre-release' -and $r.Text -match '1\.13\.0 is a draft or marked pre-release' -and $r.Text -match '1\.12\.0 has no published Release') "exit $($r.Code)`n$($r.Text)"
 
         $r = Invoke-Host $h "& '$launcher' -NoSuchOption; exit `$LASTEXITCODE" $f.Port
         Assert-Case "$n file: an option the picked version lacks stops the run, exit 1" ($r.Code -eq 1 -and $r.Text -match 'has no option -NoSuchOption' -and $r.Text -notmatch 'STUB') "exit $($r.Code)`n$($r.Text)"

@@ -13,7 +13,8 @@
 
   It carries no version number, so no page has one to forget. What it does:
     1. Lists the repo's bootstrap-v<X.Y.Z> tags and sorts them, newest first.
-    2. Takes the newest one whose GitHub Release is published and is not marked pre-release.
+    2. Takes the newest one whose GitHub Release is published and is not marked pre-release,
+       and whose commit is on the main branch (a tag pushed by hand from elsewhere is skipped).
        Marking a Release as pre-release is how a bad bootstrap is pulled back: the launcher
        then runs the one before it.
     3. Downloads bootstrap.ps1 at that tag, checks that the script names the same version, and
@@ -96,7 +97,8 @@ function Invoke-BlueStepInstall {
         return 1
     }
 
-    # 2. The newest one with a published Release that is not a pre-release (at most 5 looked at).
+    # 2. The newest one with a published Release that is not a pre-release and whose commit is on
+    #    main (at most 5 looked at).
     $picked = $null
     foreach ($v in @($versions | Select-Object -First 5)) {
         $tag = "bootstrap-v$v"
@@ -108,6 +110,16 @@ function Invoke-BlueStepInstall {
             return 1
         }
         if ($rel.draft -or $rel.prerelease) { Write-Host "  $tag is a draft or marked pre-release: skipped."; continue }
+        # The tag's commit must be on main: CI tags only what a reviewed merge put there, so a
+        # tag pushed by hand from another branch is never run. main...tag has ahead_by 0 exactly
+        # when main already holds the tag's commit.
+        try {
+            $cmp = (Get-Text "$api/compare/main...$tag") | ConvertFrom-Json
+        } catch {
+            Stop-ApiError $_ "whether $tag is on the main branch"
+            return 1
+        }
+        if ($null -eq $cmp.ahead_by -or [int]$cmp.ahead_by -ne 0) { Write-Host "  $tag is not on the main branch: skipped."; continue }
         $picked = [string]$v
         break
     }

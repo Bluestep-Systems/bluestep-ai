@@ -19,6 +19,7 @@ const TAGS = {
   '1.11.0': 'prerelease', // pulled back
   '1.12.0': 'none',
   '1.13.0': 'draft',
+  '1.14.0': 'offmain', // a published Release on a tag pushed by hand: its commit is not on main
 };
 // A version whose script names another version: the launcher must refuse it.
 const MISMATCH = process.env.FAKE_MISMATCH === '1';
@@ -50,6 +51,11 @@ const server = createServer((req, res) => {
     const state = TAGS[m[1]];
     if (!state || state === 'none') return send(404, JSON.stringify({ message: 'Not Found' }));
     return send(200, JSON.stringify({ tag_name: `bootstrap-v${m[1]}`, draft: state === 'draft', prerelease: state === 'prerelease' }));
+  }
+  m = /^\/api\/compare\/main\.\.\.bootstrap-v(\d+\.\d+\.\d+)$/.exec(url.pathname);
+  if (m && TAGS[m[1]]) {
+    const off = TAGS[m[1]] === 'offmain';
+    return send(200, JSON.stringify({ status: off ? 'diverged' : 'behind', ahead_by: off ? 2 : 0, behind_by: 4 }));
   }
   m = /^\/raw\/bootstrap-v(\d+\.\d+\.\d+)\/bootstrap\/bootstrap\.ps1$/.exec(url.pathname);
   if (m && TAGS[m[1]]) return send(200, stub(m[1]), 'text/plain');

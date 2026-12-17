@@ -257,7 +257,8 @@ then tags `bootstrap-v<version>` and cuts its Release with the hashes.
 
 **The launcher.** [`install.ps1`](install.ps1) is what the one-line command runs, from `main`. It
 lists the `bootstrap-v*` tags, takes the newest one whose Release is published and not marked
-pre-release, and runs that tag's `bootstrap.ps1`. So a new release reaches every new user as soon
+pre-release and whose commit is on `main` (so a tag someone pushed by hand from another branch is
+never run), and runs that tag's `bootstrap.ps1`. So a new release reaches every new user as soon
 as its Release exists, with no page to edit. **To pull a bad release back:** open its Release on
 GitHub, tick "Set as a pre-release" and save; the launcher then runs the one before it. Untick it
 to put it back. If the newest published version does not have an option the user passed, the

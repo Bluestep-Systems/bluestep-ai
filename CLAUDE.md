@@ -77,7 +77,7 @@ conversationally.
   SHA-256 in `plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json`, the one file the
   skills also read minimums from. The user runs it; an agent hands it over, never runs it. The
   line people paste runs `bootstrap/install.ps1` from `main`, a launcher that picks the newest
-  `bootstrap-v*` tag whose Release is not a pre-release, so no page names a version (marking a
+  `bootstrap-v*` tag whose Release is not a pre-release and whose commit is on `main`, so no page names a version (marking a
   Release pre-release pulls it back); test it with `tools/bootstrap-test/launcher-test.ps1`. A change
   under `bootstrap/**` (except `install.ps1`, which has no version) or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
 - **The gateway token comes from b6p.** `.mcp.json` sets `headersHelper` to `mcp/b6p-mcp-headers`

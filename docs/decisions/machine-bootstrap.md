@@ -278,7 +278,8 @@ IT"; 1 when an item failed or the run stopped early.
 16. **A launcher, so the one-liner carries no version (1.6.0).** `bootstrap/install.ps1`, served
     from `main`, is what the documented line runs. It lists the `bootstrap-v*` tags (GitHub API,
     `git/matching-refs`), takes the newest whose Release is published and not a pre-release
-    (`releases/tags/<tag>`), downloads that tag's `bootstrap.ps1`, checks that its
+    (`releases/tags/<tag>`) and whose commit is on `main` (`compare/main...<tag>` with
+    `ahead_by` 0), downloads that tag's `bootstrap.ps1`, checks that its
     `$ScriptVersion` is the tag's version, and runs it with the options it was given. The script
     still loads `tool-versions.json` from its own tag, so the two never mix, and `bootstrap.ps1`
     from `main` is never run. GitHub's `releases/latest` is no use here: the repo's "Latest" is
@@ -289,6 +290,10 @@ IT"; 1 when an item failed or the run stopped early.
     file. A change to `install.ps1` alone needs no `version.json` bump: it belongs to no tag.
     **Pulling a release back** is marking its Release as pre-release: no tag moves and no PR.
     Every new user gets a new release at once, so that switch is the control. The launcher
+    The `main` check is there because CI tags only what a reviewed merge put on `main`, while a
+    tag and a Release can be made by hand by anyone with push rights; without it such a tag
+    would reach every new user. It does not replace the tag ruleset below, which also keeps the
+    existing tags from being moved. The launcher
     lives on `main` because a merge to `main` already decides what is tagged, so it adds no new
     trust, and a fix to it reaches every page; the cost is that a launcher change is live at
     merge, so it stays small and `tools/bootstrap-test/launcher-test.ps1` runs it in CI against
