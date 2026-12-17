@@ -114,6 +114,12 @@ verification waves `check on 20` / `Rejected fix`.
   `bluestep-tools-v0.42.0`; the older `plugin-v*` tags count as bluestep-tools releases).
 - **Wont-fix is a human verdict** — the skill may propose it in step 5, never apply it without
   the user having seen that specific line.
+- **Always-on rules hold mechanical, checkable invariants only.** An `[add rule]` or
+  `[change rule]` ask for the scaffolded AGENTS.md rules or an agent prompt is split: platform
+  knowledge that has been verified goes to the Docs (a gotcha only for what the Docs lack), and guidance
+  that depends on context only the prompt author has (for example, which sibling component is the
+  validated reference) is proposed as wont-fix, pointing the reporter to their prompt, the spec's
+  design or their project's own AGENTS.md. Fuzzy advice beside sharp rules weakens the rules.
 - One approval gate (step 5) covers the batch; anything discovered after it goes into a second
   plan, not an unreviewed write.
 
