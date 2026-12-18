@@ -3,6 +3,15 @@
 All notable changes to the `bluestep-one` plugin are documented here. The other plugins in this
 repo keep their own changelogs; the root `CHANGELOG.md` lists them.
 
+## [0.5.1] — 2026-12-18
+
+### Fixed
+
+- **The tab guard no longer holds a change for a card you cannot see.** When the session is also open
+  on a phone or tablet through Remote Control (or in VS Code), the guard skips its card and asks
+  through Claude Code's own prompt, which reaches every device. Before, a save waited 10 minutes for
+  the desktop card and then was refused. At the desktop alone, the card shows as before.
+
 ## [0.5.0] — 2026-12-16
 
 ### Changed
