@@ -41,10 +41,17 @@ type World = {
 // The world one test runs in. `tabs` is what the browser's tab list answers; undefined makes that
 // read fail, as when the pane is closed. `noPane` places no pane, so the card takes the band;
 // `noSurface` is a session the app is not showing: the pane waits to be drawn. `noNotify` sends
-// no system notification.
+// no system notification. `surfaces` names the attached surfaces (default: the desktop app).
 function world(
   on: On,
-  options: { tabs?: { tabId: string; origin: string; isActive?: boolean }[]; noProject?: true; noPane?: true; noSurface?: true; noNotify?: true } = {},
+  options: {
+    tabs?: { tabId: string; origin: string; isActive?: boolean }[]
+    noProject?: true
+    noPane?: true
+    noSurface?: true
+    noNotify?: true
+    surfaces?: string[]
+  } = {},
 ): World {
   const w: World = { opened: [], closed: [], notified: [], notifier: [], ran: [], asks: [], written: new Map(), paneOpen: Promise.resolve() }
   let markOpen = () => {}
@@ -56,7 +63,7 @@ function world(
   })
   mock.clock(on)
   on('session.cwd', () => ({ value: CWD }))
-  on('session.surfaces', () => ({ value: options.noSurface ? [] : (['desktop'] as const) }))
+  on('session.surfaces', () => ({ value: (options.noSurface ? [] : (options.surfaces ?? ['desktop'])) as never }))
   on('fs.exists', (_, e) => ({ value: !options.noProject && unixPath(e.path) === `${CWD}/.claude/bluestep-one.json` }))
   on('fs.read', () => ({ value: JSON.stringify(CONFIG) }))
   // The hold's sleep: a real pause, so the poll lets the press through.
@@ -315,6 +322,30 @@ test('where no pane is placed, the card takes the band above the prompt', async 
   const ran = await call
   await ui.unmount()
   expect(ran.deny).toMatch(/pressed Cancel/)
+})
+
+for (const surfaces of [['desktop', 'mobile'], ['mobile'], ['terminal', 'vscode']]) {
+  test(`with ${surfaces.join(' and ')} attached, the mod holds no card and the app's own prompt asks`, async ($, on) => {
+    const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces })
+    await $.tool.call({ tool: JS, text: SAVE } as never)
+    expect(w.opened).toEqual([])
+    expect(w.notified).toEqual([])
+    expect(w.written.size).toBe(0)
+    expect(w.asks).toEqual([ASK])
+  })
+}
+
+test('with the terminal and the desktop app attached, the card is held as before', async ($, on) => {
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces: ['terminal', 'desktop'] })
+  const call = $.tool.call({ tool: JS, text: SAVE } as never)
+  await w.paneOpen
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'proceed' })
+  const ran = await call
+  await ui.unmount()
+  expect(ran.deny).toBeUndefined()
+  expect(w.opened).toEqual(['tab-guard'])
+  expect(w.asks).toEqual([])
 })
 
 test('outside a project the mod shows no card, and the settings hook asks as before', async ($, on) => {

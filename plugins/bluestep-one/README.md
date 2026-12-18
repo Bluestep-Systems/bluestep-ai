@@ -98,7 +98,9 @@ the tab guard watches those scripts. A script with no GraphQL mutation goes on a
 mutation, a component's build or publish included, is put to you first, because a tab may be signed in to any org and only you can tell a
 test save from a write to a real one. Where mods are on, the mod shows a fuller card first (what
 the script says it saves, the site the tab is on, Proceed or Cancel), and after Proceed the hooks
-do not ask again. `bluestep-tools` has its own tab guard that runs beside this one and honors the
+do not ask again. While the session is also open somewhere the card does not reach (Remote
+Control from a phone or tablet, VS Code), no card is held and Claude Code's own prompt asks
+instead, since that prompt reaches every device. `bluestep-tools` has its own tab guard that runs beside this one and honors the
 same Proceed. The guard reads the script's text, so it is a safety net, not a wall: a mutation
 built at run time is not seen.
 
