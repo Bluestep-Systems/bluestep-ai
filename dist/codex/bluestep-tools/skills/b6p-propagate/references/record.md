@@ -54,7 +54,9 @@ To <target name> (U######) | last run -
 ### Parsing it back
 
 One regex per line kind, tried in this order. Anything that matches none (a note a person
-typed, a `State:` line, a blank line) is kept in place and ignored.
+typed, a `State:` line, a blank line) is kept in place and ignored. Before matching, drop a
+trailing `\r` from each line: a Windows checkout or a tracker may hand the text back with CRLF
+endings, and every pattern ends in `$`. Write the text back with LF.
 
 ```
 version        ^Propagation list v(\d+)$
@@ -130,10 +132,13 @@ show it again.
   [ ] script | <name> | FID <fid> | code + schedule
   ```
 
-- **The label** names the change: lowercase letters, digits and `-`, at most 40 characters, not
-  the name of a file already there. Propose one from the work as the first option of a question,
-  with "Another label" next, so the user confirms it or gives another before anything is written. It is the file name, the `<task>` in `/b6p-propagate <task>`, and the id in the log's
-  `task:<label>` claim.
+- **The label** names the change: lowercase letters, digits and `-`, at most 40 characters.
+  Propose one from the work as the first option of a question, with "Another label" next, so the
+  user confirms it or gives another before anything is written. It is the file name, the `<task>`
+  in `/b6p-propagate <task>`, and the id in the log's `task:<label>` claim.
+- **A label that already names a file:** show that file and ask whether this is the same change.
+  Yes → this change's artifacts are added to that record ("Add a later change" above). No → ask for
+  another label. Never write over a record the user has not confirmed as this change's.
 - **A move with no task** gets a file too: ask for the label before the first target, so a stop
   can be resumed from the file (`plan.md`).
 - **`status`** lists the files there with each one's state and, per target, how many lines are

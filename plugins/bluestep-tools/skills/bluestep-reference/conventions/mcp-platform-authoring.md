@@ -34,8 +34,8 @@ Steps 2–6 are identical everywhere. Only the ends differ:
 | --- | --- | --- |
 | `/spec-execute` | a `[PLATFORM]`-prefixed task | mark `[x]` in `tasks.md`, STOP |
 | `/quick-task` | a small change needs a platform op | none (no checkbox) |
-| `/b6p-propagate` | a step of a propagation or refresh plan (create, wire, config) in one target org | tick that target's lines on the task card |
-| Close-out (`conventions/close-out.md`) | a task card update or a new task, reached from a task skill's last step | none |
+| `/b6p-propagate` | a step of a propagation or refresh plan (create, wire, config) in one target org | tick that target's lines in the change's record ([record.md](../../b6p-propagate/references/record.md)) |
+| Close-out (`conventions/close-out.md`) | a write of the change's record, or a new task, reached from a task skill's last step | none |
 | Free conversation (no skill) | a plain request ("add the `allStaff` query to this component") | none |
 
 **Mark `[x]` only when spec-driven.** Conversationally there is no checkbox — do not invent one.

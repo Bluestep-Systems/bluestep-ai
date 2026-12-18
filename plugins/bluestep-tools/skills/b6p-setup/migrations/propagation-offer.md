@@ -15,10 +15,13 @@ Read-only: two file tests.
 
 1. **The flow is off:** no `.bluestep/project.json` in the project folder or any parent. With one,
    the flow is on and this migration does not detect.
-2. **The project has not answered:** no `.bluestep/propagation-offer.json` in the project folder.
-   With one, the project said "Not now" and is not asked again.
+2. **The project has not answered:** no `.bluestep/propagation-offer.json` in the project folder
+   or any parent, walked up the same way as test 1. With one, the project said "Not now" and is
+   not asked again, also when setup runs from a subfolder.
 
-Detects when both hold. A fresh folder detects too, so the question is part of a first setup.
+Detects when both hold. A fresh folder detects too, so the question is part of a first setup. The
+answer file is not committed unless the user commits it: a fresh clone, or a teammate's copy
+without it, is asked again.
 
 ## Steps
 
@@ -52,8 +55,10 @@ One step, and it **asks**: whether a team builds in one org and updates others i
      ```
 
      Write nothing else. This file turns nothing on: the change-log hook and the close-out look
-     only for `.bluestep/project.json`. It is a project file, meant to be shared like the config,
-     so a teammate or another tool is not asked again. Deleting it brings the question back.
+     only for `.bluestep/project.json`. Write it in the project folder (where `AGENTS.md` is), never in
+     a subfolder the run started from. It is a project file, meant to be shared like the config:
+     committed, a teammate or a fresh clone is not asked again; not committed, they are. Say so in
+     the report. Deleting it brings the question back.
    - **No answer, or the question is dismissed** → write nothing; the next run asks again.
 
 ## Under `--all`
