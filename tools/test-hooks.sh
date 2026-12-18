@@ -1707,6 +1707,24 @@ echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath
 rpc "project-scope install for another project does not count" msg acme-rules@acme
 echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath":"'"$RT/p"'"}],"other@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
 rpc "project-scope install for this project counts → silent" silent
+# Windows: projectPath is stored as C:\\Users\\..., sometimes with a lowercase drive; the project dir arrives either way.
+winpp() { echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath":"'"$1"'"}],"other@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"; }
+rpcw() { # name expected project-dir — like rpc, with CLAUDE_PROJECT_DIR set to a Windows-style path
+  local out rc; out=$(cd "$RT/w" && CLAUDE_PROJECT_DIR="$3" CLAUDE_CONFIG_DIR="$RT/h" sh "$RPC" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && { { [ "$2" = silent ] && [ -z "$out" ]; } || { [ "$2" = msg ] && [[ "$out" == *acme-rules@acme* ]]; }; }; then echo "  PASS  $1"; pass=$((pass+1)); else echo "  FAIL  $1 — rc=$rc: ${out:0:160}"; fail=$((fail+1)); fi
+}
+# A Windows-style project dir cannot exist here, so the dirs are relative to $RT/w and named like the Windows paths
+# (a backslash is an ordinary filename character on Linux and macOS); the hook reads settings.json through them.
+mkdir -p "$RT/w/C:/Users/dev/proj/.claude" && mkdir -p "$RT/w/"'C:\Users\dev\proj/.claude' "$RT/w/"'C:\Users\dev\proj\/.claude'
+for wd in 'C:/Users/dev/proj' 'C:\Users\dev\proj' 'C:\Users\dev\proj\'; do echo '{"enabledPlugins":{"acme-rules@acme":true}}' > "$RT/w/$wd/.claude/settings.json"; done
+winpp 'C:\\Users\\dev\\proj'
+rpcw "Windows: backslash projectPath, backslash project dir → silent" silent 'C:\Users\dev\proj'
+rpcw "Windows: backslash projectPath, forward-slash project dir → silent" silent 'C:/Users/dev/proj'
+winpp 'c:\\Users\\dev\\proj'
+rpcw "Windows: lowercase drive in projectPath, uppercase in project dir → silent" silent 'C:\Users\dev\proj\'
+winpp 'C:\\Users\\dev\\other'
+rpcw "Windows: project-scope install for another Windows project does not count" msg 'C:\Users\dev\proj'
+echo '{"enabledPlugins":{"acme-rules@acme":true,"other@acme":true}}' > "$RT/p/.claude/settings.json"
 echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"user"}],"other@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
 echo '{"enabledPlugins":{"acme-rules@acme":false}}' > "$RT/p/.claude/settings.local.json"
 rpc "switched off in settings.local.json → warns, names it" msg acme-rules@acme "settings.local.json"
@@ -1724,7 +1742,7 @@ rpc "no installed_plugins.json at all → warns" msg acme-rules@acme
 for parser in jq python3 python node; do
   command -v "$parser" >/dev/null 2>&1 || { echo "  SKIP  parser $parser not installed"; continue; }
   RB=$(mktemp -d); for t in sh awk grep cat printf sed "$parser"; do ln -s "$(command -v $t)" "$RB/$t" 2>/dev/null; done
-  out=$(CLAUDE_PROJECT_DIR="$RT/p" CLAUDE_CONFIG_DIR="$RT/h" PATH="$RB" "$BASH_BIN" "$RPC" 2>&1); rc=$?
+  out=$(CLAUDE_PROJECT_DIR="$RT/p" CLAUDE_CONFIG_DIR="$RT/h" PATH="$RB:/usr/bin" "$BASH_BIN" "$RPC" 2>&1); rc=$?
   if [ "$rc" = 0 ] && [[ "$out" == *'"systemMessage"'* ]]; then echo "  PASS  parser $parser alone on PATH reads the files and warns"; pass=$((pass+1)); else echo "  FAIL  parser $parser alone: rc=$rc ${out:0:100}"; fail=$((fail+1)); fi
   rm -rf "$RB"
 done
@@ -1733,6 +1751,7 @@ echo '{"enabledPlugins":{"off-one@acme":false}}' > "$RT/p/.claude/settings.local
 mkdir -p "$RT/h/plugins"; echo '{"plugins":{"off-one@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
 out=$(CLAUDE_PROJECT_DIR="$RT/p" CLAUDE_CONFIG_DIR="$RT/h" sh "$RPC" 2>&1)
 if [[ "$out" == *"claude plugin install acme-rules@acme --scope user"* && "$out" == *'remove the enabledPlugins entry \"off-one@acme\"'* && "$out" != *"bad id"* && "$out" != *"install bad"* && "$out" != *"install id"* && "$out" != *"install x@acme"* ]]; then echo "  PASS  message carries the real install command per missing plugin and the key to remove; a bad id is in no command"; pass=$((pass+1)); else echo "  FAIL  commands in the message: ${out:0:300}"; fail=$((fail+1)); fi
+if [[ "$out" != *"wait for their answer"* && "$out" == *"carry on"* ]]; then echo "  PASS  the model is told to carry on, never to wait for an answer"; pass=$((pass+1)); else echo "  FAIL  the context still tells the model to wait: ${out:0:300}"; fail=$((fail+1)); fi
 rm -rf "$RT"
 
 echo

@@ -14,5 +14,5 @@ quoted phrase would always be found. Declare the plugin itself in .claude/settin
 This project's rules for <what they cover, in a few words> come from the `<plugin-name>@<marketplace>` plugin, which loads
 them when a session starts. Before any other work, look in your context for rules about <what they cover>. Do not go by this
 section: it is not those rules. If you find none, say first, in one line, that the plugin is not loaded, and that
-`/b6p-setup` shows what to fix. Then wait for the user's answer before doing anything else.
+`/b6p-setup` shows what to fix. Then carry on with what the user asked.
 -->

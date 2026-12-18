@@ -33,10 +33,21 @@ kit solves it once, generically.
    into the project (committed, like the git client-data hooks) and register it under `hooks.SessionStart` in the project's
    `.claude/settings.json`, so it runs for a teammate with no plugin at all. It reads the declared `enabledPlugins`,
    `.claude/settings.local.json` and `installed_plugins.json`; when a declared plugin is not installed or is switched off it
-   prints JSON with `systemMessage` (shown to the person) and `hookSpecificOutput.additionalContext` (for Claude). POSIX sh, any of
-   jq, python3, python or node for parsing, silent when all is well, fails open and always exits 0: a warning, not a guardrail.
-   Opt-in, offered by the migration below; new projects' settings stay hook-free.
-7. **The block is not "rules to move".** The `rules-file-bridge` migration leaves it in `CLAUDE.md`.
+   prints JSON with `systemMessage` (shown to the person, with the real `claude plugin install` command) and
+   `hookSpecificOutput.additionalContext` (for Claude). POSIX sh, any of jq, python3, python or node for parsing, silent when
+   all is well, fails open and always exits 0: a warning, not a guardrail. **It warns and the session carries on**: it never
+   tells Claude to wait for an answer, because it runs on every start, including `claude -p` and scheduled runs, and a missing
+   LSP or tooling plugin must not stall unattended work. It words the gap accurately (the declared plugins are not loaded, so
+   what they add may be missing), since it cannot know which plugin carries rules. The project path is compared after
+   normalising `\` and the drive letter, because Windows stores `C:\\Users\\...`. Opt-in, offered by the migration below;
+   new projects' settings stay hook-free.
+5. **Only the team's rules plugin gets the `CLAUDE.md` block, and the answer is recorded.** The migration skips every plugin from
+   the `bluestep` marketplace (BlueStep's own, owned by setup), asks once which remaining declared plugin carries the team's
+   rules, and writes the answer into `CLAUDE.md` as a marker line: `<!-- required-plugins-check -->` before the block, or
+   `<!-- required-plugins-check: none -->` when none does, or `<!-- required-plugins-check: no-hook -->` for a declined hook.
+   The marker lives in the project, committed, so the question is not repeated for anyone and the migration's "done when" can be
+   met. The guidance comment in the template starts `<!-- required-plugins-check: optional.` and is not a marker.
+6. **The block is not "rules to move".** The `rules-file-bridge` migration leaves it in `CLAUDE.md`.
 
 ## Alternatives
 

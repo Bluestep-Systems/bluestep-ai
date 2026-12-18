@@ -10,7 +10,7 @@
 # .claude/settings.local.json (a false there switches one off for this person) and the machine's
 # installed_plugins.json. When a declared plugin is not installed or is switched off it prints one
 # JSON object: systemMessage (shown to the person) and additionalContext (for the model).
-# Silent when all is well. Never blocks: it is a warning, not a guardrail, so it always exits 0
+# Silent when all is well. Never blocks and never asks the session to stop: it is a warning, not a guardrail, so it always exits 0
 # and says nothing when no JSON parser (jq, python3, python, node) runs.
 # POSIX sh; paths are never executed; plugin ids that are not plain words are skipped.
 
@@ -48,11 +48,16 @@ tab=$(printf '\t')
 declared=$(flatten "$proj/.claude/settings.json" | awk -F"$tab" '$1 ~ /^enabledPlugins\|/ && $2 == "true" { sub(/^enabledPlugins\|/, "", $1); print $1 }')
 [ -n "$declared" ] || exit 0
 off=$(flatten "$proj/.claude/settings.local.json" | awk -F"$tab" '$1 ~ /^enabledPlugins\|/ && $2 == "false" { sub(/^enabledPlugins\|/, "", $1); print $1 }')
-installed=$(flatten "$cfg/plugins/installed_plugins.json" | awk -F"$tab" -v proj="$proj" '
+# The project path goes in through ENVIRON, not `awk -v`, which would read the backslashes of a Windows path as
+# escapes. Both sides are normalised the same way: \ becomes /, a /c/ prefix becomes c:/, the drive letter is
+# lowercased, trailing slashes go (installed_plugins.json stores C:\\Users\\..., sometimes with a lowercase c:).
+installed=$(flatten "$cfg/plugins/installed_plugins.json" | PROJ="$proj" awk -F"$tab" '
+  function norm(s) { gsub(/\\/, "/", s); if (s ~ /^\/[A-Za-z]\//) s = substr(s, 2, 1) ":" substr(s, 3)
+    if (s ~ /^[A-Za-z]:/) s = tolower(substr(s, 1, 1)) substr(s, 2); sub(/\/+$/, "", s); return s }
   $1 ~ /^plugins\|/ { split($1, a, "|"); id = a[2]; row = id "|" a[3]; f = a[4]
     if (f == "scope") scope[row] = $2; if (f == "projectPath") pp[row] = $2; ids[row] = id }
-  END { sub(/\/+$/, "", proj)
-    for (r in ids) { s = scope[r]; p = pp[r]; sub(/\/+$/, "", p)
+  END { proj = norm(ENVIRON["PROJ"])
+    for (r in ids) { s = scope[r]; p = norm(pp[r])
       if (s == "user" || ((s == "project" || s == "local") && (p == "" || p == proj))) print ids[r] } }')
 
 missing=""; disabled=""
@@ -67,7 +72,7 @@ unset IFS
 missing=${missing# }; disabled=${disabled# }
 [ -n "$missing$disabled" ] || exit 0
 
-msg="This project needs plugins that are not loaded, so its team rules are not in this session."
+msg="This project declares plugins that are not loaded in this session, so what they add (rules, tools) may be missing."
 if [ -n "$missing" ]; then
   cmds=""; for id in $missing; do cmds="$cmds claude plugin install $id --scope user;"; done
   msg="$msg Not installed: $missing. Run:${cmds} the project's .claude/settings.json names the marketplace if it is not registered yet."
@@ -77,6 +82,6 @@ if [ -n "$disabled" ]; then
   msg="$msg Switched off for you in .claude/settings.local.json: remove the enabledPlugins entry${keys%,}."
 fi
 msg="$msg Then start a new session; /b6p-setup shows the details."
-ctx="Before any other work, tell the user in one line that these project plugins are not loaded and the project's rules from them are missing in this session. Not installed: ${missing:-none}. Switched off in .claude/settings.local.json: ${disabled:-none}. Then wait for their answer."
+ctx="In your first reply, tell the user in one line that these plugins the project declares are not loaded, so what they add may be missing in this session. Not installed: ${missing:-none}. Switched off in .claude/settings.local.json: ${disabled:-none}. Then carry on with what the user asked; do not wait for an answer."
 printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$msg" "$ctx"
 exit 0
