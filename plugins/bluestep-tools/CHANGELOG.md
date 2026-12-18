@@ -11,6 +11,24 @@ Entries before 0.42.0 were written when this was the repo's only changelog and t
 
 This project follows [Semantic Versioning](https://semver.org/). While the major version is `0.x`, every minor bump (`0.1.x` → `0.2.0`) may contain breaking changes — that is the SemVer convention for pre-1.0 packages.
 
+## [plugin 0.66.0] — 2026-12-18
+
+> **Hooks changed:** Codex users must re-trust the plugin's hooks after updating, or the
+> guardrails silently stop running.
+
+### Changed
+
+- **`/b6p-setup` names every `b6p` copy when they differ.** The npm global folder, a Node version manager's folder and a standalone binary can each hold one, and the user's terminal may run a different copy than the agent's shell. The setup still judges the copy its own shell runs (the one the other skills use), and when other copies show a different version it lists each path and version and hands over the update for the copy that is too old.
+- **The Windows setup line has no version in it, and `/b6p-setup` hands over that line.** `irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1 | iex` runs a small launcher that finds the newest published bootstrap and runs it, so the line never goes out of date. Until now the skill still handed over `bootstrap-v1.5.0`, which installs `b6p` 1.8.0, below the skills' own minimum.
+- **Setup installs `b6p` 1.14.0 and Node.js 26.15.1, and the Node.js minimum is 24.** `tool-versions.json` carries the new download URLs, SHA-256 and npm integrity. Node.js 24 is what `b6p` from npm needs. Bootstrap 1.6.0 also brings the tools it installed itself (Node.js, `gh`, `b6p`) up to these versions when you run it again; a copy you installed yourself is still left alone.
+- **One answer to "update my `b6p`".** `/b6p-setup` looks at where the `b6p` that runs lives: the bootstrap's copy is updated by running the setup line again; an npm copy with `npm i -g @bluestep-systems/b6p-cli@latest`, and only when Node.js is 24 or newer (on an older Node.js that command installs a `b6p` that refuses to start); any other binary from the releases page. `/b6p-push` now sends you to `/b6p-setup` for it instead of naming a command of its own.
+- **The GitHub sign-in can be skipped.** Bootstrap 1.6.0 asks before it starts (`S` skips), `Esc` stops it while it waits for the browser, and `-SkipGitHub` skips only that step. The BlueStep sign-in and the public plugins still run; `one-tools` is not offered without a GitHub sign-in. `/b6p-setup` says so when it hands the line over.
+
+### Fixed
+
+- **Codex on Windows: a broken python ahead of a working one no longer blocks every edit.** The Codex guardrail hook now tries every copy of jq, python3, python and node on PATH, not just the first, so a Microsoft Store alias no longer hides a real Python. When none of them can read the call, the message now names each one and says whether it is missing, does not run, or ran but could not read the call.
+- **Windows: the edit guardrail blocks `declarations\` and `draft\.git\` again when jq is a native Windows program.** With a `jq.exe` from winget, scoop or choco first on PATH, Git Bash rewrote the `/` in the hook's jq filter into the Git install folder, so a path written with backslashes never matched and the edit went through. Edits to `B.d.ts`, `scriptlibrary.d.ts`, `Globals.d.ts` and `.b6p-build.json` were still blocked. The hooks now turn that rewriting off for every jq call. Machines without jq, or with the jq that ships in MSYS2, were not affected.
+
 ## [plugin 0.65.4] — 2026-12-16
 
 ### Changed
