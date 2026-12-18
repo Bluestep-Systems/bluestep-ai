@@ -152,6 +152,16 @@ async function targetOf($: $, server: string, input: Record<string, unknown>, sc
   return { origin: tabId ? originOf(list?.urls[tabId] ?? '') : undefined }
 }
 
+// Whether a surface the card does not reach is attached. A failed read counts as none, so the
+// card is held as it was before this check.
+async function isAnsweredElsewhere($: $): Promise<boolean> {
+  try {
+    return (await $.session.surfaces()).some((s) => !CARD_SURFACES.has(s))
+  } catch {
+    return false
+  }
+}
+
 // ---- Holding a call ----------------------------------------------------------------------------
 
 // The answer pressed for each held call. A module variable: a hot reload in the middle of a hold
@@ -167,14 +177,14 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
   const scripts = scriptsOf(tool, input) as string[]
   const changing = scripts.filter((s) => (classify(s) as 'none' | 'other') !== 'none')
   if (changing.length === 0) return 'pass'
+  const summaries = changing.map((s) => summaryOf(s) as string | undefined)
+  // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
+  // Asked even where no card is held: the app's own prompt shows the script, comment first.
+  if (summaries.includes(undefined)) return 'unsaid'
   // Someone may be driving the session from a surface the card does not reach: no card, and the
   // settings hooks ask through the app's own prompt there. An empty list (no surface attached
   // yet) keeps the card, which waits to be drawn.
-  if ((await $.session.surfaces()).some((s) => !CARD_SURFACES.has(s))) return 'pass'
-
-  const summaries = changing.map((s) => summaryOf(s) as string | undefined)
-  // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
-  if (summaries.includes(undefined)) return 'unsaid'
+  if (await isAnsweredElsewhere($)) return 'pass'
   // One card at a time.
   if ((await read($, held)) !== null) return 'pass'
 
@@ -204,6 +214,9 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
     const startedAt = await $.clock.now()
     while (!decisions.has(toolUseId)) {
       if ((await $.clock.now()) - startedAt > HOLD_LIMIT_MS) return 'timeout'
+      // A phone or VS Code that attaches while the card waits would never see it: let the app's
+      // own prompt ask there instead.
+      if (await isAnsweredElsewhere($)) return 'pass'
       // Time inside a $ call does not count against the hook's 10 s; node is there, the
       // plugin's settings hooks run on it.
       await $.process.run(['node', '-e', 'setTimeout(() => {}, 250)'], { timeoutMs: 5000 })

@@ -95,14 +95,16 @@ or Codex is not checked.
 
 The agent's own GraphQL calls (probes, `--clone`'s create) go to `/gql` from a signed-in tab, and
 the tab guard watches those scripts. A script with no GraphQL mutation goes on as usual. Any
-mutation, a component's build or publish included, is put to you first, because a tab may be signed in to any org and only you can tell a
-test save from a write to a real one. Where mods are on, the mod shows a fuller card first (what
-the script says it saves, the site the tab is on, Proceed or Cancel), and after Proceed the hooks
-do not ask again. While the session is also open somewhere the card does not reach (Remote
-Control from a phone or tablet, VS Code), no card is held and Claude Code's own prompt asks
-instead, since that prompt reaches every device. `bluestep-tools` has its own tab guard that runs beside this one and honors the
-same Proceed. The guard reads the script's text, so it is a safety net, not a wall: a mutation
-built at run time is not seen.
+mutation, a component's build or publish included, is put to you first, because a tab may be
+signed in to any org and only you can tell a test save from a write to a real one. Where mods are
+on, the mod shows a fuller card first (what the script says it saves, the site the tab is on,
+Proceed or Cancel), and after Proceed the hooks do not ask again. The card shows only in the
+desktop app and the terminal: while the session is also open somewhere else (Remote Control from a
+phone or tablet, VS Code), no card is held and Claude Code's own prompt asks instead, since that
+prompt reaches every device. It is plainer, and shows the script, its opening comment first.
+`bluestep-tools` has its own tab guard that runs beside this one and honors the same Proceed. The
+guard reads the script's text, so it is a safety net, not a wall: a mutation built at run time is
+not seen.
 
 ## Contents
 

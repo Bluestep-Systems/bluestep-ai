@@ -50,6 +50,7 @@ function world(
     noPane?: true
     noSurface?: true
     noNotify?: true
+    // Read on every call, so a test may attach one mid-hold.
     surfaces?: string[]
   } = {},
 ): World {
@@ -335,18 +336,40 @@ for (const surfaces of [['desktop', 'mobile'], ['mobile'], ['terminal', 'vscode'
   })
 }
 
-test('with the terminal and the desktop app attached, the card is held as before', async ($, on) => {
-  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces: ['terminal', 'desktop'] })
+test('a phone that attaches while the card waits ends the hold, and the app\'s own prompt asks', async ($, on) => {
+  const surfaces = ['desktop']
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces })
   const call = $.tool.call({ tool: JS, text: SAVE } as never)
   await w.paneOpen
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'proceed' })
-  const ran = await call
-  await ui.unmount()
-  expect(ran.deny).toBeUndefined()
+  surfaces.push('mobile')
+  await call
   expect(w.opened).toEqual(['tab-guard'])
+  expect(w.closed).toEqual(['tab-guard'])
+  expect(w.written.size).toBe(0)
+  expect(w.asks).toEqual([ASK])
+})
+
+test('with a phone attached, a changing script with no opening comment still goes back to Claude', async ($, on) => {
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces: ['mobile'] })
+  expect((await $.tool.call({ tool: JS, text: BARE_SAVE } as never)).deny).toBe(UNSAID)
+  expect(w.opened).toEqual([])
   expect(w.asks).toEqual([])
 })
+
+for (const surfaces of [['terminal'], ['terminal', 'desktop']]) {
+  test(`with only ${surfaces.join(' and ')} attached, the card is held as before`, async ($, on) => {
+    const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], surfaces })
+    const call = $.tool.call({ tool: JS, text: SAVE } as never)
+    await w.paneOpen
+    const ui = await $.ui.mount({ ...PANE, surface: surfaces[0] as 'terminal' })
+    await ui.press({ key: 'proceed' })
+    const ran = await call
+    await ui.unmount()
+    expect(ran.deny).toBeUndefined()
+    expect(w.opened).toEqual(['tab-guard'])
+    expect(w.asks).toEqual([])
+  })
+}
 
 test('outside a project the mod shows no card, and the settings hook asks as before', async ($, on) => {
   const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }], noProject: true })
