@@ -1,7 +1,7 @@
 {
   "name": "bluestep-one",
   "description": "Build BlueStep One components on Claude Code: set up a component workspace, then build, publish and check a component one gate at a time (fresh types, type check and tests, copies, required fields, direct GraphQL calls, draft push, build and publish with b6p component, served-sha, UX and design checks), with an on-demand BlueStep One reference, a push guard that stops a component sending its own GraphQL, and a tab guard for browser GraphQL calls. Needs bluestep-tools.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "types": "./types/index.d.ts",
   "author": { "name": "BlueStep Systems" },
   "dependencies": [{ "name": "bluestep-tools", "version": ">=0.52.0" }]
