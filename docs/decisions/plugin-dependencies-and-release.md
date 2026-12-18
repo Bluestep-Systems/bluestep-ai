@@ -78,7 +78,7 @@ Dependency ranges can only name versions that have a `--v` tag, so a one-off `wo
 job, `backfill-dep-tags.yml`, creates them for released versions: bluestep-tools from 0.52.0 (the
 oldest floor a dependency names) and **every** version of the other plugins, each on the same
 commit as its `-v` tag, annotated, never forced. The `push` input defaults to false, which only
-lists what it would create. A PR deletes the workflow after the run is checked.
+lists what it would create. A PR deleted the workflow after the run was checked.
 
 ### 4. `crossTool` moves out of `plugin.json`
 
