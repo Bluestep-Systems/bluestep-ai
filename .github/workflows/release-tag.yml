@@ -333,19 +333,27 @@ jobs:
 
           ## Windows (PowerShell)
 
-          One-liner:
+          One-liner. It has no version in it: it runs the newest published bootstrap, which is this one until a newer Release exists:
 
           \`\`\`powershell
-          irm $url_ps1 | iex
+          irm $BS_RAW/main/bootstrap/install.ps1 | iex
           \`\`\`
 
           With options (\`iex\` cannot pass parameters; a script block can):
 
           \`\`\`powershell
-          & ([scriptblock]::Create((irm $url_ps1))) -DryRun
+          & ([scriptblock]::Create((irm $BS_RAW/main/bootstrap/install.ps1))) -DryRun
           \`\`\`
 
-          Download, check the hash, read, run:
+          To run exactly this version, also when a newer one is out (for a test, or to go back to it):
+
+          \`\`\`powershell
+          irm $url_ps1 | iex
+          \`\`\`
+
+          To pull this release back, edit it and tick "Set as a pre-release": the one-liner then runs the release before it.
+
+          Download, check the hash, read, run (this version):
 
           \`\`\`powershell
           irm $url_ps1 -OutFile bootstrap.ps1

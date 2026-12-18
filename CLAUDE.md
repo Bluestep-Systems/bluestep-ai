@@ -34,7 +34,7 @@ tools/gen-cross-tool/             ← the generator over plugins/* — npm run g
   cross-tool.json                 ← `crossTool` per plugin: true → Cursor/Codex, false → Claude Code only
 tools/release/                    ← release.mjs: `check` (CI fragment gate), `prepare` (release PR); copied into the internal plugin repo
 changes/<plugin>/<slug>.md        ← changelog fragments, outside plugins/ so they never ship (format: changes/README.md)
-bootstrap/                        ← bootstrap.ps1, the machine setup the user runs; bootstrap-v* tags from version.json
+bootstrap/                        ← bootstrap.ps1, the machine setup the user runs, and install.ps1, the launcher the pasted line runs; bootstrap-v* tags from version.json
 dist/{cursor,codex}/<name>/       ← GENERATED per crossTool plugin, committed, never hand-edited
 .github/workflows/                ← ci.yml, release-tag.yml, publish.yml (manual-tag path)
 ```
@@ -75,8 +75,11 @@ conversationally.
   code (it is silent and exits 0) → `docs-and-plugin-reference.md`.
 - **Machine bootstrap.** `bootstrap/bootstrap.ps1` installs the tools per user at the versions and
   SHA-256 in `plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json`, the one file the
-  skills also read minimums from. The user runs it; an agent hands it over, never runs it. A change
-  under `bootstrap/**` or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
+  skills also read minimums from. The user runs it; an agent hands it over, never runs it. The
+  line people paste runs `bootstrap/install.ps1` from `main`, a launcher that picks the newest
+  `bootstrap-v*` tag whose Release is not a pre-release and whose commit is on `main`, so no page names a version (marking a
+  Release pre-release pulls it back); test it with `tools/bootstrap-test/launcher-test.ps1`. A change
+  under `bootstrap/**` (except `install.ps1`, which has no version) or to that file needs a `bootstrap/version.json` bump. → `machine-bootstrap.md`
 - **The gateway token comes from b6p.** `.mcp.json` sets `headersHelper` to `mcp/b6p-mcp-headers`
   (finds `b6p`, runs `b6p auth mcp-headers`, b6p 1.8.0+); the static `${B6PT_TOKEN:-}` header beside it
   is Claude Code's fallback for one release only. The Codex emitter turns the helper into an
