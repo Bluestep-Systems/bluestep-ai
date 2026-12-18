@@ -16,13 +16,15 @@ asset filenames only.
 | 2 | `rules-template` | "rules file is out of date" | `AGENTS.md`'s marker version is below the shipped template's, or it has no `<!-- bluestep-tools rules-template N -->` marker at all while carrying B6P rules. | `rules-template.md` | No project detects for a full release cycle. |
 | 3 | `project-settings` | "settings are missing N keys" (or "one setting differs from the current default", or "the marketplace still points at the repo's old name") | The project's settings file for this tool is missing a key `/b6p-setup` step 2b writes, holds one in a shape a later release replaced, or registers the `bluestep` marketplace from the repo's old name. | `project-settings.md` | Every project has the keys, or has declined them. The old-name clause: no project detects it for a full release cycle. |
 | 4 | `phi-guard` | "commits are not checked for client data" / "the client-data check is out of date" / "this clone does not run the client-data check" | A git work tree, and `scripts/hooks/` lacks one of its four copies or one carries a `# bluestep-tools phi-guard N` marker below the shipped `phi-check.sh`'s, or this clone's hooks do not call them, or `.claude/scratch/` is not ignored, or `scripts/hooks/*` is not pinned to LF line endings. | `phi-guard.md` | Never as a whole — it carries the version refresh. |
-| 5 | `codex-agents-payload` | "Codex needs its subagents re-copied" / "Codex needs hooks re-trusted" | Running in Codex, and the agents payload copy or hook trust has not been redone since the last release that changed a hook definition. | `codex-agents-payload.md` | Codex trusts hooks and reads bundled subagents without a per-release step. |
+| 5 | `required-plugins-check` | "the session will not say when your team's rules plugin is missing" | Claude Code: `.claude/settings.json` enables a plugin whose key does not end in `@bluestep`, and either `CLAUDE.md` has none of the three marker lines `<!-- required-plugins-check -->`, `<!-- required-plugins-check: none -->`, `<!-- required-plugins-check: no-hook -->` (each alone on its line; the template's commented guidance, which starts `<!-- required-plugins-check: optional.`, is not one), or it has the first, not the third, and `scripts/hooks/required-plugins-check.sh` is missing or older. The `none` line means done. | `required-plugins-check.md` | No project detects for a full release cycle. |
+| 6 | `codex-agents-payload` | "Codex needs its subagents re-copied" / "Codex needs hooks re-trusted" | Running in Codex, and the agents payload copy or hook trust has not been redone since the last release that changed a hook definition. | `codex-agents-payload.md` | Codex trusts hooks and reads bundled subagents without a per-release step. |
 
 Order matters for the first two: content that has just moved into `AGENTS.md` is then an
 un-migrated rules file, so `rules-file-bridge` runs before `rules-template` and the latter
 re-detects on its result. Report a project needing both as one line, not two. `phi-guard` comes
 after the file and settings fixes and before `codex-agents-payload`, which only reports, so the
-note stays last.
+note stays last. `required-plugins-check` (row 5) writes one block, so run it after the settings fixes and the `phi-guard` row, and before that
+note.
 
 **The current template version is data, not prose.** Read the `<!-- bluestep-tools rules-template N -->`
 marker in `${CLAUDE_PLUGIN_ROOT}/skills/b6p-setup/templates/AGENTS.md.template` and compare. A

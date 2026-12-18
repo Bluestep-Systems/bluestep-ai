@@ -1,3 +1,18 @@
 <!-- The project rules live in AGENTS.md (read natively by other agents); Claude Code needs this import. -->
 
 @AGENTS.md
+
+<!-- required-plugins-check: optional. If your team's own rules come from a plugin (an organization rules plugin),
+fill in the block below and remove the comment markers around it, so the session says so when the plugin is not loaded.
+This is a best-effort hint: a model follows it about half the time, so it complements the session-start hook /b6p-setup can add, and does not replace it.
+Keep it in this file: Claude Code reads CLAUDE.md directly, and it fired least often when it sat only in AGENTS.md.
+Describe the rules by what they cover. Never quote the opening words of the rules: this line is in the session too, so a
+quoted phrase would always be found. Declare the plugin itself in .claude/settings.json under enabledPlugins; /b6p-setup checks it.
+
+## Required plugin: <plugin-name>@<marketplace>
+
+This project's rules for <what they cover, in a few words> come from the `<plugin-name>@<marketplace>` plugin, which loads
+them when a session starts. Before any other work, look in your context for rules about <what they cover>. Do not go by this
+section: it is not those rules. If you find none, say first, in one line, that the plugin is not loaded, and that
+`/b6p-setup` shows what to fix. Then carry on with what the user asked.
+-->

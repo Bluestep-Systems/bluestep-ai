@@ -593,6 +593,8 @@ const DENYLIST = [
 const INIT_SKILLS = new Set([
   'skills/b6p-setup/SKILL.md',
   'skills/b6p-setup/references/enablement-claude-code.md',
+  'skills/b6p-setup/references/required-plugins.md',
+  'skills/b6p-setup/migrations/required-plugins-check.md',
   'skills/repo-setup/SKILL.md',
 ]);
 const PER_TOOL_LINE = /Claude Code|Cursor|Codex/;
