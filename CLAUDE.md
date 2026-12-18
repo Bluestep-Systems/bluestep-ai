@@ -103,7 +103,7 @@ conversationally.
   `enabledPlugins`; `/b6p-setup` checks them read-only. Two layers warn when one is not loaded: an optional
   `CLAUDE.md` hint for the one plugin that carries the team's rules (model-followed, about half the time), and an opt-in
   project `SessionStart` hook (`required-plugins-check.sh`, committed in the project) that shows the person a warning for
-  any declared plugin that is not installed or is switched off, and lets the session carry on →
+  any declared non-`@bluestep` plugin that is not installed or is switched off, and lets the session carry on →
   `required-plugins-and-load-check.md`.
 
 ## Editing the plugins

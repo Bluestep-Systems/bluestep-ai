@@ -32,7 +32,7 @@ kit solves it once, generically.
 4. **The deterministic half is a project SessionStart hook.** `/b6p-setup` can ship `scripts/hooks/required-plugins-check.sh`
    into the project (committed, like the git client-data hooks) and register it under `hooks.SessionStart` in the project's
    `.claude/settings.json`, so it runs for a teammate with no plugin at all. It reads the declared `enabledPlugins`,
-   `.claude/settings.local.json` and `installed_plugins.json`; when a declared plugin is not installed or is switched off it
+   `.claude/settings.local.json` and `installed_plugins.json`; when a declared plugin outside the `bluestep` marketplace is not installed or is switched off it
    prints JSON with `systemMessage` (shown to the person, with the real `claude plugin install` command) and
    `hookSpecificOutput.additionalContext` (for Claude). POSIX sh, any of jq, python3, python or node for parsing, silent when
    all is well, fails open and always exits 0: a warning, not a guardrail. **It warns and the session carries on**: it never

@@ -1707,6 +1707,10 @@ echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath
 rpc "project-scope install for another project does not count" msg acme-rules@acme
 echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath":"'"$RT/p"'"}],"other@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
 rpc "project-scope install for this project counts → silent" silent
+echo '{"enabledPlugins":{"core-tools@bluestep":true,"acme-rules@acme":true}}' > "$RT/p/.claude/settings.json"
+echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"
+rpc "a missing @bluestep plugin is not reported (b6p-setup owns those) → silent" silent
+echo '{"enabledPlugins":{"acme-rules@acme":true,"other@acme":true}}' > "$RT/p/.claude/settings.json"
 # Windows: projectPath is stored as C:\\Users\\..., sometimes with a lowercase drive; the project dir arrives either way.
 winpp() { echo '{"version":2,"plugins":{"acme-rules@acme":[{"scope":"project","projectPath":"'"$1"'"}],"other@acme":[{"scope":"user"}]}}' > "$RT/h/plugins/installed_plugins.json"; }
 rpcw() { # name expected project-dir — like rpc, with CLAUDE_PROJECT_DIR set to a Windows-style path

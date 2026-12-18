@@ -64,7 +64,7 @@ missing=""; disabled=""
 nl="
 "; IFS="$nl"
 for id in $declared; do
-  case "$id" in *[!A-Za-z0-9@._-]*|"") continue ;; esac
+  case "$id" in *[!A-Za-z0-9@._-]*|"") continue ;; *@bluestep) continue ;; esac  # @bluestep: /b6p-setup and its migrations own those
   if printf '%s\n' "$off" | grep -Fxq -e "$id"; then disabled="$disabled $id"; continue; fi
   printf '%s\n' "$installed" | grep -Fxq -e "$id" || missing="$missing $id"
 done

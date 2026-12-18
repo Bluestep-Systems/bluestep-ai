@@ -10,7 +10,7 @@ the session half is a best-effort `CLAUDE.md` hint (the commented block in `temp
 ## Claude Code: what the project declares
 
 Read `.claude/settings.json` in the project and take every `enabledPlugins` key whose value is `true` (the keys look like
-`plugin-name@marketplace`). Skip `bluestep-tools@bluestep` and `phi-guard@bluestep`: step 1 and the migrations own them. (The `required-plugins-check` migration skips every `@bluestep` plugin when it asks which one carries the team's rules; this check still reports the others.)
+`plugin-name@marketplace`). Skip `bluestep-tools@bluestep` and `phi-guard@bluestep`: step 1 and the migrations own them. (The `required-plugins-check` migration and its project hook skip every `@bluestep` plugin; this check still reports the others.)
 Read `.claude/settings.local.json` too: a `false` there for the same key turns it off for this person, say so. No such key →
 print one line, "this project declares no plugins of its own", and stop. (Claude Code's own declaration is the one to use;
 there is no second file.)
