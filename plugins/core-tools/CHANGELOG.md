@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 — 2026-12-18
+
+### Changed
+
+- **The `crossTool` flag is removed from the manifest.** It moved to the repo's generator config,
+  `tools/gen-cross-tool/cross-tool.json`, so `plugin.json` holds only Claude Code's own fields. No
+  effect on installed behaviour; nothing to do but update.
+
 ## 0.5.1 — 2026-11-03
 
 **The install line points at the renamed repo, `Bluestep-Systems/bluestep-ai`.** The marketplace
