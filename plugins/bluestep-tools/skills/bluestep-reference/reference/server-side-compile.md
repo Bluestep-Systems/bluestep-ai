@@ -29,8 +29,10 @@ Off-platform apps, "Publish a Vite build"). That setting is the
 script's own, on the platform (set over `/gql`); b6p 1.0 has no flag for it and refuses an
 `externallyBuilt` key in a deploy config (no source given; not re-run here).
 
-On a `b6p script push`, type errors without `noEmitOnError` are warnings: the build still gets a
-manifest and publishes. An error in a `.d.ts` file never counts. b6p 1.0 reports the build's
+On a `b6p script push` the build's diagnostics are warnings: the build still gets a manifest and
+publishes (not re-run here). A plain type error is not reported at all; an import the build cannot
+find is (TS2307), and `--fail-on-type-errors` fails the push on it (BlueStep Docs, b6p user
+manual, "Scripts"). An error in a `.d.ts` file never counts. b6p 1.0 reports the build's
 diagnostics as `typeCheckDiagnostics` (ERROR + WARNING count) and `typeCheckErrors` (no source
 given; not re-run here).
 

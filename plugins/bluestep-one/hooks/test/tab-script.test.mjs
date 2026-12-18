@@ -5,7 +5,7 @@ import { classify, fetchOrigins, mutationTexts } from "../lib/tab-script.mjs";
 test("mutationTexts gives each mutation to its closing brace, quotes put back", () => {
   const script = 'const query = "mutation { saveRow(input: { name: \\"ZZ Test\\" }) { id } }"; fetch("/gql")';
   assert.deepEqual(mutationTexts(script), ['mutation { saveRow(input: { name: "ZZ Test" }) { id } }']);
-  assert.equal(classify(script, new Set()), "other");
+  assert.equal(classify(script), "other");
 });
 
 test("mutationTexts cuts a mutation that never closes", () => {
@@ -39,15 +39,21 @@ test("summaryOf reads the comment a script opens with, and nothing else", async 
   assert.ok(summaryOf("// " + "x".repeat(300), 50).endsWith(" …"));
 });
 
-test("buildsAndPublishes lists each build and publish with its id, in order", async () => {
-  const { buildsAndPublishes } = await import("../lib/tab-script.mjs");
-  const script =
-    'q("mutation { buildCustomComponent(id: \\"900___1\\") { sha } }"); q(`mutation P { publishCustomComponent(id: "900___1") { ... on CustomComponentInterface { publishedSha } } }`)';
-  assert.deepEqual(buildsAndPublishes(script), [
-    { action: "build", id: "900___1" },
-    { action: "publish", id: "900___1" },
-  ]);
-  assert.deepEqual(buildsAndPublishes('q("mutation { saveRow(id: \\"1\\") { id } }")'), []);
+test("classify: a component's build or publish is a mutation like any other; a read is none", () => {
+  assert.equal(classify('q("mutation { buildCustomComponent(id: \\"900___1\\") { sha } }")'), "other");
+  assert.equal(classify('q(`mutation P { publishCustomComponent(id: "900___1") }`)'), "other");
+  assert.equal(classify('q("{ remoteObjects(ids: [\\"1\\"]) { id } }")'), "none");
+  assert.equal(classify("document.title"), "none");
+  // The pattern is global: a second call must not start where the first left off.
+  assert.equal(classify('mutation { a }'), "other");
+  assert.equal(classify('mutation { a }'), "other");
+});
+
+test("classify: a mutation whose space is written escaped (\\n, \\t) is still one", () => {
+  assert.equal(classify('q = "mutation\\n{ save }"'), "other");
+  assert.equal(classify('q = "mutation\\tSave\\n{ save }"'), "other");
+  assert.equal(classify('q = "mutation Save\\r\\n(\\$id: ID!) { save }"'), "other");
+  assert.equal(classify('const word = "mutationally"; f({})'), "none");
 });
 
 test("NOTIFIER builds the system notification from stdin, the text escaped, and takes it back by its tag", async () => {

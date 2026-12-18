@@ -38,32 +38,32 @@ deny() {
 INPUT=$(cat 2>/dev/null) || exit 0
 [ -n "$INPUT" ] || exit 0
 
-# rd <parser> <name|patch> -> the call's tool_name, or the patch text of an
-# apply_patch call, read with <parser>. Codex sends the patch as ONE string in
-# tool_input.command (LIVE, Codex CLI 0.167, 2026-12-08:
+# rd <parser> <exe> <name|patch> -> the call's tool_name, or the patch text of
+# an apply_patch call, read by running <exe> as <parser>. Codex sends the patch
+# as ONE string in tool_input.command (LIVE, Codex CLI 0.167, 2026-12-08:
 # {"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: a/b.ts\n+…"}});
 # input and patch are read too, in case a later Codex renames it.
 rd() {
   case "$1" in
     jq)
-      if [ "$2" = name ]; then
-        printf '%s' "$INPUT" | jq -r '.tool_name | strings' 2>/dev/null
+      if [ "$3" = name ]; then
+        printf '%s' "$INPUT" | "$2" -r '.tool_name | strings' 2>/dev/null
       else
-        printf '%s' "$INPUT" | jq -r '.tool_input | (.command // .input // .patch // empty) | strings' 2>/dev/null
+        printf '%s' "$INPUT" | "$2" -r '.tool_input | (.command // .input // .patch // empty) | strings' 2>/dev/null
       fi
       ;;
     python3 | python)
-      printf '%s' "$INPUT" | "$1" -I -c '
+      printf '%s' "$INPUT" | "$2" -I -c '
 import json, sys
 d = json.load(sys.stdin.buffer)
 t = d.get("tool_input") or {}
 v = d.get("tool_name") if sys.argv[1] == "name" else (t.get("command") or t.get("input") or t.get("patch"))
 if isinstance(v, str):
     sys.stdout.buffer.write(v.encode("utf-8"))
-' "$2" 2>/dev/null
+' "$3" 2>/dev/null
       ;;
     node)
-      printf '%s' "$INPUT" | node -e '
+      printf '%s' "$INPUT" | "$2" -e '
 let s = "";
 process.stdin.on("data", (d) => (s += d)).on("end", () => {
   let d;
@@ -72,20 +72,71 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
   const v = process.argv[1] === "name" ? d && d.tool_name : t.command || t.input || t.patch;
   if (typeof v === "string") process.stdout.write(v);
 });
-' "$2" 2>/dev/null
+' "$3" 2>/dev/null
       ;;
   esac
 }
 
+# runs <parser> <exe> -> 0 if <exe> starts at all. Only asked once <exe> could
+# not read the call, to tell "does not run" from "ran but could not read it" in
+# the deny below. stdin is closed so nothing launched here waits on a prompt.
+runs() {
+  case "$1" in
+    jq)               "$2" -n 1 ;;
+    python3 | python) "$2" -I -c 'import json' ;;
+    node)             "$2" -e 0 ;;
+  esac </dev/null >/dev/null 2>&1
+}
+
+# copies <name> -> every executable <name> (or <name>.exe) on PATH, one per
+# line, in PATH order.
+copies() {
+  _ifs=$IFS
+  IFS=:
+  set -f
+  for _d in $PATH; do
+    [ -n "$_d" ] || continue
+    if [ -f "$_d/$1" ] && [ -x "$_d/$1" ]; then
+      printf '%s\n' "$_d/$1"
+    elif [ -f "$_d/$1.exe" ] && [ -x "$_d/$1.exe" ]; then
+      printf '%s\n' "$_d/$1.exe"
+    fi
+  done
+  set +f
+  IFS=$_ifs
+}
+
 # Pick the parser by running it on the real input, not with command -v alone:
 # on Windows python3.exe and python.exe can be Store aliases that only print
-# "Python was not found" (the #243 case).
+# "Python was not found" (the #243 case). Every copy on PATH is tried, not just
+# the first, so an alias in WindowsApps ahead of a real Python does not hide it.
+# Each failure goes into WHY, so a deny names the parser that failed and how.
+note() { if [ -n "$WHY" ]; then WHY="$WHY; $1"; else WHY=$1; fi; }
 TOOL=""
 PARSER=""
+PEXE=""
+WHY=""
+HIDDEN=""
 for c in jq python3 python node; do
-  command -v "$c" >/dev/null 2>&1 || continue
-  TOOL=$(rd "$c" name) && [ -n "$TOOL" ] && { PARSER=$c; break; }
-  TOOL=""
+  LIST=$(copies "$c")
+  if [ -z "$LIST" ]; then
+    note "$c is not on PATH"
+    continue
+  fi
+  HIDDEN=""
+  while IFS= read -r exe; do
+    TOOL=$(rd "$c" "$exe" name) && [ -n "$TOOL" ] && { PARSER=$c; PEXE=$exe; break; }
+    TOOL=""
+    HIDDEN=1
+    if runs "$c" "$exe"; then
+      note "$exe ran but could not read the call"
+    else
+      note "$exe does not run"
+    fi
+  done <<EOF
+$LIST
+EOF
+  [ -z "$PARSER" ] || break
 done
 
 if [ -z "$PARSER" ]; then
@@ -93,7 +144,7 @@ if [ -z "$PARSER" ]; then
   # otherwise it is not ours to judge.
   case "$INPUT" in
     *'"apply_patch"'* | *'"Edit"'* | *'"Write"'* | *'"MultiEdit"'* | *'"NotebookEdit"'*)
-      deny "BLOCKED: the BlueStep guardrail hook (phi-guard.sh) cannot read its input (none of jq, python3, python or node read it), so it cannot tell whether this edit is safe. Install Node, Python or jq, or report this if one of them is installed."
+      deny "BLOCKED: the BlueStep guardrail hook (phi-guard.sh) cannot read its input with jq, python3, python or node ($WHY), so it cannot tell whether this edit is safe. If one of them is installed, restart Codex so it sees the current PATH; on Windows a python that does not run is usually a Store alias, turned off under Settings, Apps, Advanced app settings, App execution aliases. If one ran but could not read the call, report this. Otherwise install Node, Python or jq."
       ;;
   esac
   exit 0
@@ -118,9 +169,19 @@ SHARED="$ROOT/hooks/shared/phi-guard.sh"
 [ -f "$SHARED" ] || deny "BLOCKED: the BlueStep guardrail hook (phi-guard.sh) cannot find its script, so it cannot tell whether this edit is safe. Reinstall or update the phi-guard plugin."
 
 # check <payload> -> returns when the shared script allows this one Claude
-# Code-shaped payload; denies (and exits) when it blocks or does not run.
+# Code-shaped payload; denies (and exits) when it blocks or does not run. The
+# shared script looks its parser up by name. When the copy that read the call
+# sits behind a broken copy of the same name (a Store alias), its folder goes
+# first on the shared script's PATH; otherwise the shared script would pick the
+# broken copy and block a call this wrapper could read. PATH is left alone when
+# the first copy works. bash is found BEFORE that change: the folder can hold
+# another bash (WindowsApps has bash.exe, the WSL launcher, next to a Store
+# Python), and running that one fails every edit with exit 127.
+BASH_EXE=$(command -v bash 2>/dev/null) || BASH_EXE=bash
+SPATH=$PATH
+[ -z "$HIDDEN" ] || SPATH="${PEXE%/*}:$PATH"
 check() {
-  MSG=$(printf '%s' "$1" | bash "$SHARED" 2>&1 >/dev/null)
+  MSG=$(printf '%s' "$1" | PATH="$SPATH" "$BASH_EXE" "$SHARED" 2>&1 >/dev/null)
   STATUS=$?
   case "$STATUS" in
     0) return 0 ;;
@@ -140,7 +201,7 @@ fi
 # lines are left out: a patch that takes text out must not be blocked for it.
 # tr and sed do the JSON escaping before awk sees the text (tabs become spaces,
 # other control characters go), so awk only joins lines.
-PATCH=$(rd "$PARSER" patch)
+PATCH=$(rd "$PARSER" "$PEXE" patch)
 PAYLOADS=$(printf '%s\n' "$PATCH" | tr '\t' ' ' | tr -d '\000-\010\013-\037' | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '
 function out(p, b) { printf "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"%s\",\"content\":\"%s\"}}\n", p, b }
 function flush() { if (path != "") out(path, body); path = ""; body = "" }

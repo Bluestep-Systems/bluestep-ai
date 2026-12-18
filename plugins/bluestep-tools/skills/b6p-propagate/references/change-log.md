@@ -91,6 +91,8 @@ It does **not** log:
 - a gateway call whose response is a platform error, or a push that says `pushed:false`;
 - a push whose path has no `U######/<ComponentName>` folder in it;
 - changes made in the platform UI (the agent writes those by hand, below, when it knows of them);
+- a BlueStep One component's `git push`, `b6p component build` or `b6p component publish`: it is
+  built and published on its own host, and `/b6p-propagate` does not move it;
 - `trigger_formula`, which runs a published formula (the run saves it, with no change to its code or
   config, so there is nothing to move);
 - anything on Cursor or Codex;

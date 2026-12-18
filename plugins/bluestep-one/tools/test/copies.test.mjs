@@ -23,14 +23,14 @@ function workspace(t) {
   const lib = path.join(root, "lib");
   mkdirSync(path.join(lib, "src"), { recursive: true });
   git(lib, "init", "-q");
-  writeFileSync(path.join(lib, "src", "gql.ts"), "export const a = 1;\n");
+  writeFileSync(path.join(lib, "src", "format.ts"), "export const a = 1;\n");
   writeFileSync(path.join(lib, "src", "Alert.tsx"), "export const b = 1;\n");
   git(lib, "add", ".");
   git(lib, "commit", "-q", "-m", "first");
   const first = git(lib, "rev-parse", "--short", "HEAD");
   const app = path.join(root, "app");
   mkdirSync(path.join(app, "src", "ui"), { recursive: true });
-  writeFileSync(path.join(app, "src", "gql.ts"), "export const a = 1;\n");
+  writeFileSync(path.join(app, "src", "format.ts"), "export const a = 1;\n");
   writeFileSync(path.join(app, "src", "ui", "Alert.tsx"), "export const b = 1;\n");
   writeFileSync(
     path.join(app, "README.md"),
@@ -41,7 +41,7 @@ function workspace(t) {
       "",
       "| Copy | Source | Source commit |",
       "| --- | --- | --- |",
-      `| \`src/gql.ts\` | \`lib/src/gql.ts\` | \`${first}\` |`,
+      `| \`src/format.ts\` | \`lib/src/format.ts\` | \`${first}\` |`,
       `| \`src/ui/Alert.tsx\` | \`lib/src/Alert.tsx\` | \`${first}\` |`,
       "",
       "## The loop",
@@ -64,7 +64,7 @@ test("every source unchanged since the copy", (t) => {
   assert.deepEqual(verdicts.map((v) => v.state), ["unchanged", "unchanged"]);
   const cli = spawnSync(process.execPath, [script, "app", "--root", root], { encoding: "utf8" });
   assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /^ok\s+src\/gql\.ts <- lib\/src\/gql\.ts/m);
+  assert.match(cli.stdout, /^ok\s+src\/format\.ts <- lib\/src\/format\.ts/m);
 });
 
 test("a commit to one source after the copy marks that copy changed, and only that one", (t) => {
@@ -82,7 +82,7 @@ test("a commit to one source after the copy marks that copy changed, and only th
 
 test("an edit to a source not committed yet counts as a change", (t) => {
   const { root, lib } = workspace(t);
-  writeFileSync(path.join(lib, "src", "gql.ts"), "export const a = 3;\n");
+  writeFileSync(path.join(lib, "src", "format.ts"), "export const a = 3;\n");
   const { verdicts } = checkCopies(root, "app");
   assert.equal(verdicts[0].state, "changed");
   assert.match(verdicts[0].detail, /edits not committed yet/);
@@ -92,7 +92,7 @@ test("a missing copy, an unknown commit and a missing source repo are errors, an
   const { root } = workspace(t);
   writeFileSync(
     path.join(root, "app", "README.md"),
-    "## Copied\n\n| Copy | Source | Source commit |\n|---|---|---|\n| `src/gone.ts` | `lib/src/gql.ts` | `HEAD` |\n| `src/gql.ts` | `lib/src/gql.ts` | `0000000` |\n| `src/gql.ts` | `nope/src/gql.ts` | `HEAD` |\n",
+    "## Copied\n\n| Copy | Source | Source commit |\n|---|---|---|\n| `src/gone.ts` | `lib/src/format.ts` | `HEAD` |\n| `src/format.ts` | `lib/src/format.ts` | `0000000` |\n| `src/format.ts` | `nope/src/format.ts` | `HEAD` |\n",
   );
   const { verdicts } = checkCopies(root, "app");
   assert.deepEqual(verdicts.map((v) => v.state), ["error", "error", "error"]);

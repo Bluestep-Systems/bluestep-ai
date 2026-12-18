@@ -57,6 +57,11 @@ and business context wrapped around it leaks.
 5. **The same rule covers what this repo's maintainers write into the public BlueStep Docs**
    ([`docs-and-plugin-reference.md`](docs-and-plugin-reference.md)).
 
+6. **How the platform is locked down stays out too** (added 2026-12-17). An ADR or doc in this
+   public repo does not describe the platform's internal operations, which callers it refuses, or
+   which switches are off by default, unless that changes what a plugin does. Background that
+   changes nothing shipped stays in local spec notes.
+
 ## Consequences
 
 - The instruction tree keeps its engineering value while shedding customer-identifying provenance;

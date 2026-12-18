@@ -25,7 +25,8 @@
 //
 // Per step: time to first content (the first text added inside `main` that is not a skeleton),
 // time to the last skeleton gone (`skeleton` selector; null with the count still showing at
-// idle), the `/gql` POSTs until idle and their operations, cumulative layout shift from a
+// idle), the `/gql` POSTs until idle and their operations (the host's requests for the screen,
+// under the host's operation names; a `Batch_…` one carries several host calls), cumulative layout shift from a
 // PerformanceObserver on `layout-shift` (shifts within 500 ms of an input are left out, as the
 // browser does), console errors with uncaught errors and rejections, and failed requests
 // (status 400 and up, or a network error).

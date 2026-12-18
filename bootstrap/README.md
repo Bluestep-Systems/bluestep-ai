@@ -13,11 +13,19 @@ It does not need admin rights, and it never asks for an admin password.
    CLI (`gh`), the `b6p` CLI, `b6p-legacy` (b6p 0.8.2, for orgs that do not have the git-only web
    release yet; removed once they all do), and the Claude Code CLI when you use Claude. Each one is a version we
    tested, and the script checks every download against a known fingerprint (SHA-256) before it
-   uses it. A tool you already have that works and is new enough is left alone.
+   uses it. A tool you already have that works and is new enough is left alone. The copies this
+   script installed itself (Node.js, `gh` and `b6p` in `%LOCALAPPDATA%\BlueStep\tools`) are
+   brought up to the tested version when they are older, so running the script again is how you
+   update them.
 3. **Asks for your name and work email**, once, if Git does not have them yet. Every change you
    push to a BlueStep script is saved under them, so your team can see who made it. Press Enter on
    an empty line to skip it; `/b6p-push` asks for them later. Nothing is ever guessed.
-4. **Signs you in to GitHub** in your browser, so your computer can download the plugins.
+4. **Offers to sign you in to GitHub** in your browser. Press Enter to sign in: a one-time code
+   shows in the window, your browser opens, and you enter the code there. **No GitHub account,
+   or you cannot sign in right now?** Type `S` to skip it, or press `Esc` while the script waits
+   for the browser. Nothing else is lost: the BlueStep sign-in and the public plugins still run.
+   Only `one-tools` (a private repo, staff only) needs the GitHub sign-in. To sign in later,
+   run the script again.
 5. **Signs you in to BlueStep** in your browser, with `b6p auth login`: `b6p` shows a one-time
    code, you allow the sign-in in the browser, and `b6p` keeps a token of its own. There is no
    token to create or paste. When `b6p` asks whether to set git up, say yes. The script then
@@ -78,8 +86,9 @@ this variable again too.
   how:
   [Create a platform token](https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token).
   You can also skip the sign-in and run the script again later.
-- **Have a GitHub account.** For `one-tools` (BlueStep One work, staff only), your account needs
-  access to its private repo; the script checks that before it tries.
+- **A GitHub account is optional.** Without one, skip the GitHub sign-in when the script asks
+  (type `S`). You need one only for `one-tools` (BlueStep One work, staff only), and your
+  account needs access to its private repo; the script checks that before it tries.
 
 ## Run it
 
@@ -90,8 +99,12 @@ Supported now: **Windows (64-bit Intel or AMD).** macOS and Linux are coming.
 2. Copy this line, paste it into the window (right-click pastes), and press Enter:
 
    ```powershell
-   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.5.1/bootstrap/bootstrap.ps1 | iex
+   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1 | iex
    ```
+
+   The line has no version in it. It runs a small launcher that finds the newest published
+   setup script, downloads that one and runs it, so this line never goes out of date. If GitHub
+   cannot be reached it stops and changes nothing; try again in a few minutes.
 
 3. When it is your turn, the window beeps and shows a **YOUR TURN** block that says what to do.
    They are numbered ("1 of 4", "2 of 4", ...): the GitHub sign-in, the BlueStep sign-in, a yes/no for each
@@ -104,16 +117,17 @@ Supported now: **Windows (64-bit Intel or AMD).** macOS and Linux are coming.
 
 ### Download, check, read, then run
 
-If you would rather see the script before it runs:
+If you would rather see the script before it runs, use one fixed version (a hash only means
+something for one exact file, so this form names its version):
 
 1. Open the release page,
-   [`bootstrap-v1.5.1`](https://github.com/Bluestep-Systems/bluestep-ai/releases/tag/bootstrap-v1.5.1).
+   [`bootstrap-v1.6.0`](https://github.com/Bluestep-Systems/bluestep-ai/releases/tag/bootstrap-v1.6.0).
    Its notes list the script's SHA-256.
 2. In PowerShell, download it and compare the hash (put the hash from the release notes where it
    says `<hash>`):
 
    ```powershell
-   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.5.1/bootstrap/bootstrap.ps1 -OutFile bootstrap.ps1
+   irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.6.0/bootstrap/bootstrap.ps1 -OutFile bootstrap.ps1
    if ((Get-FileHash .\bootstrap.ps1 -Algorithm SHA256).Hash -eq '<hash>') { 'hash ok' } else { 'HASH MISMATCH - do not run it' }
    ```
 
@@ -133,13 +147,14 @@ Add an option after the file name when you run the downloaded file, for example
 form, use this shape instead (a plain `| iex` cannot take options):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/bootstrap-v1.5.1/bootstrap/bootstrap.ps1))) -DryRun
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Bluestep-Systems/bluestep-ai/main/bootstrap/install.ps1))) -DryRun
 ```
 
 | Option | What it does |
 | --- | --- |
 | `-DryRun` | Only looks and tells you what it would do. Downloads nothing, asks nothing, changes nothing (it writes only its log file). |
 | `-SkipToken` | Skips the GitHub sign-in and the BlueStep sign-in (the platform token). |
+| `-SkipGitHub` | Skips only the GitHub sign-in, for a user with no GitHub account. The BlueStep sign-in and the public plugins still run; `one-tools` is not offered. |
 | `-SkipGitAuthor` | Does not ask for your name and work email. The script also skips that question by itself when no one can answer it (for example in an automated run). |
 | `-SkipPlugins` | Skips the plugins (and the Claude Code CLI, which only that step needs). |
 | `-PhiGuard` | Installs `phi-guard` without asking. It stops the AI agent when it is about to write what looks like real client data into a BlueStep project. |
@@ -153,15 +168,18 @@ Each item gets one status:
 
 - **ok** — it was already fine. Nothing changed.
 - **installed** — this run set it up.
-- **updated** — a plugin you had was older than the version BlueStep needs now; this run updated
-  it. The line shows the old and the new version, for example `0.45.0 -> 0.46.0`.
+- **updated** — a plugin you had was older than the version BlueStep needs now, or a tool this
+  script installed was older than the tested version; this run updated it. The line shows the
+  old and the new version, for example `0.45.0 -> 0.46.0`.
 - **needs you** — a step only you can do. The line says what, for example: another copy of a tool
-  on your computer is found first and should be removed or updated, the token was refused, or the
-  clicks Cursor needs.
+  on your computer is found first (the line gives the command that removes it, or says to update
+  it; the script never changes a copy it did not install), the token was refused, or the clicks
+  Cursor needs.
 - **needs IT** — the tool was installed in your user folder, but Windows would not run it from
   there. This is usually a company policy. Show IT the path in the line.
 - **failed** — something went wrong. The line says what. Fix it and run the script again.
-- **skipped** — you chose to skip it, or it does not apply to your computer.
+- **skipped** — you chose to skip it, or it does not apply to your computer. A skipped GitHub
+  sign-in says how to come back to it: run the script again.
 - **would install**, **would update** — only in a dry run: what a real run would do.
 
 The `auto-update` lines say whether Claude keeps that marketplace's plugins up to date by itself.
@@ -185,7 +203,11 @@ The summary also shows the path of the log file. The log is in
 
 It keeps what works. A second run on a ready computer takes a few seconds, asks nothing, and
 changes nothing. If a run stopped halfway, or something broke later, or there is a new version of
-the script, just run it again: it repairs what is missing and updates plugins that are too old.
+the script, just run it again: it repairs what is missing, updates plugins that are too old, and
+brings the tools it installed (Node.js, `gh`, `b6p`) up to the tested versions. That is also how
+you update `b6p` on a computer this script set up. If the line for a tool says it could not be
+replaced, the copy you had is still there and works: quit Claude, Cursor and Codex fully and run
+it again.
 
 ## Undo
 
@@ -231,7 +253,19 @@ the lowest version each must be at (`min`). For the plugins the script handles (
 `core-tools`, `one-tools`, `bluestep-one`), raising a minimum or adding a need between them is a
 change to that file, not to the script; a new plugin also needs a change to the script. A change under `bootstrap/` or to that file needs a bump of
 `bootstrap/version.json` (and the matching `$ScriptVersion` in `bootstrap.ps1`); the merge to `main`
-then tags `bootstrap-v<version>` and cuts its Release with the hashes. Why it works this way:
+then tags `bootstrap-v<version>` and cuts its Release with the hashes.
+
+**The launcher.** [`install.ps1`](install.ps1) is what the one-line command runs, from `main`. It
+lists the `bootstrap-v*` tags, takes the newest one whose Release is published and not marked
+pre-release and whose commit is on `main` (so a tag someone pushed by hand from another branch is
+never run), and runs that tag's `bootstrap.ps1`. So a new release reaches every new user as soon
+as its Release exists, with no page to edit. **To pull a bad release back:** open its Release on
+GitHub, tick "Set as a pre-release" and save; the launcher then runs the one before it. Untick it
+to put it back. If the newest published version does not have an option the user passed, the
+launcher stops and says so. A change to the launcher is live for everyone when it merges and needs
+no `version.json` bump, so keep it small;
+`tools/bootstrap-test/launcher-test.ps1` tests it against a local stand-in for GitHub (CI runs it
+under Windows PowerShell 5.1 and PowerShell 7). Why it works this way:
 [`docs/decisions/machine-bootstrap.md`](../docs/decisions/machine-bootstrap.md).
 
 **After each bootstrap tag: add its note to the AI Dev Kit release notes.** The Support page

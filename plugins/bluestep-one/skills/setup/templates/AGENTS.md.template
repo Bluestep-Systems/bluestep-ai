@@ -11,7 +11,7 @@ checked with `/bluestep-one:build`, one gate at a time; the details of each gate
 One rules, patterns and gotchas are in `/bluestep-one:reference`. The project's values (the
 BlueStep One host and git host, the components, the test-data prefix) are in
 `.claude/bluestep-one.json`; no rule below repeats them. The B6P platform rules and the GraphQL
-reference come from the `bluestep-tools` plugin.
+reference for the agent's own calls come from the `bluestep-tools` plugin.
 
 - Never edit `types/`: the seven type files are downloaded before every publish.
 - Stage files by name; never `git add .` in a component repo (its remote is the platform's git).

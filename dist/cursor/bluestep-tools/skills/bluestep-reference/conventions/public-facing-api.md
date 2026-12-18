@@ -82,9 +82,10 @@ and `runAsSuper` (fields and values verified 2026-11; setting them that way not 
   `WWW-Authenticate: Basic` challenge before the script runs. Set it **before** the first publish
   (both as reported).
 - `httpOption` = **`HttpsRedirect`**.
-- **Run as Super User** only if the script must read document bytes: without it, every content read
-  on a document (`content()`, `toBytes()`, `forReader()`, `forInputStream()`) throws
-  `!isSuperUser`, whatever the document's own permissions say (as reported; see
+- **Run as Super User** only if the script must read a document its caller may not read. A caller
+  with Reader on a Shared-Files folder read its documents without it (BlueStep Docs, BlueStep.js
+  (BSJS) → The B API, "Documents and CSV", "Who may read a document"); an earlier report had every
+  content read throw `!isSuperUser` anyway (see
   [../reference/csv-parsing.md](../reference/csv-parsing.md)). It lifts platform filtering for the
   whole script, so every route must filter in code. Without it, an endpoint created since web
   26.11.09 also applies its caller's View to fields and entries and keeps secrets super-only — see

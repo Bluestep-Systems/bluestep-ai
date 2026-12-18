@@ -490,6 +490,26 @@ jobs:
             else if (hits[0] !== version) problems.push([PS1, `$ScriptVersion is '${hits[0]}' but ${VFILE} says '${version}' — make them equal`]);
           }
           // bootstrap.sh (tasks 8-9) gets the same check here once it carries its own version literal.
+
+          // The command people paste runs the launcher (bootstrap/install.ps1) and names no
+          // version; bootstrap 1.5.1 shipped while two pages still said bootstrap-v1.5.0. So:
+          // no page may run a tagged bootstrap.ps1 straight through iex or a script block, and
+          // the one form that keeps a tag ("download, check the hash, read, run") must name
+          // this version.
+          const PAGES = ['README.md', 'bootstrap/README.md', 'plugins/bluestep-tools/skills/b6p-setup/SKILL.md'];
+          for (const page of PAGES) {
+            if (!existsSync(page)) continue;
+            readFileSync(page, 'utf8').split(/\r?\n/).forEach((line, i) => {
+              const tagged = /bootstrap-v(\d+\.\d+\.\d+)/.exec(line);
+              if (!tagged) return;
+              if (/\|\s*iex\b|scriptblock\]::Create/.test(line)) {
+                problems.push([page, `line ${i + 1}: runs bootstrap-v${tagged[1]} directly; the pasted command must be the launcher (main/bootstrap/install.ps1), with no version`]);
+              } else if (tagged[1] !== version) {
+                problems.push([page, `line ${i + 1}: names bootstrap-v${tagged[1]} but ${VFILE} says ${version}`]);
+              }
+            });
+          }
+          if (!existsSync('bootstrap/install.ps1')) problems.push(['bootstrap/install.ps1', 'missing: the documented one-line command runs it']);
           if (problems.length) {
             for (const [file, msg] of problems) console.log(`::error file=${file}::${msg}`);
             process.exit(1);
@@ -515,7 +535,9 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames "$MB" "$HEAD_SHA")"
           REASONS=""
           # grep without -q reads all of its input (no SIGPIPE under pipefail).
-          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' >/dev/null; then
+          # bootstrap/install.ps1 is the launcher: it is served from main, belongs to no
+          # bootstrap-v tag, and a fix to it must not cut a bootstrap release.
+          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' | grep -v -Fx 'bootstrap/install.ps1' >/dev/null; then
             REASONS="bootstrap/**"
           fi
           if printf '%s\n' "$CHANGED" | grep -Fx "$TV" >/dev/null; then
@@ -631,7 +653,7 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames "$MB" "$HEAD_SHA")"
           # grep without -q reads all of its input (no SIGPIPE under pipefail).
           if printf '%s\n' "$CHANGED" \
-            | grep -E '^(bootstrap/|plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions\.json$)' >/dev/null; then
+            | grep -E '^(bootstrap/|tools/bootstrap-test/|plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions\.json$)' >/dev/null; then
             CHANGED_BS=true
           else
             CHANGED_BS=false
@@ -688,27 +710,43 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
-          $rel = 'bootstrap/bootstrap.ps1'
-          $file = Join-Path $env:GITHUB_WORKSPACE $rel
-          $tokens = $null
-          $errors = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors)
-          foreach ($e in $errors) { Write-Host "::error file=$rel,line=$($e.Extent.StartLineNumber)::$($e.Message)" }
-          # Latin-1 maps every byte to one char, so a char above 0x7F is a byte above 0x7F.
-          $lines = [IO.File]::ReadAllLines($file, [Text.Encoding]::GetEncoding(28591))
-          $bad = 0
-          for ($i = 0; $i -lt $lines.Length; $i++) {
-              if ($lines[$i] -match '[^\x00-\x7F]') {
-                  $bad++
-                  if ($bad -le 20) { Write-Host "::error file=$rel,line=$($i + 1)::non-ASCII byte(s) on this line" }
+          $failed = 0
+          foreach ($rel in 'bootstrap/bootstrap.ps1', 'bootstrap/install.ps1') {
+              $file = Join-Path $env:GITHUB_WORKSPACE $rel
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors)
+              foreach ($e in $errors) { Write-Host "::error file=$rel,line=$($e.Extent.StartLineNumber)::$($e.Message)" }
+              # Latin-1 maps every byte to one char, so a char above 0x7F is a byte above 0x7F.
+              $lines = [IO.File]::ReadAllLines($file, [Text.Encoding]::GetEncoding(28591))
+              $bad = 0
+              for ($i = 0; $i -lt $lines.Length; $i++) {
+                  if ($lines[$i] -match '[^\x00-\x7F]') {
+                      $bad++
+                      if ($bad -le 20) { Write-Host "::error file=$rel,line=$($i + 1)::non-ASCII byte(s) on this line" }
+                  }
+              }
+              if ($errors.Count -or $bad) {
+                  Write-Host "${rel}: $($errors.Count) parse error(s), $bad non-ASCII line(s)"
+                  $failed = 1
+              } else {
+                  Write-Host "$rel parses under PowerShell $($PSVersionTable.PSVersion) with 0 errors and is pure ASCII ($($lines.Length) lines). OK"
               }
           }
-          if ($errors.Count -or $bad) {
-              Write-Host "$($errors.Count) parse error(s), $bad non-ASCII line(s)"
-              exit 1
-          }
-          Write-Host "$rel parses under PowerShell $($PSVersionTable.PSVersion) with 0 errors and is pure ASCII ($($lines.Length) lines). OK"
+          exit $failed
         shell: powershell
+
+      # The launcher behind the one-line command (bootstrap/install.ps1), against a local
+      # stand-in for GitHub that serves a stub bootstrap: tag order, pre-release and
+      # no-Release tags skipped, options passed through "irm | iex" and the script-block
+      # form, GitHub unreachable, a script that names another version. The test starts
+      # Windows PowerShell 5.1 and PowerShell 7 itself.
+      - name: Launcher test (Windows PowerShell 5.1 and PowerShell 7)
+        if: runner.os == 'Windows'
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE 'tools\bootstrap-test\launcher-test.ps1')
+          exit $LASTEXITCODE
+        shell: pwsh
 
       # Writes the helpers the later steps dot-source, then takes the runner's
       # own Git, Node and gh out of reach of a new shell: every entry of the
