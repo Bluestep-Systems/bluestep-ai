@@ -8,7 +8,10 @@
 //   GraphQL. A component's build or publish is no exception: those run through `b6p component`,
 //   so one sent from a tab is held like any other. A held mutation gets a pane (or, where no pane is placed, the band above the prompt) shows
 //   what the script says it does, the site the tab is on, and Proceed / Cancel. In a session the
-//   app is not showing, the pane waits and is drawn when the user opens it. Cancel refuses the call. Proceed leaves a ticket for this
+//   app is not showing, the pane waits and is drawn when the user opens it. Where the session is
+//   also drawn somewhere the card does not reach (Remote Control from a phone or tablet, VS Code),
+//   no card is held: the user may be answering from there, so the settings hooks ask through the
+//   app's own prompt, which every surface carries. Cancel refuses the call. Proceed leaves a ticket for this
 //   exact call (lib/tab-script.mjs, TICKET_FOLDER) and lets it on to the settings hooks, this
 //   plugin's and bluestep-tools', which find the ticket and do not ask again. A mod cannot change
 //   a settings hook's answer where Claude Code's built-in guard (cc-plugin-sec-default) runs
@@ -40,6 +43,10 @@ export const UNSAID =
   'Nothing ran. This script changes data in BlueStep, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again.'
 export const NOTIFY_TITLE = 'BlueStep One · Tab guard: a change is waiting for you'
 const HOLD_LIMIT_MS = 10 * 60 * 1000
+// The surfaces that draw the card. Any other attached surface (`mobile` under Remote Control,
+// `vscode`, a name unknown at compile time) may be where the user is answering, and it would never
+// see the card: the call would wait out HOLD_LIMIT_MS and be refused.
+const CARD_SURFACES: ReadonlySet<string> = new Set(['terminal', 'desktop'])
 // The tab list of each browser server, read before the card shows.
 const TAB_LIST: Record<string, string> = { Claude_Browser: 'tabs_context', 'claude-in-chrome': 'tabs_context_mcp' }
 
@@ -145,6 +152,16 @@ async function targetOf($: $, server: string, input: Record<string, unknown>, sc
   return { origin: tabId ? originOf(list?.urls[tabId] ?? '') : undefined }
 }
 
+// Whether a surface the card does not reach is attached. A failed read counts as none, so the
+// card is held as it was before this check.
+async function isAnsweredElsewhere($: $): Promise<boolean> {
+  try {
+    return (await $.session.surfaces()).some((s) => !CARD_SURFACES.has(s))
+  } catch {
+    return false
+  }
+}
+
 // ---- Holding a call ----------------------------------------------------------------------------
 
 // The answer pressed for each held call. A module variable: a hot reload in the middle of a hold
@@ -160,10 +177,14 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
   const scripts = scriptsOf(tool, input) as string[]
   const changing = scripts.filter((s) => (classify(s) as 'none' | 'other') !== 'none')
   if (changing.length === 0) return 'pass'
-
   const summaries = changing.map((s) => summaryOf(s) as string | undefined)
   // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
+  // Asked even where no card is held: the app's own prompt shows the script, comment first.
   if (summaries.includes(undefined)) return 'unsaid'
+  // Someone may be driving the session from a surface the card does not reach: no card, and the
+  // settings hooks ask through the app's own prompt there. An empty list (no surface attached
+  // yet) keeps the card, which waits to be drawn.
+  if (await isAnsweredElsewhere($)) return 'pass'
   // One card at a time.
   if ((await read($, held)) !== null) return 'pass'
 
@@ -193,6 +214,9 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
     const startedAt = await $.clock.now()
     while (!decisions.has(toolUseId)) {
       if ((await $.clock.now()) - startedAt > HOLD_LIMIT_MS) return 'timeout'
+      // A phone or VS Code that attaches while the card waits would never see it: let the app's
+      // own prompt ask there instead.
+      if (await isAnsweredElsewhere($)) return 'pass'
       // Time inside a $ call does not count against the hook's 10 s; node is there, the
       // plugin's settings hooks run on it.
       await $.process.run(['node', '-e', 'setTimeout(() => {}, 250)'], { timeoutMs: 5000 })
