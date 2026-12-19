@@ -1,8 +1,8 @@
 # The move report (read by `/b6p-propagate` before and after each target of a propagation or refresh)
 
 What the user is told about one target: the restore points before anything is written, then the
-read-back and the report after. How the plan is built: `plan.md`. How the card is updated:
-`task-card.md`.
+read-back and the report after. How the plan is built: `plan.md`. How the change's record is
+updated: `record.md`.
 
 ## Restore points: named in the plan, before writing
 
@@ -77,9 +77,9 @@ Result words: **Created**, **Done**, **Live**, **Saved as a draft**, **Already t
 
 ## After the report
 
-- **The card:** tick the lines that landed in this target, add its "check by hand" lines and the
-  run date (`task-card.md`). Show the new text first and write it on yes.
+- **The record:** tick the lines that landed in this target, add its "check by hand" lines and the
+  run date (`record.md`). Show the new text first and write it on yes.
 - **A target that stopped:** say what landed and what did not, then ask whether to go on with the
   next target (`plan.md`, section 11).
 - **At the end of a rollout:** one line per target (done, stopped at step N, skipped, not reached),
-  and the "Propagation" dropdown state the card now shows (`task-card.md`).
+  and the state the record now has: Pending, Partial or Done (`record.md`).

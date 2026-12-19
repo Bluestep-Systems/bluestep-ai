@@ -50,6 +50,8 @@ the close-out says in one line that the source is behind there.
 `by` is one of:
 
 - `task:<task id>` — the entries belong to that task. Written at close-out, for "now" and "later".
+  The id is whatever names the task in the project's tracker (its id or key as the tracker shows
+  it), or the record file's label in a project with no tracker (`references/record.md`).
 - `not-needed` — the entries never go to the targets.
 - `refresh` — the entries came from `/b6p-propagate refresh` and are already in step.
 - `no-task` — the entries were moved by `/b6p-propagate` with no task. Written by the move, for
@@ -67,8 +69,8 @@ An entry is open when `role` is `source` and no claim lists its `id`. A `/gql` e
 match its `host` to an org through `available_tenants` (`defaultHost`); if none matches, ask the user.
 `/b6p-propagate status` and the close-out read only open entries. Claimed entries never come back as
 open work. A `role:"target"` entry that no claim lists is a direct target change: not open work,
-but named once at close-out. Whether a claimed entry has reached each target is on the task card, not in the log
-(`references/task-card.md`).
+but named once at close-out. Whether a claimed entry has reached each target is in the change's record, not in the log
+(`references/record.md`).
 
 ## What the hook logs
 
