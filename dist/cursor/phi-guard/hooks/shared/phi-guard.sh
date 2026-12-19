@@ -222,13 +222,23 @@ case "$CMD" in
 esac
 [ "${#CMD}" -gt "$MAX_BYTES" ] && exit 0
 WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
-  # Find the obvious file writes in a shell command and print, for each, "P\t<target>" then one
-  # "T\t<line>" per line of text that would land in the file. Everything else is left alone.
-  function emit_target(t) { printf "P\t%s\n", t }
+  # Find the obvious file writes in a shell command and print, for each, "P\t<bytes>\t<target>"
+  # and then exactly <bytes> bytes: the text that would land in the file, one "\n" after each
+  # line. The count lets the shell below cut each text out of the output in one step. The lines
+  # are kept in an array and printed once the write ends, never joined into one growing string:
+  # in mawk and BSD awk that costs time in the square of the text size.
+  function emit_target(t) { gsub(/\n/, " ", t); tgt = t; nb = 0; blen = 0 }
+  function add_line(s) { B[++nb] = s; blen += length(s) + 1 }
+  function flush(   i) {
+    printf "P\t%d\t%s\n", blen, tgt
+    for (i = 1; i <= nb; i++) printf "%s\n", B[i]
+    nb = 0; blen = 0
+  }
   function emit_text(s,   n, parts, i) {
     gsub(/\\n/, "\n", s); gsub(/\\t/, " ", s)
     n = split(s, parts, "\n")
-    for (i = 1; i <= n; i++) printf "T\t%s\n", parts[i]
+    for (i = 1; i <= n; i++) add_line(parts[i])
+    flush()
   }
   # word_at(s, i) -> one shell word starting at i (quotes removed), sets WEND to the index after it.
   function word_at(s, i,   c, q, out) {
@@ -321,8 +331,8 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
     if (inbody) {
       chk = line
       if (strip) sub(/^\t+/, "", chk)
-      if (chk == delim) { inbody = 0; next }
-      if (capture) printf "T\t%s\n", line
+      if (chk == delim) { inbody = 0; if (capture) flush(); next }
+      if (capture) add_line(line)
       next
     }
     # A heredoc: <<WORD, <<-WORD, or the word quoted (not <<< here-strings).
@@ -341,23 +351,40 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
     }
     echo_writes(line)
   }
+  END { if (inbody && capture) flush() }
 ' 2>/dev/null) || {
   echo "BLOCKED: the BlueStep client-data hook could not read the file writes in this command (awk failed), so it cannot check them. Reinstall or update the phi-guard plugin, or check that awk runs." >&2
   exit 2
 }
 [ -n "$WRITES" ] || exit 0
 
-# "P<tab><target>" starts a write, "T<tab><line>" adds a line to its text.
-FILE=""; TEXT=""; have=""
-while IFS= read -r rec; do
-  case "$rec" in
-    P$'\t'*)
-      [ -z "$have" ] || check_one
-      FILE=${rec#P?}; TEXT=""; have=1
-      case "$FILE" in "~/"*) FILE="$HOME/${FILE#"~/"}" ;; esac ;;
-    T$'\t'*)
-      if [ -n "$TEXT" ]; then TEXT="$TEXT"$'\n'"${rec#T?}"; else TEXT="${rec#T?}"; fi ;;
+# Each write is "P<tab><bytes><tab><target>" and then <bytes> bytes of text. Every text is cut
+# out of WRITES in one substring step, so the time grows with the size of the command and not
+# with its square: building it a line at a time took 70 s for an 8,000-line heredoc, past the
+# hook timeout, after which the write went through unchecked. LC_ALL=C makes ${#x} and ${x:o:n}
+# count bytes, as awk did, and keeps them from walking the string to count characters.
+LC_ALL=C
+pos=0
+total=${#WRITES}
+while [ "$pos" -lt "$total" ]; do
+  hdr=${WRITES:pos:8192}
+  hdr=${hdr%%$'\n'*}
+  case "$hdr" in
+    P$'\t'[0-9]*$'\t'*) ;;
+    *)
+      echo "BLOCKED: the BlueStep client-data hook could not read the file writes in this command (unexpected parser output), so it cannot check them. Reinstall or update the phi-guard plugin." >&2
+      exit 2 ;;
   esac
-done <<< "$WRITES"
-[ -z "$have" ] || check_one
+  rest=${hdr#P?}
+  len=${rest%%$'\t'*}
+  FILE=${rest#*$'\t'}
+  case "$FILE" in "~/"*) FILE="$HOME/${FILE#"~/"}" ;; esac
+  pos=$((pos + ${#hdr} + 1))
+  # The text ends with its last line's "\n"; leave it off. Not with ${TEXT%$'\n'}: on a
+  # large text that pattern match alone took a second.
+  TEXT=""
+  [ "$len" -gt 0 ] && TEXT=${WRITES:pos:len-1}
+  pos=$((pos + len))
+  check_one
+done
 exit 0

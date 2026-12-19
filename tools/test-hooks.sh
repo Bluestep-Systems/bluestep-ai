@@ -555,6 +555,21 @@ pg "Bash: clean text" 0 "$B6" "$(jbash 'echo "call (395) 555-0142" > f.md')"
 pg "Bash: no write at all" 0 "$B6" "$(jbash 'git status && ls -la')"
 pg "Bash: phi-ok line" 0 "$B6" "$(jbash 'echo "fixture (395) 482-1335 phi-ok" > g.md')"
 pg "Bash: outside a B6P project" 0 "$NB" "$(jbash 'echo "(395) 482-1335" > h.md')"
+# Size: an 8,000-line heredoc (about 500 KB, just under the hook's 512 KB cap) with one phone on
+# its last line. Building the text a line at a time took 70 s, past Claude Code's 60 s hook
+# timeout, after which the call went through unchecked. The bound is 15 s, a quarter of that
+# timeout; it takes about 2 s here with gawk as awk and well under 1 s with mawk.
+BIG=$(mktemp)
+{ printf 'cat > big.md <<EOF\n'
+  awk 'BEGIN { for (i = 1; i < 8000; i++) printf "line %d of ordinary text, nothing to see in it at all ok\n", i }'
+  printf 'last line (395) 482-1335\nEOF\n'; } > "$BIG"
+"$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":open(sys.argv[1]).read()}}))' "$BIG" > "$BIG.json"
+SECONDS=0
+out=$(CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" < "$BIG.json" 2>&1); rc=$?
+took=$SECONDS
+if [ "$rc" = 2 ] && [[ "$out" == *"line 8000: phone"* ]] && [ "$took" -lt 15 ]; then echo "  PASS  Bash: an 8,000-line heredoc is checked in ${took}s (bound 15s)"; pass=$((pass+1));
+else echo "  FAIL  Bash: 8,000-line heredoc gave exit $rc in ${took}s (bound 15s): ${out:0:100}"; fail=$((fail+1)); fi
+rm -f "$BIG" "$BIG.json"
 # The project root is found by walking up from the session folder.
 mkdir -p "$B6/U123456/Comp/draft" "$NB/sub/deeper" "$AG/docs"
 pg "walk-up: session in a component folder, write there" 2 "$B6/U123456/Comp/draft" "$(jw file_path "$B6/U123456/Comp/draft/README.md" content "$PHONE")"
