@@ -57,8 +57,10 @@
 #                 .invalid, .example or .localhost name, bluestep.net, plus --domains and
 #                 domain: entries. Not counted: image names like logo@2x.png and git@ remotes.
 #   record-title  "(XX) Last, First" — 2-3 capitals in parentheses, then "Word, Word".  phi-ok
-#   phone (again) NXX NXX XXXX with single spaces, same rules as above, and not when another  phi-ok
-#                 digit group sits right before or after it (a row of numbers in a table).
+#   phone (again) NXX NXX XXXX with single spaces, same rules as above, only right after a  phi-ok
+#                 phone word (phone, tel, cell, mobile, fax, call, contact, pager, ph: "call me
+#                 at", "homePhone": ...), and not when another digit group sits right before or
+#                 after it. A bare triple of numbers is as likely breakpoints or widths.
 #   ssn           NNN-NN-NNNN, hyphens required. Not counted: area 000, 666 or 900-999, group  phi-ok
 #                 00, serial 0000, and the two numbers the SSA calls invalid examples
 #                 (078-05-1120, 123-45-6789).
@@ -74,7 +76,9 @@
 #   mrn           mrn / medical record number|no|# / med rec no|#, then an id.
 #   rx-number     rx / prescription, then number|no|num|#, then an id.
 #   member-id     member / subscriber / policy / insurance / medicare / medicaid, then  phi-ok
-#                 id|number|no|#, then an id.
+#                 id|number|no|#, then an id. member and subscriber only count with a
+#                 clinical word (patient, insurance, health, claim, DOB, ...) on the same line
+#                 or within 5 lines: alone they are as likely a club member or a pub/sub topic.
 #                 An id is up to 3 letters, then digits (hyphens allowed inside), then up to one
 #                 letter, with at least 4 digits, and not followed by a letter, digit or _ (so
 #                 a platform record id like 530024___41 is not an id). Not counted: obvious
@@ -234,13 +238,27 @@ BEGIN {
   lab_ssn = "(ssn|social" J "security" J "(number|num|no\\.?|#)?)"
   lab_mrn = "(mrn|medical" J "record" J NUMW "|med\\.?" J "rec\\.?" J "(no\\.?|#))"
   lab_rx  = "(rx|prescription)" J NUMW
-  lab_mem = "(member|subscriber|policy|insurance|medicare|medicaid)" J "(id|number|num|no\\.?|#)"
+  lab_mem = "(policy|insurance|medicare|medicaid)" J "(id|number|num|no\\.?|#)"
+  # member / subscriber ids only count near a clinical word (CLIN, within CTX lines): alone they
+  # are as likely a club member or a pub/sub subscriber.
+  lab_memw = "(member|subscriber)" J "(id|number|num|no\\.?|#)"
   lab_npi = "npi(" J "(number|num|no\\.?|#|id))?"
   re_dob = lab_dob SEP DATE
   re_lssn = lab_ssn SEP D D D "[- ]?" D D "[- ]?" XXXX
   re_mrn = lab_mrn SEP ID
   re_rx  = lab_rx SEP ID
   re_mem = lab_mem SEP ID
+  re_memw = lab_memw SEP ID
+  CLIN = "(patient|resident|insur|medicaid|medicare|medical|health|clinic|hospital|payer|payor|" \
+         "coverage|eligib|claim|copay|deductible|pharm|prescri|diagnos|dob|birth|mrn|npi|" \
+         "beneficiar|enrollee|hmo|ppo)"
+  CTX = 5
+  # A phone written with single spaces only, and no + or (), counts after a phone word: phone,
+  # tel, cell, mobile, fax, call, contact, pager, ph, then up to two more words and a separator.
+  # Without one, "320 768 1024" is as likely a list of breakpoints or widths.
+  PHCTX = "(phone|(^|[^a-z])tel|cell|mobile|fax|call|contact|pager|(^|[^a-z])ph)[a-z_]*" \
+          "( [a-z]+)?( [a-z]+)?[\"\047]?" TAG "[ \t]*(=>|[:=#|,-])?[ \t]*" TAG \
+          "[\"\047(]?(\\+?1[ .-]?)?$"
   re_npi = lab_npi SEP "[12]" D D D D D D D D D
   # The value part of each, to find where the value starts inside a match.
   val["dob"] = DATE; val["ssn"] = D D D "[- ]?" D D "[- ]?" XXXX; val["npi"] = "[12]" D D D D D D D D D
@@ -252,7 +270,7 @@ BEGIN {
 function mask(v) { return substr(v, 1, 2) "\342\200\246" }   # "…" as UTF-8 bytes
 
 function report(kind, v) {
-  printf "%d\t%s\t%s\n", NR, kind, mask(v)
+  printf "%d\t%s\t%s\n", LNO, kind, mask(v)
   found = 1
 }
 
@@ -289,6 +307,12 @@ function phone_bounded(st, len,   p1, p2, p3, n1, n2) {
 
 # The space-separated form also must not sit in a row of numbers ("300 250 1000 4"), except
 # after a lone country code 1.
+# phone_ctx(st) -> 1 when a phone word comes right before position st (PHCTX).
+function phone_ctx(st,   a) {
+  a = st > 60 ? st - 60 : 1
+  return substr(lw, a, st - a) ~ PHCTX
+}
+
 function space_bounded(st, len,   p2, p3, n2) {
   if (!phone_bounded(st, len)) return 0
   p2 = ch(st - 2); p3 = ch(st - 3); n2 = ch(st + len + 1)
@@ -400,7 +424,7 @@ function scan(re, kind,   from, rest, st, len, v, ok) {
     v = substr(w, st, len)
     ok = 1
     if (kind == "phone" || kind == "ssn" || kind == "phone-intl") ok = phone_bounded(st, len)
-    if (kind == "phone-space") ok = space_bounded(st, len)
+    if (kind == "phone-space") ok = space_bounded(st, len) && phone_ctx(st)
     if (!ok) { from = st + 1; continue }             # try again one character on
     if (kind == "phone-space") { if (!phone_allowed(v)) report("phone", v) }
     else if (kind == "ssn") { if (!ssn_allowed(v)) report(kind, v) }
@@ -419,11 +443,15 @@ mode == "paths" {
   next
 }
 
-{
-  if (off) next
-  w = $0
+# The text is kept and checked at the end, so a line can be judged by the lines around it.
+{ if (!off) TXT[NR] = $0 }
+
+# check_line(i, ctx): report the findings on line i. ctx: a clinical word is within CTX lines.
+function check_line(i, ctx,   p) {
+  LNO = i
+  w = TXT[i]
   sub(/\r$/, "", w)                                  # CRLF files
-  if (index(w, "phi-ok")) next
+  if (index(w, "phi-ok")) return
   lw = tolower(w)
   for (i = 1; i <= nlit; i++) {                      # allowlist literals: plain text, not regex
     while ((p = index(w, lit[i])) > 0) blank(p, length(lit[i]))
@@ -435,6 +463,7 @@ mode == "paths" {
   scan_label(re_mrn,  "mrn")
   scan_label(re_rx,   "rx-number")
   scan_label(re_mem,  "member-id")
+  if (ctx) scan_label(re_memw, "member-id")
   scan(re_title, "record-title")
   scan(re_plusp, "phone")
   scan(re_plus,  "phone")
@@ -447,5 +476,15 @@ mode == "paths" {
   scan(re_ssn,   "ssn")
 }
 
-END { exit found ? 1 : 0 }
+END {
+  if (mode != "paths" && !off) {
+    for (i = 1; i <= NR; i++) clin[i] = (tolower(TXT[i]) ~ CLIN)
+    for (i = 1; i <= NR; i++) {
+      c = 0
+      for (j = i - CTX; j <= i + CTX && !c; j++) if (j >= 1 && j <= NR && clin[j]) c = 1
+      check_line(i, c)
+    }
+  }
+  exit found ? 1 : 0
+}
 '

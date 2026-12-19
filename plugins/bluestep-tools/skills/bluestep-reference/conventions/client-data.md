@@ -20,16 +20,18 @@ getting it out is expensive.
 
 ## The three checks
 
-All three use one detector, `phi-detect.sh`. It finds phone numbers written with separators,
-parentheses or single spaces (555 numbers and toll-free numbers pass), email addresses outside
+All three use one detector, `phi-detect.sh`. It finds phone numbers written with separators or
+parentheses, in E.164 form (`+1` and ten digits), or with single spaces right after a word like
+"phone" or "call" (555 numbers and toll-free numbers pass), email addresses outside
 `example.com/.org/.net`, `.test`, `.invalid`, `.example` and the vendor's own domain, record
 titles shaped like two or three capitals in parentheses followed by "Last, First", and SSNs
 written `NNN-NN-NNNN`. Some kinds count only next to their label: a date after DOB / date of
 birth / birth date, an id after MRN / medical record number, Rx number / prescription number,
-or member / subscriber / policy id, 9 digits after SSN, and an NPI (check digit verified). A bare
-date or id never counts. The full list, with what is not counted, is in the `phi-guard` plugin's
-README and the detector's own header. Found values are printed cut to two characters, so a block
-message never repeats the data.
+or member / subscriber / policy id (member and subscriber only near a clinical word), 9 digits
+after SSN, and an NPI (check digit verified). A label may end a camelCase name (`patientDob`).
+A bare date or id never counts. The full list, with what is not counted, is in the `phi-guard`
+plugin's README and the detector's own header. Found values are printed cut to two characters,
+so a block message never repeats the data.
 
 | Check | Where it runs | What it reads |
 |---|---|---|

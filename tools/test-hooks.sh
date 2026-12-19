@@ -359,8 +359,15 @@ pn "digits running on"         'x12-395-482-1335 395-482-13350 id395-482-1335'
 pn "phi-ok on the line"        'fixture: (395) 482-1335 alpha@someclinic-invented.org // phi-ok'
 # Clinical kinds. Invented values only: SSN area 412 with made-up group/serial, ids made up, the
 # NPI 2999999990 built to pass the check digit (not looked up anywhere).
-pc "NXX NXX XXXX (spaces)"     phone '395 482 1335'
-pc "1 NXX NXX XXXX (spaces)"   phone '1 395 482 1335'
+# A phone with single spaces only counts after a phone word: a lone triple of numbers is as
+# likely front-end breakpoints or widths.
+pc "NXX NXX XXXX (spaces) after phone:" phone 'phone: 395 482 1335'
+pc "1 NXX NXX XXXX (spaces) after cell" phone 'cell 1 395 482 1335'
+pc "spaced phone in a JSON field" phone '"homePhone": "395 482 1335"'
+pc "spaced phone: call me at"  phone 'call me at 395 482 1335'
+pc "spaced phone: tel:"        phone 'href="tel:395 482 1335"'
+pn "spaced phone with no phone word" 'see 395 482 1335 there'
+pn "breakpoints and widths"    'breakpoints: [320 768 1024]; widths="480 800 1200"; sizes "640 480 1080"; grid 240 360 1080; graph 320 768 1024; hotel 320 768 1024'
 pn "spaced phone: exchange 555 and toll-free" '395 555 0142 and 800 395 4410'
 pn "spaced phone: a row of numbers" 'cols 300 250 1000 4 and 7 300 250 1000'
 pn "spaced phone: N rules"     '195 482 1335 and 395 182 1335'
@@ -404,8 +411,16 @@ pn "MRN: placeholders, record ids, words" 'MRN 000000; mrn 123456; mrn: 530024__
 pc "Rx #"                      rx-number 'Rx #: 7731402'
 pc "prescription number"       rx-number 'prescription_number=7731402'
 pn "Rx: needs number/no/#"     'rxjs 7731402; Rx 7731402'
-pc "memberId"                  member-id 'memberId: "XQ48821930"'
-pc "subscriber id"             member-id 'Subscriber ID 88314207'
+# member / subscriber ids count only near a clinical word (the same line or 5 lines around).
+pc "memberId near a clinical word" member-id 'patient memberId: "XQ48821930"'
+pc "subscriber id near insurance" member-id 'insurance Subscriber ID 88314207'
+pn "member / subscriber ids with no clinical word" 'member #4821; subscriberId: 10234567; memberId: "XQ48821930"'
+out=$(printf '{\n  "patient": "<client A>",\n  "plan": "x",\n  "memberId": "XQ48821930"\n}\n' | sh "$PD" 2>&1); rc=$?
+if [ "$rc" = 1 ] && [[ "$out" == "4${TAB}member-id${TAB}"* ]]; then echo "  PASS  catches a memberId 3 lines below the clinical word"; pass=$((pass+1));
+else echo "  FAIL  memberId near a clinical word on another line: rc=$rc ${out:0:60}"; fail=$((fail+1)); fi
+out=$(printf 'patient\n1\n2\n3\n4\n5\n6\nsubscriberId: 10234567\n' | sh "$PD" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  clean: a subscriberId 7 lines from the clinical word"; pass=$((pass+1));
+else echo "  FAIL  subscriberId 7 lines away was reported: rc=$rc ${out:0:60}"; fail=$((fail+1)); fi
 pc "policy_number"             member-id 'policy_number: 88314207'
 pn "member id: placeholder"    'member id 123456, member_id: 9999'
 pc "NPI"                       npi 'NPI: 2999999990'
@@ -565,7 +580,7 @@ pg "Bash: heredoc with tee, <<-" 2 "$B6" "$(jbash "$(printf 'tee -a U123456/a.md
 pg "Bash: heredoc piped to tee" 2 "$B6" "$(jbash "$(printf 'cat <<EOF | tee b.md >/dev/null\nMRN: 4417-2209\nEOF')")"
 pg "Bash: echo >>" 2 "$B6" "$(jbash 'cd x && echo "mail alpha.testcase@someclinic-invented.org" >> "docs/my notes.md"')"
 pg "Bash: printf with \\n | tee" 2 "$B6" "$(jbash "printf 'x\\nSSN 412-36-7781\\n' | tee c.md")"
-pg "Bash: an absolute path inside the project" 2 "$B6" "$(jbash "echo '395 482 1335' > $B6/d.md")"
+pg "Bash: an absolute path inside the project" 2 "$B6" "$(jbash "echo 'tel 395 482 1335' > $B6/d.md")"
 pg "Bash: heredoc into a program, not a file" 0 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(\"(395) 482-1335\")\nEOF\necho done')")"
 pg "Bash: echo into a pipe that is not tee" 0 "$B6" "$(jbash 'echo "(395) 482-1335" | grep 395; echo ok > e.md')"
 pg "Bash: echo to stderr or /dev/null" 0 "$B6" "$(jbash 'echo "(395) 482-1335" >&2; echo "(395) 482-1335" > /dev/null')"

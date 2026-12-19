@@ -17,14 +17,14 @@ characters, so a block message never repeats the data.
 
 | Kind | Shape | Not counted |
 |---|---|---|
-| `phone` | US numbers with separators or parentheses: `(NXX) NXX-XXXX`, `NXX-NXX-XXXX`, `NXX.NXX.XXXX`, `NXX NXX XXXX`, with an optional `+1` / `1-` in front (N is 2-9); E.164 with no separators: `+1NXXNXXXXXX`, or `+` another country code and 10 to 15 digits in all | Exchange 555, toll-free area codes, a bare digit run, digits that run on into a longer number, a spaced number inside a row of numbers |
+| `phone` | US numbers with separators or parentheses: `(NXX) NXX-XXXX`, `NXX-NXX-XXXX`, `NXX.NXX.XXXX`, and `NXX NXX XXXX` right after a phone word (`phone`, `tel`, `cell`, `mobile`, `fax`, `call`, `contact`, `pager`, `ph`), with an optional `+1` / `1-` in front (N is 2-9); E.164 with no separators: `+1NXXNXXXXXX`, or `+` another country code and 10 to 15 digits in all | Exchange 555, toll-free area codes, a bare digit run, digits that run on into a longer number, a spaced number inside a row of numbers or with no phone word before it (`breakpoints 320 768 1024`) |
 | `email` | `local@domain.tld` | `example.com/.org/.net`, `.test`, `.invalid`, `.example`, `.localhost`, `bluestep.net`, domains in `.phi-allow`, `name@2x.png`, `git@` remotes |
 | `record-title` | `(XX) Last, First`: 2-3 capitals in parentheses, then two capitalised words with a comma | |
 | `ssn` | `NNN-NN-NNNN` (hyphens required), or 9 digits after an SSN label | Area 000, 666 or 900-999, group 00, serial 0000, and the SSA example numbers 078-05-1120 and 123-45-6789 |
 | `dob` | A date after a label: `DOB`, `d.o.b.`, `date of birth`, `birth date` / `birthDate`. Dates: `M/D/YYYY`, `M-D-YY`, `YYYY-MM-DD`, `Mar 4, 1980`, `4 March 1980`, `12-Mar-1980`, `1980-Mar-12`, `19800312` | A date with no label |
 | `mrn` | An id after `MRN` / `medical record number` / `med rec no` | |
 | `rx-number` | An id after `Rx #` / `Rx number` / `prescription number` | `Rx` alone |
-| `member-id` | An id after `member`, `subscriber`, `policy`, `insurance`, `medicare` or `medicaid` + `id` / `number` / `no` / `#` | |
+| `member-id` | An id after `member`, `subscriber`, `policy`, `insurance`, `medicare` or `medicaid` + `id` / `number` / `no` / `#` | `member` and `subscriber` ids with no clinical word (`patient`, `insurance`, `health`, `claim`, `DOB`, ...) on the same line or within 5 lines |
 | `npi` | 10 digits starting 1 or 2 after an `NPI` label, that pass the NPI check digit | A bare 10-digit run, 1234567893 (the standard's own example) |
 
 Labels are matched in any letter case, with the words joined by a space, `_` or `-` or nothing
