@@ -33,7 +33,7 @@ message never repeats the data.
 
 | Check | Where it runs | What it reads |
 |---|---|---|
-| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write in a B6P project (the first project folder at or above the session folder), and on Bash commands that write a file the plain way (a heredoc, or `echo` / `printf` into `>`, `>>` or `tee`); Codex runs both through generated wrappers, Cursor only the Edit/Write part; neither may see every write. | The text being written. Blocks the write; the agent rewrites it. Other shell writes (`sed -i`, `cp`, scripts) are left to `pre-commit`. |
+| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write in a B6P project (the first project folder at or above the session folder), and on Bash commands that write text they spell out (`echo`, `printf`, a heredoc or here-string, into a redirect, `tee` or a redirected `{ }` group); Codex runs both through generated wrappers, Cursor only the Edit/Write part; neither may see every write. | The text being written. Blocks the write; the agent rewrites it. Other shell writes (`sed -i`, `cp`, scripts) are left to `pre-commit`. |
 | `pre-commit` | Every tool and hand edits, once `/b6p-setup` has set `core.hooksPath` in this clone. | Only the lines the commit adds. Data already in history does not block later commits. |
 | `pre-push` | Same hooks path. The regex runs again (it catches commits made with `--no-verify`); the model review runs only if turned on. | Only the lines the pushed commits add. |
 

@@ -92,17 +92,30 @@ committed, in a reviewed change. Nothing is allowed by default.
 ## Shell writes
 
 On Claude Code (and on Codex, through its own wrapper) the hook also runs on Bash calls. It reads
-only the plain ways a command writes a file:
+the command the way the shell does (quotes, escapes, `$( )`, `$(( ))`, comments, `\` line
+continuations, heredoc bodies) and checks every write whose text the command itself spells out:
 
-- a heredoc whose command sends its output to a file: `cat > notes.md <<'EOF'`,
-  `cat <<EOF >> notes.md`, `tee notes.md <<EOF`, `cat <<EOF | tee notes.md`;
-- `echo` or `printf` into `>` / `>>`, or piped straight into `tee`.
+- the text: `echo`, `printf` (with its `%s` arguments filled in), or `cat` / `tee` reading a
+  heredoc (`<<EOF`, `<<-EOF`, `<<'EOF'`), a here-string (`<<< "..."`) or what is piped into them;
+- where it goes: `>`, `>>`, `>|`, `&>`, `&>>`, `>& file`, every file `tee` names (`sudo tee`
+  too), and the redirect after a `{ ...; }` or `( ... )` group or a `do ... done` / `then ... fi`
+  body, which takes the text of every command inside it.
 
-Each target is checked with the text that lands in it, exactly like an Edit: the same kinds, skip
-paths and escape hatches. A target with a variable in it is taken as it is and checked as a file in
-the project. Everything else is **not** read: `sed -i`, `cp`, `mv`, `curl -o`, a script or program
-that writes the file itself, text built up in a variable first, `bash -c '...'`, and so on. Those
-reach git unchecked by this hook; the git `pre-commit` check is the gate for them. On Cursor the
+Quoted text may span lines. Each target is checked with the text that lands in it, exactly like
+an Edit: the same kinds, skip paths and escape hatches. A target with a variable in it is taken as
+it is and checked as a file in the project.
+
+Everything else is **not** read, and reaches git unchecked by this hook; the git `pre-commit`
+check is the gate for it:
+
+- commands that copy or edit files: `sed -i`, `cp`, `mv`, `cat other.md > notes.md`, `curl -o`;
+- a script or program that writes the file itself, or whose output is redirected (`python3 - <<EOF
+  > notes.md`, `jq ... > notes.md`): what it prints is not known from the command;
+- text that only exists when the command runs: a variable (`echo "$X" > f`), a command inside
+  `$( )` or backquotes, `printf -v`;
+- writes nested where the parser does not look: inside `$( )`, `bash -c '...'`, `eval`,
+  `xargs`, a process substitution (`>(tee notes.md)`), or after `exec > notes.md`;
+- `echo` piped through any program other than `cat` or `tee` (`echo ... | sort > f`). On Cursor the
 shell part is not wired at all (a Shell hook's `allow` may skip Cursor's own approval of the
 command), so there only Edit/Write-style tools are checked.
 

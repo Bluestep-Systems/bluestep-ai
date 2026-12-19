@@ -209,149 +209,417 @@ if [ -z "$CMD" ]; then
   exit 0
 fi
 
-# A Bash call. Only the obvious ways a command writes a file are read: a heredoc whose command
-# sends its output to a file (cat > f <<EOF, tee f <<EOF, cat <<EOF | tee f), and echo / printf
-# into > / >> or | tee. Each gives a target and the text that lands there, checked like an
-# Edit. Everything else a command can do (sed -i, cp, curl -o, a script, text built up in a
-# variable first, a program that writes the file itself) is not parsed here: the pre-commit
-# check sees what of it gets committed. A target with a variable in it is taken as it is, so
-# $X/notes.md counts as inside the project and gets checked.
+# A Bash call. The awk below reads the command as the shell would and finds the writes whose
+# text the command itself spells out: echo, printf, a heredoc or here-string into cat or tee,
+# or any of those piped into cat or tee, sent to a file by > >> >| &> &>> or >& <file>, by tee
+# (every file it names), or by the redirect after a { } or ( ) group or a loop body. Each gives
+# a target and the text that lands there, checked like an Edit. Everything else a command can do
+# (sed -i, cp, curl -o, a script, text built up in a variable first, a command inside $( ), a
+# program that writes the file itself) is not parsed here: the pre-commit check sees what of it
+# gets committed. A target with a variable in it is taken as it is, so $X/notes.md counts as
+# inside the project and gets checked.
 case "$CMD" in
   *'<<'* | *'>'* | *tee*) ;;
   *) exit 0 ;;
 esac
 [ "${#CMD}" -gt "$MAX_BYTES" ] && exit 0
 WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
-  # Find the obvious file writes in a shell command and print, for each, "P\t<bytes>\t<target>"
-  # and then exactly <bytes> bytes: the text that would land in the file, one "\n" after each
-  # line. The count lets the shell below cut each text out of the output in one step. The lines
-  # are kept in an array and printed once the write ends, never joined into one growing string:
-  # in mawk and BSD awk that costs time in the square of the text size.
-  function emit_target(t) { gsub(/\n/, " ", t); tgt = t; nb = 0; blen = 0 }
-  function add_line(s) { B[++nb] = s; blen += length(s) + 1 }
-  function flush(   i) {
-    printf "P\t%d\t%s\n", blen, tgt
-    for (i = 1; i <= nb; i++) printf "%s\n", B[i]
-    nb = 0; blen = 0
+  # Find the file writes in a shell command whose text can be known from the command alone,
+  # and print, for each, "P\t<bytes>\t<target>" and then exactly <bytes> bytes: the text that
+  # would land in the file, one "\n" after each line. The count lets the shell below cut each
+  # text out in one step.
+  #
+  # The command is read the way the shell reads it: quotes, escapes, $( ), $(( )), ${ }, `` and
+  # comments are taken whole, \ at a line end joins the lines, and a heredoc body is the lines
+  # after the line that opened it. Then each simple command is looked at for the text it prints
+  # (echo, printf, cat or tee of a heredoc, a here-string or what is piped in) and where its
+  # output goes (> >> >| &> &>> >& <file>, tee files, or a pipe into cat or tee). A { } or ( )
+  # group, and a do ... done or then ... fi body, sends its commands output on to its own
+  # redirect. Other programs are not followed: what they print is unknown.
+  #
+  # Text is kept as segments (a string, or a range of input lines for a heredoc body) and only
+  # printed at the end, never joined into one growing string: in mawk and BSD awk that costs
+  # time in the square of the text size. Lines are searched in windows for the same reason.
+
+  # ---- texts ----
+  function tnew() { T_n[++tn] = 0; return tn }
+  function tstr(id, v,   j) { j = ++T_n[id]; S_k[id, j] = "s"; S_v[id, j] = v }
+  function trange(id, a, b, strip,   j) {
+    if (b < a) return
+    j = ++T_n[id]; S_k[id, j] = "r"; S_a[id, j] = a; S_b[id, j] = b; S_t[id, j] = strip
   }
-  function emit_text(s,   n, parts, i) {
-    gsub(/\\n/, "\n", s); gsub(/\\t/, " ", s)
-    n = split(s, parts, "\n")
-    for (i = 1; i <= n; i++) add_line(parts[i])
-    flush()
-  }
-  # word_at(s, i) -> one shell word starting at i (quotes removed), sets WEND to the index after it.
-  function word_at(s, i,   c, q, out) {
-    out = ""; q = ""
-    while (i <= length(s)) {
-      c = substr(s, i, 1)
-      if (q != "") { if (c == q) q = ""; else out = out c; i++; continue }
-      if (c == "\047" || c == "\"") { q = c; i++; continue }
-      if (c ~ /[ \t;|&<>()]/) break
-      if (c == "\\" && i < length(s)) { out = out substr(s, i + 1, 1); i += 2; continue }
-      out = out c; i++
+  function tcat(dst, src,   j, m) {
+    for (j = 1; j <= T_n[src]; j++) {
+      m = ++T_n[dst]
+      S_k[dst, m] = S_k[src, j]; S_v[dst, m] = S_v[src, j]
+      S_a[dst, m] = S_a[src, j]; S_b[dst, m] = S_b[src, j]; S_t[dst, m] = S_t[src, j]
     }
-    WEND = i
-    return out
   }
-  function skip_blanks(s, i) { while (i <= length(s) && substr(s, i, 1) ~ /[ \t]/) i++; return i }
-  # redir_at(s, i) -> with s[i] == ">", the file this redirect writes to, or "" for >& and >(.
-  # Sets REND to the index after it.
-  function redir_at(s, i,   t) {
-    if (substr(s, i + 1, 1) == ">") i++
-    if (substr(s, i + 1, 1) == "&" || substr(s, i + 1, 1) == "(") { REND = i + 2; return "" }
-    t = word_at(s, skip_blanks(s, i + 1)); REND = WEND
-    return t
+  function tline(id, j, i,   v) { v = L[i]; if (S_t[id, j]) sub(/^\t+/, "", v); return v }
+  # write(target, text): print one write. /dev/ targets are not files in the project.
+  function write(t, id,   j, i, len) {
+    if (id <= 0 || !T_n[id] || t == "" || t ~ /^\/dev\//) return
+    gsub(/\n/, " ", t)
+    len = 0
+    for (j = 1; j <= T_n[id]; j++) {
+      if (S_k[id, j] == "s") len += length(S_v[id, j]) + 1
+      else for (i = S_a[id, j]; i <= S_b[id, j]; i++) len += length(tline(id, j, i)) + 1
+    }
+    printf "P\t%d\t%s\n", len, t
+    for (j = 1; j <= T_n[id]; j++) {
+      if (S_k[id, j] == "s") printf "%s\n", S_v[id, j]
+      else for (i = S_a[id, j]; i <= S_b[id, j]; i++) printf "%s\n", tline(id, j, i)
+    }
   }
-  # fd_before(s, i) -> the file descriptor digit written right before the ">" at i ("2>"), or "".
-  function fd_before(s, i,   p) {
-    p = substr(s, i - 1, 1)
-    if (i > 1 && p ~ /[0-9]/ && (i == 2 || substr(s, i - 2, 1) ~ /[ \t]/)) return p
-    return ""
+
+  # ---- reading the command: line ln, column col, s = L[ln] ----
+  function nextline() { if (ln >= NL) return 0; ln++; s = L[ln]; col = 1; return 1 }
+  # find(ch, from) / findre(re, from) -> the first position at or after from on this line that
+  # is ch / matches re, or 0. Searched 4 KB at a time, so a long line is not copied per search.
+  function find(ch, from,   i) {
+    while (from <= length(s)) {
+      i = index(substr(s, from, 4096), ch)
+      if (i) return from + i - 1
+      from += 4096
+    }
+    return 0
   }
-  # tee_at(s, i) -> with s[i] == "|", the first file of a "| tee [-a] <file>" right after it, or "".
-  function tee_at(s, i,   p) {
-    p = skip_blanks(s, i + 1)
-    if (substr(s, p, 3) != "tee" || substr(s, p + 3, 1) !~ /[ \t]/) return ""
-    p = skip_blanks(s, p + 3)
-    while (substr(s, p, 1) == "-") { word_at(s, p); p = skip_blanks(s, WEND) }
-    return word_at(s, p)
+  function findre(re, from) {
+    while (from <= length(s)) {
+      if (match(substr(s, from, 4096), re)) return from + RSTART - 1
+      from += 4096
+    }
+    return 0
   }
-  # target_on(line) -> the file a heredoc line writes to: its first stdout redirect, a "tee <file>"
-  # at the start of a command, or a "| tee <file>"; "" when there is none.
-  function target_on(s,   i, c, q, fd, t) {
-    q = ""
-    for (i = 1; i <= length(s); i++) {
-      c = substr(s, i, 1)
-      if (q != "") { if (c == q) q = ""; continue }
-      if (c == "\047" || c == "\"") { q = c; continue }
-      if (c == ">") {
-        fd = fd_before(s, i)
-        t = redir_at(s, i); i = REND - 1
-        if (t != "" && (fd == "" || fd == "1")) return t
+  # sq(): at a single quote; the text up to the closing one (which may be lines later).
+  function sq(   q, w) {
+    col++; w = ""
+    while (1) {
+      q = find(Q, col)
+      if (q) { w = w substr(s, col, q - col); col = q + 1; return w }
+      w = w substr(s, col)
+      if (!nextline()) { col = length(s) + 1; return w }
+      w = w "\n"
+    }
+  }
+  # ansi(): at the quote of an ANSI-C $-quote; the text with its escapes read.
+  function ansi(   q, w, c) {
+    col++; w = ""
+    while (1) {
+      q = findre(RE_ANSI, col)
+      if (!q) {
+        w = w substr(s, col)
+        if (!nextline()) { col = length(s) + 1; return w }
+        w = w "\n"; continue
+      }
+      w = w substr(s, col, q - col); col = q
+      if (substr(s, col, 1) == Q) { col++; return w }
+      c = substr(s, col + 1, 1); col += 2
+      if (c == "n") w = w "\n"; else if (c == "t") w = w "\t"; else w = w c
+    }
+  }
+  # dq(): at a double quote; the text up to the closing one, with \ escapes read.
+  function dq(   q, w, c) {
+    col++; w = ""
+    while (1) {
+      q = findre(RE_DQ, col)
+      if (!q) {
+        w = w substr(s, col)
+        if (!nextline()) { col = length(s) + 1; return w }
+        w = w "\n"; continue
+      }
+      w = w substr(s, col, q - col); col = q
+      c = substr(s, col, 1)
+      if (c == "\"") { col++; return w }
+      if (c == "$") { w = w dollar(1); continue }
+      if (c == "`") { w = w backq(); continue }
+      if (col == length(s)) { if (!nextline()) { col = length(s) + 1; return w }; continue }
+      c = substr(s, col + 1, 1); col += 2
+      if (c ~ /[$`"\\]/) w = w c; else w = w "\\" c
+    }
+  }
+  # backq(): at a backquote; the raw text up to the closing one.
+  function backq(   q, w) {
+    w = "`"; col++
+    while (1) {
+      q = findre(RE_BQ, col)
+      if (!q) {
+        w = w substr(s, col)
+        if (!nextline()) { col = length(s) + 1; return w }
+        w = w "\n"; continue
+      }
+      w = w substr(s, col, q - col + 1); col = q + 1
+      if (substr(s, q, 1) == "`") return w
+      w = w substr(s, col, 1); col++
+    }
+  }
+  # parens(): at "("; the raw text up to the matching ")", quotes inside skipped whole.
+  function parens(   d, w, q, c) {
+    d = 0; w = ""
+    while (1) {
+      if (col > length(s)) {
+        if (!nextline()) return w
+        w = w "\n"; continue
+      }
+      q = findre(RE_PAREN, col)
+      if (!q) { w = w substr(s, col); col = length(s) + 1; continue }
+      w = w substr(s, col, q - col); col = q
+      c = substr(s, col, 1)
+      if (c == "(") { d++; w = w c; col++ }
+      else if (c == ")") { d--; w = w c; col++; if (d <= 0) return w }
+      else if (c == Q) w = w Q sq() Q
+      else if (c == "\"") w = w "\"" dq() "\""
+      else if (c == "`") w = w backq()
+      else { w = w substr(s, col, 2); col += 2 }
+    }
+  }
+  # dollar(indq): at "$"; $( ), $(( )), ${ } and ANSI-C $-quotes whole, else the "$" alone.
+  function dollar(indq,   c, d, w, q) {
+    c = substr(s, col + 1, 1)
+    if (c == "(") { col++; return "$" parens() }
+    if (c == "{") {
+      w = "$"; col++; d = 0
+      while (1) {
+        if (col > length(s)) { if (!nextline()) return w; w = w "\n"; continue }
+        q = findre("[{}]", col)
+        if (!q) { w = w substr(s, col); col = length(s) + 1; continue }
+        w = w substr(s, col, q - col + 1); col = q + 1
+        if (substr(s, q, 1) == "{") d++; else if (--d <= 0) return w
+      }
+    }
+    if (c == Q && !indq) { col++; return ansi() }
+    col++
+    return "$"
+  }
+  # word(): one shell word from col, quotes removed. Sets WQ when any part was quoted or escaped.
+  function word(   w, c) {
+    w = ""; WQ = 0
+    while (col <= length(s)) {
+      c = substr(s, col, 1)
+      if (c ~ /[ \t;&|<>()]/) break
+      if (c == Q) { WQ = 1; w = w sq(); continue }
+      if (c == "\"") { WQ = 1; w = w dq(); continue }
+      if (c == "$") { if (substr(s, col + 1, 1) == Q) WQ = 1; w = w dollar(0); continue }
+      if (c == "`") { w = w backq(); continue }
+      if (c == "\\") {
+        if (col == length(s)) { if (!nextline()) { col++; break }; continue }
+        WQ = 1; w = w substr(s, col + 1, 1); col += 2; continue
+      }
+      if (match(substr(s, col, 256), RE_PLAIN)) { w = w substr(s, col, RLENGTH); col += RLENGTH; continue }
+      w = w c; col++
+    }
+    return w
+  }
+  function tok(type, v) { TT[++nt] = type; TV[nt] = v; TQ[nt] = 0; TF[nt] = ""; HD[nt] = "" }
+  # redir(fd): at "<" or ">"; one redirect token. A heredoc reads its delimiter now and its
+  # body at the end of the line.
+  function redir(fd,   op, c2, c3, k) {
+    c2 = substr(s, col, 2); c3 = substr(s, col, 3)
+    if (c3 == "<<<" || c3 == "<<-") op = c3
+    else if (c2 ~ /^(<<|>>|>\||>&|<&|<>)$/) op = c2
+    else op = substr(s, col, 1)
+    col += length(op)
+    tok("r", op); TF[nt] = fd
+    if (op == "<<" || op == "<<-") {
+      k = nt
+      while (substr(s, col, 1) ~ /[ \t]/) col++
+      HD[k] = word(); HS[k] = (op == "<<-")
+      if (HD[k] != "") pend[++npend] = k
+    }
+  }
+  # bodies(): at the end of a line that opened heredocs: each body runs to its delimiter line.
+  function bodies(   j, k, i, chk) {
+    for (j = 1; j <= npend; j++) {
+      k = pend[j]; HA[k] = ln + 1
+      for (i = ln + 1; i <= NL; i++) {
+        chk = L[i]
+        if (HS[k]) sub(/^\t+/, "", chk)
+        if (chk == HD[k]) break
+      }
+      HB[k] = i - 1
+      if (i > NL) break    # no delimiter: the body runs to the end
+      ln = i; s = L[ln]
+    }
+    npend = 0
+  }
+  function tokenize(   c, c2, w) {
+    ln = 1; s = L[1]; col = 1; nt = 0; npend = 0
+    while (1) {
+      if (col > length(s)) {
+        tok("nl", "")
+        if (npend) bodies()
+        if (!nextline()) break
         continue
       }
-      if (c == "|") { t = tee_at(s, i); if (t != "") return t; continue }
-      if (substr(s, i, 4) ~ /^tee[ \t]/ && (i == 1 || substr(s, i - 1, 1) ~ /[ \t;&(]/)) {
-        t = tee_at(" " substr(s, i), 1); if (t != "") return t
-      }
+      c = substr(s, col, 1); c2 = substr(s, col, 2)
+      if (c == " " || c == "\t") { col++; continue }
+      if (c == "#") { col = length(s) + 1; continue }
+      if (c == "\\" && col == length(s)) { if (!nextline()) col++; continue }
+      if (c2 == "&>") { col++; redir("&"); continue }
+      if (c2 ~ /^(&&|\|\||;;|\|&)$/) { tok("op", c2); col += 2; continue }
+      if (c ~ /[;&|()]/) { tok("op", c); col++; continue }
+      if (c2 == "<(" || c2 == ">(") { col++; w = parens(); tok("w", c w); TQ[nt] = 1; continue }
+      if (c == "<" || c == ">") { redir(""); continue }
+      w = word()
+      if (w ~ /^[0-9]+$/ && !WQ && substr(s, col, 1) ~ /[<>]/) { redir(w); continue }
+      tok("w", w); TQ[nt] = WQ
     }
-    return ""
   }
-  # echo_writes(line): every echo/printf on the line whose output goes to a file, through a
-  # redirect in the same command or a "| tee <file>" right after it.
-  function echo_writes(s,   off, st, i, c, q, txt, t, fd) {
-    off = 0
-    while (match(substr(s, off + 1), /(^|[ \t;&|(])(echo|printf)[ \t]/)) {
-      st = off + RSTART + RLENGTH
-      txt = ""; q = ""; t = ""
-      for (i = st; i <= length(s); i++) {
-        c = substr(s, i, 1)
-        if (q != "") { if (c == q) q = ""; else txt = txt c; continue }
-        if (c == "\047" || c == "\"") { q = c; continue }
-        if (c == ";" || c == "&" || c == ")") break
-        if (c == ">") {
-          fd = fd_before(s, i)
-          if (fd != "") txt = substr(txt, 1, length(txt) - 1)
-          c = redir_at(s, i); i = REND - 1
-          if (c != "" && (fd == "" || fd == "1") && t == "") t = c
-          continue
+
+  # ---- what the commands print, and where it goes ----
+  function at(v) { return TT[p] == "w" && !TQ[p] && TV[p] == v }
+  function sep() { return TT[p] == "nl" || (TT[p] == "op" && TV[p] ~ /^(;|&|&&|\|\||;;)$/) }
+  # list(end): commands up to the word or ")" that ends a group ("" at the top). Returns the text
+  # its commands print to its standard output.
+  function list(end,   acc, t, st) {
+    acc = tnew()
+    while (p <= nt) {
+      if (sep()) { p++; continue }
+      if (TT[p] == "op" && TV[p] == ")") { if (end == "") { p++; continue }; break }
+      if (TT[p] == "w" && !TQ[p] && TV[p] ~ /^(}|done|fi|esac)$/) {
+        if (end == "") { p++; continue }
+        break
+      }
+      st = p
+      t = pipeline()
+      if (t > 0) tcat(acc, t)
+      if (p == st) p++
+    }
+    return acc
+  }
+  function pipeline(   out) {
+    out = command(0)
+    while (TT[p] == "op" && (TV[p] == "|" || TV[p] == "|&")) {
+      p++
+      while (TT[p] == "nl") p++
+      out = command(out)
+    }
+    return out
+  }
+  # group(end): the body of a { }, ( ), do/done or then/fi, then its own redirects.
+  function group(end,   t) {
+    p++
+    t = list(end)
+    if (end == ")") { if (TT[p] == "op" && TV[p] == ")") p++ }
+    else if (at(end)) p++
+    return simple(t, 1)
+  }
+  function command(pin) {
+    while (TT[p] == "w" && !TQ[p] && TV[p] ~ /^(if|elif|else|while|until|time|!)$/) p++
+    if (at("{")) return group("}")
+    if (at("do")) return group("done")
+    if (at("then")) return group("fi")
+    if (TT[p] == "op" && TV[p] == "(") return group(")")
+    return simple(pin, 0)
+  }
+  # out_redir(op, fd, target) -> 1 when the redirect sends standard output to the target file.
+  function out_redir(op, fd, t) {
+    if (fd == "&") return 1                      # &> and &>>: standard output and error
+    if (fd != "" && fd != "1") return 0
+    if (op == ">&") return t !~ /^([0-9]+|-)$/
+    return op == ">" || op == ">>" || op == ">|"
+  }
+  # simple(in, isgroup): one simple command (or, isgroup, the redirects after a group whose
+  # text is pin). pin is the text piped in (0 for none). Returns the text it sends on.
+  function simple(pin, isgroup,   n, argv, nr, rop, rfd, rtg, hin, k, op, a, i, j, name, out, src, red, files) {
+    n = 0; nr = 0; hin = 0
+    while (p <= nt) {
+      if (TT[p] == "w") {
+        if (isgroup) break
+        if (n == 0 && !TQ[p] && TV[p] ~ /^[A-Za-z_][A-Za-z0-9_]*\+?=/) { p++; continue }
+        argv[++n] = TV[p]; p++; continue
+      }
+      if (TT[p] != "r") break
+      k = p; op = TV[k]; p++
+      if (op == "<<" || op == "<<-") {
+        if (HD[k] != "") { hin = tnew(); trange(hin, HA[k], HB[k], HS[k]) }
+        continue
+      }
+      if (TT[p] != "w") continue
+      a = TV[p]; p++
+      if (op == "<<<") { hin = tnew(); tstr(hin, a); continue }
+      if (op == "<") { hin = -1; continue }
+      rop[++nr] = op; rfd[nr] = TF[k]; rtg[nr] = a
+    }
+    out = 0
+    if (isgroup) out = pin
+    else {
+      src = hin ? hin : pin
+      i = 1
+      while (i <= n && argv[i] ~ /^(sudo|command|builtin|exec|nohup|env)$/) {
+        i++
+        while (i <= n && (argv[i] ~ /^-/ || argv[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/)) i++
+      }
+      name = argv[i]; sub(/.*\//, "", name)
+      if (name == "echo") out = echo_text(argv, i + 1, n)
+      else if (name == "printf") out = printf_text(argv, i + 1, n)
+      else if (name == "cat") {
+        files = 0
+        for (j = i + 1; j <= n; j++) if (argv[j] !~ /^-./ && argv[j] != "-") files = 1
+        if (!files) out = src
+      }
+      else if (name == "tee") {
+        for (j = i + 1; j <= n; j++) {
+          if (argv[j] == "--") { for (j++; j <= n; j++) write(argv[j], src); break }
+          if (argv[j] !~ /^-./) write(argv[j], src)
         }
-        if (c == "|") { if (t == "") t = tee_at(s, i); break }
-        txt = txt c
-      }
-      if (t != "") { emit_target(t); emit_text(txt) }
-      off = i
-      if (off >= length(s)) break
-    }
-  }
-  BEGIN { inbody = 0 }
-  {
-    line = $0; sub(/\r$/, "", line)
-    if (inbody) {
-      chk = line
-      if (strip) sub(/^\t+/, "", chk)
-      if (chk == delim) { inbody = 0; if (capture) flush(); next }
-      if (capture) add_line(line)
-      next
-    }
-    # A heredoc: <<WORD, <<-WORD, or the word quoted (not <<< here-strings).
-    h = index(line, "<<")
-    while (h > 0 && substr(line, h + 2, 1) == "<") { nh = index(substr(line, h + 3), "<<"); h = nh ? h + 2 + nh : 0 }
-    if (h > 0) {
-      p = h + 2; strip = 0
-      if (substr(line, p, 1) == "-") { strip = 1; p++ }
-      delim = word_at(line, skip_blanks(line, p))
-      if (delim != "") {
-        t = target_on(line)
-        inbody = 1; capture = (t != "")
-        if (capture) emit_target(t)
-        next
+        out = src
       }
     }
-    echo_writes(line)
+    red = 0
+    for (k = 1; k <= nr; k++) {
+      if (out_redir(rop[k], rfd[k], rtg[k])) { red = 1; write(rtg[k], out) }
+      else if (rop[k] == ">&" && (rfd[k] == "" || rfd[k] == "1")) red = 1
+    }
+    return red ? 0 : out
   }
-  END { if (inbody && capture) flush() }
+  # The escapes echo -e and printf read, taken always: checking too much is the safe side.
+  function escapes(v) { gsub(/\\n/, "\n", v); gsub(/\\t/, " ", v); return v }
+  function echo_text(argv, f, n,   v, id) {
+    while (f <= n && argv[f] ~ /^-[neE]+$/) f++
+    if (f > n) return 0
+    v = argv[f]
+    for (f++; f <= n; f++) v = v " " argv[f]
+    id = tnew(); tstr(id, escapes(v)); return id
+  }
+  # printf: each % conversion takes the next argument, and the format repeats while any are left.
+  function printf_text(argv, f, n,   fmt, rest, v, i, used, ai, rounds, id) {
+    if (argv[f] == "--") f++
+    if (f > n || argv[f] ~ /^-v/) return 0
+    fmt = argv[f]; ai = f + 1; v = ""; rounds = 0
+    do {
+      rest = fmt; used = 0
+      while ((i = index(rest, "%")) > 0) {
+        v = v substr(rest, 1, i - 1); rest = substr(rest, i)
+        if (substr(rest, 2, 1) == "%") { v = v "%"; rest = substr(rest, 3); continue }
+        if (match(rest, /^%[-+ #0-9.]*[a-zA-Z]/)) {
+          used = 1
+          if (ai <= n) v = v argv[ai++]
+          rest = substr(rest, RLENGTH + 1); continue
+        }
+        v = v "%"; rest = substr(rest, 2)
+      }
+      v = v rest
+    } while (used && ai <= n && ++rounds < 100)
+    for (; ai <= n; ai++) v = v " " argv[ai]
+    id = tnew(); tstr(id, escapes(v)); return id
+  }
+
+  BEGIN {
+    Q = "\047"
+    RE_PLAIN = "^[^ \t;&|<>()" Q "\"\\\\$`]+"
+    RE_DQ = "[\"\\\\$`]"
+    RE_BQ = "[`\\\\]"
+    RE_ANSI = "[" Q "\\\\]"
+    RE_PAREN = "[()" Q "\"\\\\`]"
+  }
+  { sub(/\r$/, ""); L[++NL] = $0 }
+  END {
+    if (!NL) exit
+    tokenize()
+    p = 1
+    while (p <= nt) { st = p; list(""); if (p == st) p++ }
+  }
 ' 2>/dev/null) || {
   echo "BLOCKED: the BlueStep client-data hook could not read the file writes in this command (awk failed), so it cannot check them. Reinstall or update the phi-guard plugin, or check that awk runs." >&2
   exit 2
