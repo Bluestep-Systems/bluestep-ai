@@ -182,6 +182,39 @@ process.stdin.on("data", d => s += d).on("end", () => {
   esac
 }
 
+# hook_top_field <key> -> the top-level string .<key> of the payload, outside tool_input (cwd,
+# hook_event_name), or empty when it is missing or not a string.
+hook_top_field() {
+  case "$_hook_parser" in
+    jq)
+      printf '%s' "$HOOK_INPUT" | _hook_jq -r --arg k "$1" '.[$k] | if type == "string" then . else empty end' 2>/dev/null
+      ;;
+    python3 | python)
+      printf '%s' "$HOOK_INPUT" | "$_hook_parser" -I -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(3)
+v = d.get(sys.argv[1]) if isinstance(d, dict) else None
+if isinstance(v, str):
+    sys.stdout.write(v)
+' "$1" 2>/dev/null
+      ;;
+    node)
+      printf '%s' "$HOOK_INPUT" | node -e '
+let s = "";
+process.stdin.on("data", d => s += d).on("end", () => {
+  let d;
+  try { d = JSON.parse(s); } catch (e) { process.exit(3); }
+  const v = d && typeof d === "object" ? d[process.argv[1]] : undefined;
+  if (typeof v === "string") process.stdout.write(v);
+});
+' "$1" 2>/dev/null
+      ;;
+  esac
+}
+
 # hook_field <key> [key...] -> first non-empty .tool_input.<key>, or empty.
 hook_field() {
   case "$_hook_parser" in

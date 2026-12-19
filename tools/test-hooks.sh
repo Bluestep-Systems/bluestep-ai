@@ -588,6 +588,24 @@ pg "Bash: << in a (( )) command" 2 "$B6" "$(jbash "$(printf '(( y = 1 << 3 ))\ne
 pg "Bash: a heredoc that never closes: its lines are still read" 2 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(1)\necho "SSN 412-36-7781" > n.md')")"
 pg "Bash: a heredoc into a file that never closes: its body is checked" 2 "$B6" "$(jbash "$(printf 'cat > n.md <<EOF\nSSN 412-36-7781')")"
 pg "Bash: cat of a file, not of the text" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" | cat other.md > f.md')"
+# A relative target is relative to the folder the command runs in: the payload's cwd, then any
+# cd in the command itself. ( ) keeps its cd to itself.
+jbashc() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "$2"; }
+mkdir -p "$B6/.claude/scratch" "$B6/tests/fixtures"
+pg "Bash cwd: in .claude/scratch, a relative heredoc target is skipped" 0 "$B6" "$(jbashc "$(printf 'cat > dump.md <<EOF\n(395) 482-1335\nEOF')" "$B6/.claude/scratch")"
+pg "Bash cwd: cd .claude/scratch && cat > dump.md is skipped" 0 "$B6" "$(jbashc "$(printf 'cd .claude/scratch && cat > dump.md <<EOF\n(395) 482-1335\nEOF')" "$B6")"
+pg "Bash cwd: cd to a folder outside the project" 0 "$B6" "$(jbashc "cd $NB && echo '(395) 482-1335' > x.md" "$B6")"
+pg "Bash cwd: the cwd is outside the project" 0 "$B6" "$(jbashc "echo '(395) 482-1335' > x.md" "$NB")"
+pg "Bash cwd: ../ from a subfolder back into the project" 2 "$B6" "$(jbashc "echo '(395) 482-1335' > ../notes.md" "$B6/U123456")"
+pg "Bash cwd: cd .claude/scratch/.. is the project root" 2 "$B6" "$(jbashc "cd .claude/scratch/.. && echo '(395) 482-1335' > n.md" "$B6")"
+pg "Bash cwd: cd .claude/scratch then cd .." 2 "$B6" "$(jbashc "cd .claude/scratch; cd ..; echo '(395) 482-1335' > n.md" "$B6")"
+pg "Bash cwd: a ( ) group keeps its cd" 2 "$B6" "$(jbashc "( cd .claude/scratch && echo ok > a.md ); echo '(395) 482-1335' > b.md" "$B6")"
+pg "Bash cwd: inside the ( ) group the cd counts" 0 "$B6" "$(jbashc "( cd .claude/scratch && echo '(395) 482-1335' > a.md ); echo ok > b.md" "$B6")"
+pg "Bash cwd: a cd the parser cannot follow leaves the target at the cwd" 2 "$B6" "$(jbashc "cd \"\$X\" && echo '(395) 482-1335' > n.md" "$B6")"
+cp "$PAF" "$B6/.phi-allow"
+pg "Bash cwd: path: entries match from a subfolder" 0 "$B6" "$(jbashc "$(printf 'cat > fixtures/b.json <<EOF\nDOB: 3/12/1984\nEOF')" "$B6/tests")"
+pg "Bash cwd: path: entries do not cover the subfolder itself" 2 "$B6" "$(jbashc "$(printf 'cat > b.json <<EOF\nDOB: 3/12/1984\nEOF')" "$B6/tests")"
+rm -f "$B6/.phi-allow"
 # Size: an 8,000-line heredoc (about 500 KB, just under the hook's 512 KB cap) with one phone on
 # its last line. Building the text a line at a time took 70 s, past Claude Code's 60 s hook
 # timeout, after which the call went through unchecked. The bound is 15 s, a quarter of that
@@ -609,7 +627,7 @@ pg "walk-up: session in a component folder, write there" 2 "$B6/U123456/Comp/dra
 pg "walk-up: session in a subfolder, write at the project root" 2 "$B6/U123456/Comp" "$(jw file_path "$B6/notes.md" content "$PHONE")"
 pg "walk-up: a project marked only by AGENTS.md" 2 "$AG/docs" "$(jw file_path "$AG/docs/x.md" content "$PHONE")"
 pg "walk-up: skip paths count from the project root" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/.claude/scratch/dump.md" content "$PHONE")"
-pg "walk-up: Bash relative target counts from the project root" 2 "$B6/U123456" "$(jbash 'echo "(395) 482-1335" > notes.md')"
+pg "walk-up: no cwd in the payload, a Bash relative target counts from the session folder" 2 "$B6/U123456" "$(jbash 'echo "(395) 482-1335" > notes.md')"
 printf '(395) 482-1335\n' > "$B6/.phi-allow"
 pg "walk-up: .phi-allow at the project root applies" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/U123456/Comp/README.md" content "$PHONE")"
 rm -f "$B6/.phi-allow"

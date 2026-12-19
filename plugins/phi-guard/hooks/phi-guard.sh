@@ -92,8 +92,38 @@ _norm() {
     //*) ;;  # some other UNC share: keep the leading double slash
     *) p=$(printf '%s' "$p" | sed 's#//*#/#g') ;;
   esac
+  _dots "$p"
+  p=$DOTS
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
   printf '%s' "$p"
+}
+
+# _dots <path> -> DOTS: the path with its . and .. folders taken out, as the system reads them,
+# so .claude/scratch/../notes.md is notes.md and is checked. A .. that climbs above the start
+# of a relative path stays. Plain bash, no external command.
+_dots() {
+  local rest=$1 lead="" out="" seg
+  case "$rest" in
+    //*) lead="//"; rest=${rest#//} ;;
+    /*) lead="/"; rest=${rest#/} ;;
+  esac
+  while [ -n "$rest" ]; do
+    seg=${rest%%/*}
+    if [ "$seg" = "$rest" ]; then rest=""; else rest=${rest#*/}; fi
+    case "$seg" in
+      "" | .) ;;
+      ..)
+        case "$out" in
+          "") [ -n "$lead" ] || out=".." ;;
+          .. | */..) out="$out/.." ;;
+          */*) out=${out%/*} ;;
+          *) out="" ;;
+        esac ;;
+      *) out="${out:+$out/}$seg" ;;
+    esac
+  done
+  DOTS="$lead$out"
+  [ -n "$DOTS" ] || DOTS="."
 }
 
 
@@ -256,9 +286,24 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
     }
   }
   function tline(id, j, i,   v) { v = L[i]; if (S_t[id, j]) sub(/^\t+/, "", v); return v }
+  # place(target) -> the target as seen from where the command started: a relative target
+  # after "cd dir" is dir/target. After a cd the parser cannot follow ("cd -", "cd $X") a
+  # relative target is left as it is.
+  function place(t) {
+    if (t ~ /^(\/|~|[A-Za-z]:)/ || !CDK || CD == "") return t
+    return CD "/" t
+  }
+  # cd(dir): follow a cd. No dir is $HOME; "-", a variable or a command makes it unknown.
+  function cd(d) {
+    if (d == "") d = "~"
+    if (d == "-" || d ~ /[$`]/) { CDK = 0; return }
+    if (d ~ /^(\/|~|[A-Za-z]:)/ || CD == "") CD = d
+    else CD = CD "/" d
+  }
   # write(target, text): print one write. /dev/ targets are not files in the project.
   function write(t, id,   j, i, len) {
     if (id <= 0 || !T_n[id] || t == "" || t ~ /^\/dev\//) return
+    t = place(t)
     gsub(/\n/, " ", t)
     len = 0
     for (j = 1; j <= T_n[id]; j++) {
@@ -501,10 +546,12 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
     return out
   }
   # group(end): the body of a { }, ( ), do/done or then/fi, then its own redirects.
-  function group(end,   t) {
+  # A ( ) subshell keeps its cd to itself.
+  function group(end,   t, cd0, cdk0) {
     p++
+    cd0 = CD; cdk0 = CDK
     t = list(end)
-    if (end == ")") { if (TT[p] == "op" && TV[p] == ")") p++ }
+    if (end == ")") { CD = cd0; CDK = cdk0; if (TT[p] == "op" && TV[p] == ")") p++ }
     else if (at(end)) p++
     return simple(t, 1)
   }
@@ -562,6 +609,11 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
         for (j = i + 1; j <= n; j++) if (argv[j] !~ /^-./ && argv[j] != "-") files = 1
         if (!files) out = src
       }
+      else if (name == "cd" || name == "pushd") {
+        for (j = i + 1; j <= n && argv[j] ~ /^-./; j++) ;
+        cd(j <= n ? argv[j] : "")
+      }
+      else if (name == "popd") CDK = 0
       else if (name == "tee") {
         for (j = i + 1; j <= n; j++) {
           if (argv[j] == "--") { for (j++; j <= n; j++) write(argv[j], src); break }
@@ -621,6 +673,7 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
   END {
     if (!NL) exit
     tokenize()
+    CD = ""; CDK = 1
     p = 1
     while (p <= nt) { st = p; list(""); if (p == st) p++ }
   }
@@ -629,6 +682,8 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
   exit 2
 }
 [ -n "$WRITES" ] || exit 0
+BASE=$(hook_top_field cwd | _hook_slashes)
+[ -n "$BASE" ] || BASE=$START
 
 # Each write is "P<tab><bytes><tab><target>" and then <bytes> bytes of text. Every text is cut
 # out of WRITES in one substring step, so the time grows with the size of the command and not
@@ -650,7 +705,16 @@ while [ "$pos" -lt "$total" ]; do
   rest=${hdr#P?}
   len=${rest%%$'\t'*}
   FILE=${rest#*$'\t'}
-  case "$FILE" in "~/"*) FILE="$HOME/${FILE#"~/"}" ;; esac
+  case "$FILE" in
+    "~") FILE=$HOME ;;
+    "~/"*) FILE="$HOME/${FILE#"~/"}" ;;
+  esac
+  # A relative target is relative to the folder the command runs in: the payload's cwd (Claude
+  # Code and Codex keep it between Bash calls), or the session folder when there is none.
+  case "$FILE" in
+    /* | [A-Za-z]:*) ;;
+    *) FILE="$BASE/$FILE" ;;
+  esac
   pos=$((pos + ${#hdr} + 1))
   # The text ends with its last line's "\n"; leave it off. Not with ${TEXT%$'\n'}: on a
   # large text that pattern match alone took a second.

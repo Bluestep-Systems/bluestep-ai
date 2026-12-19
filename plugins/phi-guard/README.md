@@ -102,8 +102,11 @@ continuations, heredoc bodies) and checks every write whose text the command its
   body, which takes the text of every command inside it.
 
 Quoted text may span lines. Each target is checked with the text that lands in it, exactly like
-an Edit: the same kinds, skip paths and escape hatches. A target with a variable in it is taken as
-it is and checked as a file in the project.
+an Edit: the same kinds, skip paths and escape hatches. A relative target counts from the folder
+the command runs in: the shell's current folder (which stays where earlier commands left it),
+then any `cd` in the command itself, so `cd .claude/scratch && cat > dump.md <<EOF` is the
+scratch folder. A `cd` it cannot follow (`cd -`, `cd "$X"`) is ignored. A target with a variable
+in it is taken as it is and checked as a file in the project.
 
 Everything else is **not** read, and reaches git unchecked by this hook; the git `pre-commit`
 check is the gate for it:
