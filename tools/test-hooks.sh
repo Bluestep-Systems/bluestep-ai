@@ -579,6 +579,14 @@ pg "Bash: sudo tee" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" | sudo tee f.md
 pg "Bash: a group sent to stderr" 0 "$B6" "$(jbash '{ echo "call (395) 482-1335"; } >&2')"
 pg "Bash: a redirect in a comment" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" # > f.md')"
 pg "Bash: echo piped into another program" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" | sort > f.md')"
+# A << that is not a heredoc (quoted, or a shift in arithmetic) must not hide the rest of the
+# command, and a heredoc that never closes must not either.
+pg "Bash: << inside \$(( ))" 2 "$B6" "$(jbash 'x=$((1<<3)); echo "SSN 412-36-7781" > n.md')"
+pg "Bash: << inside single quotes" 2 "$B6" "$(jbash "echo 'a << b' > x.md; echo \"SSN 412-36-7781\" > n.md")"
+pg "Bash: << inside double quotes" 2 "$B6" "$(jbash 'echo "a << b" > x.md; echo "SSN 412-36-7781" > n.md')"
+pg "Bash: << in a (( )) command" 2 "$B6" "$(jbash "$(printf '(( y = 1 << 3 ))\necho "SSN 412-36-7781" > n.md\n3')")"
+pg "Bash: a heredoc that never closes: its lines are still read" 2 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(1)\necho "SSN 412-36-7781" > n.md')")"
+pg "Bash: a heredoc into a file that never closes: its body is checked" 2 "$B6" "$(jbash "$(printf 'cat > n.md <<EOF\nSSN 412-36-7781')")"
 pg "Bash: cat of a file, not of the text" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" | cat other.md > f.md')"
 # Size: an 8,000-line heredoc (about 500 KB, just under the hook's 512 KB cap) with one phone on
 # its last line. Building the text a line at a time took 70 s, past Claude Code's 60 s hook

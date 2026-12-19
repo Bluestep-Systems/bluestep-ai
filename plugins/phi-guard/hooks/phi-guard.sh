@@ -428,6 +428,8 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
     }
   }
   # bodies(): at the end of a line that opened heredocs: each body runs to its delimiter line.
+  # When no line closes it, the body runs to the end, as the shell would write it, and the lines
+  # are also read as commands: a << the parser took for a heredoc must not hide the rest.
   function bodies(   j, k, i, chk) {
     for (j = 1; j <= npend; j++) {
       k = pend[j]; HA[k] = ln + 1
@@ -455,6 +457,8 @@ WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
       if (c == " " || c == "\t") { col++; continue }
       if (c == "#") { col = length(s) + 1; continue }
       if (c == "\\" && col == length(s)) { if (!nextline()) col++; continue }
+      # (( ... )) is arithmetic: its << is a shift, not a heredoc. One word, read whole.
+      if (c2 == "((") { w = parens(); tok("w", w); TQ[nt] = 1; continue }
       if (c2 == "&>") { col++; redir("&"); continue }
       if (c2 ~ /^(&&|\|\||;;|\|&)$/) { tok("op", c2); col += 2; continue }
       if (c ~ /[;&|()]/) { tok("op", c); col++; continue }
