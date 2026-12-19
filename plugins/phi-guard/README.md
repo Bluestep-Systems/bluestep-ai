@@ -17,11 +17,11 @@ characters, so a block message never repeats the data.
 
 | Kind | Shape | Not counted |
 |---|---|---|
-| `phone` | US numbers with separators or parentheses: `(NXX) NXX-XXXX`, `NXX-NXX-XXXX`, `NXX.NXX.XXXX`, `NXX NXX XXXX`, with an optional `+1` / `1-` in front (N is 2-9) | Exchange 555, toll-free area codes, a bare digit run, digits that run on into a longer number, a spaced number inside a row of numbers |
+| `phone` | US numbers with separators or parentheses: `(NXX) NXX-XXXX`, `NXX-NXX-XXXX`, `NXX.NXX.XXXX`, `NXX NXX XXXX`, with an optional `+1` / `1-` in front (N is 2-9); E.164 with no separators: `+1NXXNXXXXXX`, or `+` another country code and 10 to 15 digits in all | Exchange 555, toll-free area codes, a bare digit run, digits that run on into a longer number, a spaced number inside a row of numbers |
 | `email` | `local@domain.tld` | `example.com/.org/.net`, `.test`, `.invalid`, `.example`, `.localhost`, `bluestep.net`, domains in `.phi-allow`, `name@2x.png`, `git@` remotes |
 | `record-title` | `(XX) Last, First`: 2-3 capitals in parentheses, then two capitalised words with a comma | |
 | `ssn` | `NNN-NN-NNNN` (hyphens required), or 9 digits after an SSN label | Area 000, 666 or 900-999, group 00, serial 0000, and the SSA example numbers 078-05-1120 and 123-45-6789 |
-| `dob` | A date after a label: `DOB`, `d.o.b.`, `date of birth`, `birth date` / `birthDate` | A date with no label |
+| `dob` | A date after a label: `DOB`, `d.o.b.`, `date of birth`, `birth date` / `birthDate`. Dates: `M/D/YYYY`, `M-D-YY`, `YYYY-MM-DD`, `Mar 4, 1980`, `4 March 1980`, `12-Mar-1980`, `1980-Mar-12`, `19800312` | A date with no label |
 | `mrn` | An id after `MRN` / `medical record number` / `med rec no` | |
 | `rx-number` | An id after `Rx #` / `Rx number` / `prescription number` | `Rx` alone |
 | `member-id` | An id after `member`, `subscriber`, `policy`, `insurance`, `medicare` or `medicaid` + `id` / `number` / `no` / `#` | |
@@ -29,10 +29,23 @@ characters, so a block message never repeats the data.
 
 Labels are matched in any letter case, with the words joined by a space, `_` or `-` or nothing
 (`date_of_birth`, `memberId`), also at the end of a camelCase field name (`patientDob`,
-`clientSSN`, `insuredMemberId`; `adobe` is still not `dob`), and may be followed by a quote, `:`,
-`=`, `#` or `-` (a JSON field counts). An "id" is up to three letters, then at least four digits (hyphens allowed), then at most
-one letter; ids that are plainly placeholders (all one digit, or counting up from 1, as in
-`123456`) and platform record ids such as `530024___41` are not counted.
+`clientSSN`, `insuredMemberId`; `adobe` is still not `dob`). Between label and value may come a
+quote, `:`, `=`, `=>`, `#`, `-`, a comma or a `|`, and HTML tags, so a JSON field, a PHP or Ruby
+`'dob' => ...`, a CSV pair and a label and value in adjacent table cells (`<td>DOB</td><td>...`,
+`| DOB | ... |`) all count. An "id" is up to three letters, then at least four digits (hyphens
+allowed), then at most one letter; ids that are plainly placeholders (all one digit, or counting
+up from 1, as in `123456`) and platform record ids such as `530024___41` are not counted.
+
+Not detected, among others (the git checks use the same detector, so only the optional pre-push
+model review below can catch these):
+
+- international numbers written with separators (`+44 7700 900123`), and US numbers written
+  with no separator at all and no `+1` (`4952710846`: a bare digit run);
+- a label and its value on different lines: a table whose header row names the column and whose
+  data rows hold the values, HTML cells split over lines, a JSON key on one line and its value on
+  the next;
+- dates written out in words, or with a two-digit year and no separator (`031284`);
+- ids with more than three letters in front, or fewer than four digits.
 
 It is opt-in: not every client handles PHI, so whoever owns a machine that works on such projects
 installs it. It runs on Claude Code, and on Cursor and Codex through their generated wrappers

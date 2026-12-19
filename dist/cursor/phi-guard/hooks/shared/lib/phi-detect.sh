@@ -51,6 +51,8 @@
 #                 NXX.NXX.XXXX, +1 NXX NXX XXXX (N = 2-9). A bare digit run never counts, so
 #                 record ids, timestamps and long numbers stay out. Allowed: exchange 555 (the
 #                 placeholder range) and toll-free area codes 800/833/844/855/866/877/888.
+#                 Also E.164 with nothing between the digits: +1NXXNXXXXXX (same rules), and +
+#                 another country code with 10 to 15 digits in all (not one digit over and over).
 #   email         local@domain.tld outside the allowed domains: example.com/.org/.net, any .test,  phi-ok
 #                 .invalid, .example or .localhost name, bluestep.net, plus --domains and
 #                 domain: entries. Not counted: image names like logo@2x.png and git@ remotes.
@@ -63,9 +65,11 @@
 #   Labelled values. The label is required, so a bare date or id never counts. Letter case is
 #   free, words may be joined by a space, _ or - (date_of_birth, memberId), a label may end a
 #   camelCase name (patientDob, clientSSN), and between label and value may come a quote, a
-#   colon, =, # or -, as in a JSON field "dob": "...".
+#   colon, =, =>, #, -, a comma or a |, and HTML tags, as in a JSON field "dob": "...", a PHP
+#   array 'dob' => ..., or a label and its value in adjacent table cells (HTML or Markdown).
 #   dob           dob / d.o.b. / date of birth / birth date / birthdate, then a date:  phi-ok
-#                 M/D/YYYY, M-D-YY, YYYY-MM-DD, "Mar 4, 1980", "4 March 1980".
+#                 M/D/YYYY, M-D-YY, YYYY-MM-DD, "Mar 4, 1980", "4 March 1980", 12-Mar-1980,
+#                 1980-Mar-12, 19800312.
 #   ssn           ssn / social security number|no|#, then 9 digits with or without - or spaces.
 #   mrn           mrn / medical record number|no|# / med rec no|#, then an id.
 #   rx-number     rx / prescription, then number|no|num|#, then an id.
@@ -201,6 +205,10 @@ BEGIN {
   re_paren = "\\(" NXX "\\) ?" NXX S XXXX
   re_dash  = NXX "-" NXX "-" XXXX
   re_dot   = NXX "\\." NXX "\\." XXXX
+  # E.164, the form phone APIs store: +1 and ten digits with nothing between, or another
+  # country code and 10 to 15 digits in all.
+  re_e164us = "\\+1" NXX NXX XXXX
+  re_e164   = "\\+[2-9]" D D D D D D D D D "(" D ")?(" D ")?(" D ")?(" D ")?(" D ")?"
   re_email = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z][A-Za-z]+"
   re_title = "\\([A-Z][A-Z][A-Z]?\\) ?[A-Z][A-Za-z\047-]+, ?[A-Z][A-Za-z\047-]+"
   re_space = NXX " " NXX " " XXXX
@@ -209,13 +217,18 @@ BEGIN {
   # Labelled values, matched on the lower-cased line. J joins the words of a label (date of
   # birth, date_of_birth, dateofbirth); SEP is what may sit between label and value.
   J = "[ _-]?"
-  SEP = "[\"\047]?[ \t]*[:=#-]?[ \t]*[\"\047]?"
+  # SEP also takes PHP/Ruby "=>", a comma or a | (CSV and Markdown tables), and HTML tags, so a
+  # label and its value in adjacent table cells (<td>DOB</td><td>...) count.
+  TAG = "(<[^<>]*>[ \t]*)*"
+  SEP = "[\"\047]?" TAG "[ \t]*(=>|[:=#|,-])?[ \t]*" TAG "[\"\047]?"
   NUMW = "(number|num|no\\.?|#)"
   D12 = D D "?"
   Y4 = "[12]" D D D
   MON = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
   DATE = "(" Y4 "[-/.]" D12 "[-/.]" D12 "|" D12 "[-/.]" D12 "[-/.]" D D "(" D D ")?|" \
-         MON " " D12 ",? " Y4 "|" D12 " " MON ",? " Y4 ")"
+         MON " " D12 ",? " Y4 "|" D12 " " MON ",? " Y4 "|" \
+         D12 "[-/]" MON "[-/]" "(" Y4 "|" D D ")|" Y4 "[-/]" MON "[-/]" D12 "|" \
+         "[12]" D D D "[01]" D "[0-3]" D ")"
   ID = "[a-z]?[a-z]?[a-z]?-?[0-9][0-9-]*[0-9][a-z]?"
   lab_dob = "(dob|d\\.o\\.b\\.?|date" J "of" J "birth|birth" J "date)"
   lab_ssn = "(ssn|social" J "security" J "(number|num|no\\.?|#)?)"
@@ -386,12 +399,13 @@ function scan(re, kind,   from, rest, st, len, v, ok) {
     st = from + RSTART - 1; len = RLENGTH
     v = substr(w, st, len)
     ok = 1
-    if (kind == "phone" || kind == "ssn") ok = phone_bounded(st, len)
+    if (kind == "phone" || kind == "ssn" || kind == "phone-intl") ok = phone_bounded(st, len)
     if (kind == "phone-space") ok = space_bounded(st, len)
     if (!ok) { from = st + 1; continue }             # try again one character on
     if (kind == "phone-space") { if (!phone_allowed(v)) report("phone", v) }
     else if (kind == "ssn") { if (!ssn_allowed(v)) report(kind, v) }
     else if (kind == "phone" && !phone_allowed(v)) report(kind, v)
+    else if (kind == "phone-intl" && !id_placeholder(v)) report("phone", v)
     else if (kind == "email" && !email_allowed(v)) report(kind, v)
     else if (kind == "record-title") report(kind, v)
     blank(st, len)
@@ -427,6 +441,8 @@ mode == "paths" {
   scan(re_paren, "phone")
   scan(re_dash,  "phone")
   scan(re_dot,   "phone")
+  scan(re_e164us, "phone")
+  scan(re_e164,  "phone-intl")
   scan(re_space, "phone-space")
   scan(re_ssn,   "ssn")
 }
