@@ -61,8 +61,9 @@
 #                 00, serial 0000, and the two numbers the SSA calls invalid examples
 #                 (078-05-1120, 123-45-6789).
 #   Labelled values. The label is required, so a bare date or id never counts. Letter case is
-#   free, words may be joined by a space, _ or - (date_of_birth, memberId), and between label
-#   and value may come a quote, a colon, =, # or -, as in a JSON field "dob": "...".
+#   free, words may be joined by a space, _ or - (date_of_birth, memberId), a label may end a
+#   camelCase name (patientDob, clientSSN), and between label and value may come a quote, a
+#   colon, =, # or -, as in a JSON field "dob": "...".
 #   dob           dob / d.o.b. / date of birth / birth date / birthdate, then a date:  phi-ok
 #                 M/D/YYYY, M-D-YY, YYYY-MM-DD, "Mar 4, 1980", "4 March 1980".
 #   ssn           ssn / social security number|no|#, then 9 digits with or without - or spaces.
@@ -343,8 +344,11 @@ function email_allowed(v,   at, local, d, n, parts, i) {
 }
 
 # Find every labelled value of one kind, left to right, on the lower-cased copy lw (same
-# positions as w). The label must not run on from a letter or digit ("adobe" is not "dob"), and
-# the value must not run on into one, or into "_" (a record id like 530024___41).
+# positions as w). The label must not run on from a letter or digit ("adobe" is not "dob"),
+# except across a camelCase join: a lower-case letter then the label starting upper-case in the
+# original text (patientDob, clientSSN, insuredMemberId), the way field names in record JSON are
+# written. The value must not run on into a letter or digit, or into "_" (a record id like
+# 530024___41).
 function scan_label(re, kind,   from, rest, st, len, m, vst, vlen, v, ok, nx, i) {
   from = 1
   while (from <= length(lw)) {
@@ -357,7 +361,7 @@ function scan_label(re, kind,   from, rest, st, len, m, vst, vlen, v, ok, nx, i)
     for (i = 1; i <= len; i++) {
       if (match(substr(m, i), "^" val[kind] "$")) { vst = st + i - 1; vlen = len - i + 1; break }
     }
-    ok = (vst > 0) && !is_letdig(ch(st - 1))
+    ok = (vst > 0) && (!is_letdig(ch(st - 1)) || (ch(st - 1) ~ /[a-z]/ && ch(st) ~ /[A-Z]/))
     nx = ch(st + len)
     if (kind == "dob") { if (is_digit(nx)) ok = 0 }  # a date may run on into a time: 1980-03-04T09:00
     else if (is_letdig(nx) || nx == "_") ok = 0

@@ -28,8 +28,9 @@ characters, so a block message never repeats the data.
 | `npi` | 10 digits starting 1 or 2 after an `NPI` label, that pass the NPI check digit | A bare 10-digit run, 1234567893 (the standard's own example) |
 
 Labels are matched in any letter case, with the words joined by a space, `_` or `-` or nothing
-(`date_of_birth`, `memberId`), and may be followed by a quote, `:`, `=`, `#` or `-` (a JSON field
-counts). An "id" is up to three letters, then at least four digits (hyphens allowed), then at most
+(`date_of_birth`, `memberId`), also at the end of a camelCase field name (`patientDob`,
+`clientSSN`, `insuredMemberId`; `adobe` is still not `dob`), and may be followed by a quote, `:`,
+`=`, `#` or `-` (a JSON field counts). An "id" is up to three letters, then at least four digits (hyphens allowed), then at most
 one letter; ids that are plainly placeholders (all one digit, or counting up from 1, as in
 `123456`) and platform record ids such as `530024___41` are not counted.
 
