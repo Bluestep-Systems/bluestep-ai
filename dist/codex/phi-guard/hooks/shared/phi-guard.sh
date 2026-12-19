@@ -357,6 +357,9 @@ case "$CMD" in
   *'<<'* | *'>'* | *tee*) ;;
   *) exit 0 ;;
 esac
+# A command over the 512 KB cap is skipped whole, a small echo or heredoc inside it included: it
+# is a generated payload, parsing it would slow the call, and the pre-commit check still sees
+# what of it gets committed. A trade-off, made on purpose.
 [ "${#CMD}" -gt "$MAX_BYTES" ] && exit 0
 WRITES=$(printf '%s\n' "$CMD" | LC_ALL=C awk '
   # Find the file writes in a shell command whose text can be known from the command alone,

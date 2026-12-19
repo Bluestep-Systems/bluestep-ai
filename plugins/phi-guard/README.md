@@ -129,15 +129,19 @@ Everything else is **not** read, and reaches git unchecked by this hook; the git
 check is the gate for it:
 
 - commands that copy or edit files: `sed -i`, `cp`, `mv`, `cat other.md > notes.md`, `curl -o`;
-- a script or program that writes the file itself, or whose output is redirected (`python3 - <<EOF
-  > notes.md`, `jq ... > notes.md`): what it prints is not known from the command;
+- a script or program that writes the file itself, or whose output is redirected
+  (`python3 - <<EOF > notes.md`, `jq ... > notes.md`): what it prints is not known from the
+  command;
 - text that only exists when the command runs: a variable (`echo "$X" > f`), a command inside
   `$( )` or backquotes, `printf -v`;
 - writes nested where the parser does not look: inside `$( )`, `bash -c '...'`, `eval`,
   `xargs`, a process substitution (`>(tee notes.md)`), or after `exec > notes.md`;
-- `echo` piped through any program other than `cat` or `tee` (`echo ... | sort > f`). On Cursor the
-shell part is not wired at all (a Shell hook's `allow` may skip Cursor's own approval of the
-command), so there only Edit/Write-style tools are checked.
+- `echo` piped through any program other than `cat` or `tee` (`echo ... | sort > f`);
+- a command over 512 KB, skipped whole, a small write inside it included (the same cap skips an
+  Edit or Write over 512 KB: a generated bundle or a data dump).
+
+On Cursor the shell part is not wired at all (a Shell hook's `allow` may skip Cursor's own
+approval of the command), so there only Edit/Write-style tools are checked.
 
 
 ## Install
