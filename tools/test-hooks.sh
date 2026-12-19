@@ -632,6 +632,28 @@ printf '(395) 482-1335\n' > "$B6/.phi-allow"
 pg "walk-up: .phi-allow at the project root applies" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/U123456/Comp/README.md" content "$PHONE")"
 rm -f "$B6/.phi-allow"
 pg "walk-up: an unrelated folder stays silent" 0 "$NB/sub/deeper" "$(jw file_path "$NB/sub/deeper/notes.md" content "$PHONE")"
+# The project is found from the written file's folder too: a session started above the projects
+# (a folder holding several), or one project writing into a sibling, is guarded.
+TOP=$(mktemp -d); mkdir -p "$TOP/projA/U123456" "$TOP/projB/U654321" "$TOP/other"
+pg "file walk: session above the project, Write into it" 2 "$TOP" "$(jw file_path "$TOP/projA/docs/notes.md" content "$PHONE")"
+pg "file walk: session above the project, Write elsewhere" 0 "$TOP" "$(jw file_path "$TOP/other/notes.md" content "$PHONE")"
+pg "file walk: Write into a sibling project" 2 "$TOP/projA" "$(jw file_path "$TOP/projB/notes.md" content "$PHONE")"
+printf '(395) 482-1335\n' > "$TOP/projB/.phi-allow"
+pg "file walk: the sibling's own .phi-allow applies" 0 "$TOP/projA" "$(jw file_path "$TOP/projB/notes.md" content "$PHONE")"
+rm -f "$TOP/projB/.phi-allow"
+pg "file walk: the sibling's scratch folder is skipped" 0 "$TOP/projA" "$(jw file_path "$TOP/projB/.claude/scratch/d.md" content "$PHONE")"
+pg "file walk: session above the project, Bash write into it" 2 "$TOP" "$(jbashc "echo '(395) 482-1335' > projA/n.md" "$TOP")"
+pg "file walk: session above the project, Bash write elsewhere" 0 "$TOP" "$(jbashc "echo '(395) 482-1335' > other/n.md" "$TOP")"
+pg "file walk: session above the project, Bash with no write" 0 "$TOP" "$(jbashc "grep -r 395 projA" "$TOP")"
+# Symlinks: the session through a link and the file by its real path, and the other way round.
+ln -s "$TOP/projA" "$TOP/linkA"
+pg "symlink: session through a link, file by its real path" 2 "$TOP/linkA" "$(jw file_path "$TOP/projA/notes.md" content "$PHONE")"
+pg "symlink: session by the real path, file through a link" 2 "$TOP/projA" "$(jw file_path "$TOP/linkA/notes.md" content "$PHONE")"
+# .. never makes a path count as a skip path.
+pg "..: .claude/scratch/../notes.md is not the scratch folder" 2 "$B6" "$(jw file_path "$B6/.claude/scratch/../notes.md" content "$PHONE")"
+pg "..: a relative path climbing back into scratch is scratch" 0 "$B6" "$(jw file_path 'U123456/../.claude/scratch/x.md' content "$PHONE")"
+pg "..: Bash target .claude/scratch/../n.md" 2 "$B6" "$(jbashc "echo '(395) 482-1335' > .claude/scratch/../n.md" "$B6")"
+rm -rf "$TOP"
 out=$(jw file_path "$B6/U123456/Comp/notes.md" content "$PHONE" | HOME="$B6" CLAUDE_PROJECT_DIR="$B6/U123456/Comp" bash "$PG/phi-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 0 ]; then echo "  PASS  walk-up: never takes \$HOME as the project (stops below it)"; pass=$((pass+1));
 else echo "  FAIL  walk-up: \$HOME holding a U###### folder was taken as the project (exit $rc)"; fail=$((fail+1)); fi
@@ -642,7 +664,7 @@ out=$(cd "$B6/U123456/Comp" && jw file_path "$B6/notes.md" content "$PHONE" | en
 if [ "$rc" = 2 ]; then echo "  PASS  walk-up: no CLAUDE_PROJECT_DIR, walks up from the working directory"; pass=$((pass+1));
 else echo "  FAIL  walk-up from PWD gave exit $rc"; fail=$((fail+1)); fi
 out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$NB" bash "$PG/phi-guard.sh" 2>&1); rc=$?
-if [ "$rc" = 0 ]; then echo "  PASS  outside a B6P project the input is not even read"; pass=$((pass+1));
+if [ "$rc" = 0 ]; then echo "  PASS  outside a B6P project, input no parser can read stays silent"; pass=$((pass+1));
 else echo "  FAIL  outside a B6P project, unparseable input gave exit $rc"; fail=$((fail+1)); fi
 out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unparseable input blocks"; pass=$((pass+1));

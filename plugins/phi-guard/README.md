@@ -48,10 +48,13 @@ installs it. It runs on Claude Code, and on Cursor and Codex through their gener
   { "enabledPlugins": { "phi-guard@bluestep": false } }
   ```
 
-- **Finds the project root by walking up** from the session folder (`CLAUDE_PROJECT_DIR`, or the
-  working directory where a tool sets none) to the first folder that passes that test, so a
-  session started in a component folder is guarded too. It never takes `$HOME` or the filesystem
-  root as a project.
+- **Finds a file's project by walking up** from the folder of the file being written to the
+  first folder that passes that test, so a session started in a component folder, one started
+  above several projects (`~/dev`), and a write from one project into a sibling are all guarded,
+  each file against its own project's `.phi-allow`. Paths are compared after `.` and `..` are
+  taken out and symlinks resolved, so `.claude/scratch/../notes.md` is checked. It never takes
+  `$HOME` or the filesystem root as a project. Outside a B6P session it reads a call's input only
+  when a write could land in a project, and never blocks for want of a JSON parser there.
 - **Skips** `.claude/scratch/` (the place for real data while debugging), `declarations/`,
   `.build/`, `static/assets/`, `node_modules/`, lockfiles and `.phi-allow`, all counted from the
   project root, and any file outside the project.

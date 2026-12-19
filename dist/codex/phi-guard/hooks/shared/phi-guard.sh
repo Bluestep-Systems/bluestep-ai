@@ -7,16 +7,20 @@
 # While debugging, agents copy real phone numbers, emails and record titles into docs, specs,
 # comments and README examples, and from there they land in git history, where cleaning them up
 # is expensive. This hook runs the shared detector (lib/phi-detect.sh) on the text an Edit or
-# Write is about to put in a file, or that a Bash command writes the obvious way (a heredoc, an
-# echo or printf into > / >> or tee), and blocks with exit 2, so the agent rewrites it with
-# placeholders. It never rewrites the text itself. The pre-commit hook /b6p-setup installs is the
-# gate for everything this one cannot see (hand edits, other tools, every other shell write).
+# Write is about to put in a file, or that a Bash command spells out and sends to a file (echo,
+# printf, a heredoc or here-string, into a redirect or tee), and blocks with exit 2, so the agent
+# rewrites it with placeholders. It never rewrites the text itself. The pre-commit hook
+# /b6p-setup installs is the gate for everything this one cannot see (hand edits, other tools,
+# every other shell write).
 #
-# This is the phi-guard plugin's one hook. Silent outside B6P projects. The project root is the
-# first folder, from the session folder up, that holds a U######/ unit folder or an AGENTS.md with
-# the rules-template marker /b6p-setup writes (the text "bluestep-tools rules-template") — the
-# same test /b6p-setup uses. The walk stops below $HOME and below the filesystem root: neither is
-# ever taken as a project.
+# This is the phi-guard plugin's one hook. Silent outside B6P projects. A file's project root is
+# the first folder, from the file's own folder up, that holds a U######/ unit folder or an
+# AGENTS.md with the rules-template marker /b6p-setup writes (the text "bluestep-tools
+# rules-template") — the same test /b6p-setup uses. So a session started above the project
+# (~/dev holding several), or one project writing into a sibling, is guarded too. The walk stops
+# below $HOME and below the filesystem root: neither is ever taken as a project. The session
+# folder gets the same walk first: inside a project the hook fails closed (a payload it cannot
+# read blocks); outside one it reads the payload only when a write could land in a project.
 
 # _is_b6p <dir> -> 0 when <dir> is a B6P project root.
 _is_b6p() {
@@ -27,39 +31,99 @@ _is_b6p() {
   [ -f "$1/AGENTS.md" ] && grep -q 'bluestep-tools rules-template' "$1/AGENTS.md" 2>/dev/null
 }
 
-# The project root: from the session folder up to the first B6P project, with forward slashes
-# for the file tests (Git Bash reads C:/x and //wsl.localhost/x fine; a backslash path it does
-# not always). A session started in a component folder, or in docs/, is still guarded. The walk
-# never checks $HOME (compared with -ef, so /c/Users/x and C:/Users/x are the same place), the
-# filesystem root or a bare drive: a stray U###### folder there must not turn every folder below
-# it into a project. No external command per step, so the walk is cheap on every Bash call.
-START=$(printf '%s' "${CLAUDE_PROJECT_DIR:-$PWD}" | tr '\\' '/')
-while [ "${#START}" -gt 1 ] && [ "${START%/}" != "$START" ]; do START=${START%/}; done
-ROOT=""
-d=$START
-while [ -n "$d" ] && [ "$d" != "/" ]; do
-  case "$d" in [A-Za-z]:) break ;; esac
-  if [ -n "${HOME:-}" ] && [ "$d" -ef "$HOME" ]; then break; fi
-  if _is_b6p "$d"; then ROOT=$d; break; fi
-  p=${d%/*}
-  [ "$p" != "$d" ] || break
-  d=$p
-done
+# _find_root <dir> -> FOUND: the first B6P project root from <dir> up (forward slashes), or empty.
+# The walk never checks $HOME (compared with -ef, so /c/Users/x and C:/Users/x are the same
+# place), the filesystem root or a bare drive: a stray U###### folder there must not turn every
+# folder below it into a project. No external command per step, so it is cheap on every call.
+_find_root() {
+  local d=$1 p
+  FOUND=""
+  while [ "${#d}" -gt 1 ] && [ "${d%/}" != "$d" ]; do d=${d%/}; done
+  while [ -n "$d" ] && [ "$d" != "/" ]; do
+    case "$d" in [A-Za-z]:) break ;; esac
+    if [ -n "${HOME:-}" ] && [ "$d" -ef "$HOME" ]; then break; fi
+    if _is_b6p "$d"; then FOUND=$d; return 0; fi
+    p=${d%/*}
+    [ "$p" != "$d" ] || break
+    d=$p
+  done
+  return 1
+}
 
-# Not in a B6P project: stay out of the way. This runs before the input is read, so outside a
-# project the hook costs next to nothing on Bash calls, which are many.
-[ -n "$ROOT" ] || exit 0
+# _fwd <path> -> FWD: the path with forward slashes, in plain bash (Git Bash reads C:/x and
+# //wsl.localhost/x fine; a backslash path it does not always). A loop, not ${p//\\//}, which
+# does not substitute reliably under MSYS.
+_fwd() {
+  FWD=$1
+  while :; do
+    case "$FWD" in
+      *\\*) FWD="${FWD%%\\*}/${FWD#*\\}" ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+_fwd "${CLAUDE_PROJECT_DIR:-$PWD}"
+START=$FWD
+while [ "${#START}" -gt 1 ] && [ "${START%/}" != "$START" ]; do START=${START%/}; done
+_find_root "$START"
+ROOT=$FOUND
 
 HOOK_NAME="phi-guard"
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
-# ${BASH_SOURCE[0]%/*} rather than $(dirname ...): no external command, so this still works
-# when PATH is empty. And a failed source is fatal — without the helper the checks below would
-# all see an empty value, find nothing, and exit 0, which is the fail-open bug again.
-source "$HOOK_DIR/lib/hook-input.sh" || {
-  echo "BLOCKED: the BlueStep guardrail hook could not load its input helper ($HOOK_DIR/lib/hook-input.sh), so it cannot check this call. Reinstall or update the phi-guard plugin." >&2
-  exit 2
-}
-hook_require_parse
+if [ -z "$ROOT" ]; then
+  # Not in a B6P session. A write can still land in a project, so the payload is read, but as
+  # cheaply as it can be, and nothing here blocks for want of a parser: outside a project the
+  # hook stays out of the way, as it always has.
+  HOOK_INPUT=$(cat)
+  case "$HOOK_INPUT" in
+    *'"command"'*)
+      # A Bash call that writes nothing never needs parsing. \u003e / \u003c: an encoder that
+      # escapes < and > in JSON.
+      case "$HOOK_INPUT" in
+        *'>'* | *'<<'* | *tee* | *'\u003e'* | *'\u003c\u003c'*) ;;
+        *) exit 0 ;;
+      esac ;;
+    *'"file_path"'*)
+      # An Edit or Write: its path is near the start of the payload. Read it without a parser
+      # and walk up from its folder; no project there, nothing to do. A path this cannot read
+      # plainly (escapes other than \\ and \/) goes to the parser below.
+      _head=${HOOK_INPUT:0:4096}
+      _p=""
+      case "$_head" in
+        *'"file_path":"'*) _p=${_head#*'"file_path":"'} ;;
+        *'"file_path": "'*) _p=${_head#*'"file_path": "'} ;;
+      esac
+      case "$_p" in
+        *'"'*)
+          _p=${_p%%'"'*}
+          case "$_p" in
+            *\\) _p="" ;;
+            *'\u'* | *'\"'* | *'\n'* | *'\t'*) _p="" ;;
+          esac ;;
+        *) _p="" ;;
+      esac
+      if [ -n "$_p" ]; then
+        _p=${_p//'\/'/\/}
+        _p=${_p//'\\'/\\}
+        _fwd "$_p"
+        case "$FWD" in
+          /* | [A-Za-z]:*) _find_root "${FWD%/*}" || exit 0 ;;
+        esac
+      fi ;;
+  esac
+  HOOK_INPUT_READ=1 HOOK_SOFT=1 source "$HOOK_DIR/lib/hook-input.sh" 2>/dev/null || exit 0
+  [ -n "$_hook_parser" ] || exit 0
+else
+  # ${BASH_SOURCE[0]%/*} rather than $(dirname ...): no external command, so this still works
+  # when PATH is empty. And a failed source is fatal — without the helper the checks below would
+  # all see an empty value, find nothing, and exit 0, which is the fail-open bug again.
+  source "$HOOK_DIR/lib/hook-input.sh" || {
+    echo "BLOCKED: the BlueStep guardrail hook could not load its input helper ($HOOK_DIR/lib/hook-input.sh), so it cannot check this call. Reinstall or update the phi-guard plugin." >&2
+    exit 2
+  }
+  hook_require_parse
+fi
 
 # Above this size the text is a generated bundle or a data dump, not something an agent typed
 # by hand: scanning it slows every such write, and it is the wrong layer to judge it. The
@@ -96,6 +160,23 @@ _norm() {
   p=$DOTS
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
   printf '%s' "$p"
+}
+
+# _phys <path> -> the path with symlinks resolved: its deepest folder that exists, through
+# cd -P, then the rest as written. The path as it is when no folder of it but / exists.
+_phys() {
+  local p=$1 tail="" r
+  while [ -n "$p" ] && [ "$p" != "/" ]; do
+    if [ -d "$p" ]; then
+      r=$(CDPATH='' cd -P -- "$p" 2>/dev/null && pwd -P) || break
+      printf '%s' "$r$tail"
+      return 0
+    fi
+    case "$p" in */*) ;; *) break ;; esac
+    tail="/${p##*/}$tail"
+    p=${p%/*}
+  done
+  printf '%s' "$1"
 }
 
 # _dots <path> -> DOTS: the path with its . and .. folders taken out, as the system reads them,
@@ -145,31 +226,55 @@ fi
 
 # check_one: FILE and TEXT hold one write. Returns when it is fine; blocks (exit 2) when not.
 check_one() {
-  local F R REL FOUND rc n line kind masked
-  # Where the file is, relative to the project root. A relative path is taken as inside the root.
-  F=$(_norm "$FILE")
-  R=$(_norm "$ROOT")
-  case "$F" in
-    /*)
-      if [ "$R" = "/" ]; then
-        REL=${F#/}
-      else
-        case "$F/" in
-          "$R"/*) REL=${F#"$R"} ; REL=${REL#/} ;;
-          *) return 0 ;;  # outside the project: memory files, temp files — never committed from here
-        esac
-      fi ;;
-    *) REL=$F ;;
+  local A F R REL PROOT FOUND rc n line kind masked
+  # The file as an absolute path, forward slashes, no . or .. folders. A relative path (an Edit
+  # or Write path; Bash targets are made absolute before this) counts from the session's
+  # project root, or from the session folder.
+  _fwd "$FILE"; A=$FWD
+  case "$A" in
+    /* | [A-Za-z]:*) ;;
+    *) A="${ROOT:-$START}/$A" ;;
   esac
-  while [ "${REL#./}" != "$REL" ]; do REL=${REL#./}; done
+  _dots "$A"; A=$DOTS
+
+  # Its project: walk up from the file's own folder. When that finds none, the session's project
+  # still counts if the file is inside it seen another way: through a symlink (compared after
+  # resolving them) or from Windows vs WSL (_norm maps those).
+  if _find_root "${A%/*}"; then
+    PROOT=$FOUND
+    F=$(_norm "$A"); R=$(_norm "$PROOT")
+  elif [ -n "$ROOT" ]; then
+    PROOT=$ROOT
+    F=$(_norm "$(_phys "$A")"); R=$(_norm "$(_phys "$ROOT")")
+    case "$F/" in
+      "$R"/*) ;;
+      *) F=$(_norm "$A"); R=$(_norm "$ROOT") ;;
+    esac
+  else
+    return 0  # in no project: memory files, temp files, other repos
+  fi
+  if [ "$R" = "/" ]; then
+    REL=${F#/}
+  else
+    case "$F/" in
+      "$R"/*) REL=${F#"$R"} ; REL=${REL#/} ;;
+      *) return 0 ;;  # outside the project: never committed from here
+    esac
+  fi
 
   # Paths that are allowed to hold anything: the scratch folder (git-ignored, for real data while
   # debugging), platform-generated and build output, dependencies, lockfiles, and the allowlist.
-  case "/$REL" in
-    */.claude/scratch/* | */declarations/* | */.build/* | */static/assets/* | */node_modules/*) return 0 ;;
-    */package-lock.json | */yarn.lock | */pnpm-lock.yaml) return 0 ;;
+  # Never a path with a .. folder left in it (there should be none after _dots; if one slipped
+  # through, .claude/scratch/../notes.md must not count as scratch).
+  case "/$REL/" in
+    */../*) ;;
+    *)
+      case "/$REL" in
+        */.claude/scratch/* | */declarations/* | */.build/* | */static/assets/* | */node_modules/*) return 0 ;;
+        */package-lock.json | */yarn.lock | */pnpm-lock.yaml) return 0 ;;
+      esac
+      [ "$REL" = "$ALLOW_NAME" ] && return 0 ;;
   esac
-  [ "$REL" = "$ALLOW_NAME" ] && return 0
 
   [ "${#TEXT}" -gt "$MAX_BYTES" ] && return 0
 
@@ -183,7 +288,7 @@ check_one() {
   # path: entry covers REL, by the same rules the git check uses (phi-detect.sh --help), so the
   # two never disagree about which files hold test data.
   ALLOW_ARGS=()
-  [ -f "$ROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$ROOT/$ALLOW_NAME" --path "$REL")
+  [ -f "$PROOT/$ALLOW_NAME" ] && ALLOW_ARGS=(--allow "$PROOT/$ALLOW_NAME" --path "$REL")
 
   FOUND=$(printf '%s\n' "$TEXT" | sh "$DETECT" "${ALLOW_ARGS[@]}" 2>&1)
   rc=$?

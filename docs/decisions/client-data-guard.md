@@ -6,10 +6,11 @@ decision 1). **Amended 2026-12**: the detector also finds spaced
 phone numbers, SSNs and labelled clinical values (date of birth, record, prescription, member and
 NPI numbers; the label is required); the write-time hook also reads the plain file writes in Bash
 commands (heredoc, echo/printf into a redirect or tee; Claude Code and Codex), and finds the
-project root by walking up from the session folder. The phi-guard plugin's README lists exactly
-what is detected and what is not. `.phi-allow` also takes `path:<glob>` lines (relative,
-never a default): files under them are test data that neither the hook nor the git checks read,
-decided by one parser in the detector so the layers cannot drift.
+project root by walking up from the written file's folder (and the session folder). The
+phi-guard plugin's README lists exactly what is detected and what is not. `.phi-allow` also
+takes `path:<glob>` lines (relative, never a default): files under them are test data that
+neither the hook nor the git checks read, decided by one parser in the detector so the layers
+cannot drift.
 
 **Date:** 2026-11-02
 

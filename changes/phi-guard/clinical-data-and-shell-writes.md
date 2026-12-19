@@ -11,6 +11,8 @@ section: Added
   either. On Claude Code and Codex the hook now also runs on Bash calls and checks the text a
   heredoc, `echo` or `printf` sends into a file with `>`, `>>` or `tee`; other shell writes
   (`sed -i`, `cp`, scripts) are left to the git `pre-commit` check, and Cursor checks no shell
-  commands. The project root is now the first B6P project at or above the session folder, never
-  `$HOME`. The README lists exactly what is detected and what is not, and describes the optional
-  pre-push model review. It is still a pattern check: names and addresses in prose are not found.
+  commands. A file's project is now the first B6P project at or above the file's own folder,
+  never `$HOME`, so a session started in a subfolder, one started above several projects and a
+  write into a sibling project are all guarded. The README lists exactly what is detected and
+  what is not, and describes the optional pre-push model review. It is still a pattern check:
+  names and addresses in prose are not found.
