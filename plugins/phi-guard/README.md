@@ -152,7 +152,12 @@ Claude desktop app: Customize → Plugins, then install `phi-guard` from the `bl
 Plugins there are managed by your account, so the CLI command above does not apply.
 
 Cursor and Codex: the generated marketplaces in this repo list `phi-guard` next to
-`bluestep-tools`. Install it the same way; on Codex, trust its hook when asked.
+`bluestep-tools`. Install it the same way; on Codex, trust its hooks when asked (again after an
+update that wires a new one). On Codex the shell hook fails closed, like every guardrail shell
+hook: if the plugin's files are missing or damaged, or on Windows Git for Windows is not
+installed, it denies every shell command in every project, and in a B6P project it also denies
+every one on a machine with no working jq, python or node. Reinstall the plugin, or turn it off,
+to get the shell back.
 
 ## How it fits with the git client-data check
 
