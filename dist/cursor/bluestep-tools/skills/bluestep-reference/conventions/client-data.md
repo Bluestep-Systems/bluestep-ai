@@ -21,14 +21,21 @@ getting it out is expensive.
 ## The three checks
 
 All three use one detector, `phi-detect.sh`. It finds phone numbers written with separators or
-parentheses (555 numbers and toll-free numbers pass), email addresses outside
-`example.com/.org/.net`, `.test`, `.invalid`, `.example` and the vendor's own domain, and
-record titles shaped like two or three capitals in parentheses followed by "Last, First". Found
-values are printed cut to two characters, so a block message never repeats the data.
+parentheses, in E.164 form (`+1` and ten digits), or with single spaces right after a word like
+"phone" or "call" (555 numbers and toll-free numbers pass), email addresses outside
+`example.com/.org/.net`, `.test`, `.invalid`, `.example` and the vendor's own domain, record
+titles shaped like two or three capitals in parentheses followed by "Last, First", and SSNs
+written `NNN-NN-NNNN`. Some kinds count only next to their label: a date after DOB / date of
+birth / birth date, an id after MRN / medical record number, Rx number / prescription number,
+or member / subscriber / policy id (member and subscriber only near a clinical word), 9 digits
+after SSN, and an NPI (check digit verified). A label may end a camelCase name (`patientDob`).
+A bare date or id never counts. The full list, with what is not counted, is in the `phi-guard`
+plugin's README and the detector's own header. Found values are printed cut to two characters,
+so a block message never repeats the data.
 
 | Check | Where it runs | What it reads |
 |---|---|---|
-| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write in a B6P project; Cursor and Codex run it through their generated wrappers, but may not see every write there. | The text being written. Blocks the write; the agent rewrites it. |
+| Write-time hook | The `phi-guard` plugin, when installed: opt-in, installed once per machine (`/b6p-setup` offers it). Claude Code runs it on every Edit/Write into a B6P project (the first project folder at or above the written file), and on Bash commands that write text they spell out (`echo`, `printf`, a heredoc or here-string, into a redirect, `tee` or a redirected `{ }` group); Codex runs both through generated wrappers, Cursor only the Edit/Write part; neither may see every write. | The text being written. Blocks the write; the agent rewrites it. Other shell writes (`sed -i`, `cp`, scripts) are left to `pre-commit`. |
 | `pre-commit` | Every tool and hand edits, once `/b6p-setup` has set `core.hooksPath` in this clone. | Only the lines the commit adds. Data already in history does not block later commits. |
 | `pre-push` | Same hooks path. The regex runs again (it catches commits made with `--no-verify`); the model review runs only if turned on. | Only the lines the pushed commits add. |
 
@@ -75,6 +82,15 @@ required gate.
    anywhere, written exactly as it appears in the files. `domain:<d>` allows emails at `<d>` and
    its subdomains. A line with just `*` turns every check off for the project; use it only when a
    project truly holds no client data.
+
+   `path:<glob>` marks files that hold made-up test data, so a fixture or seed folder does not
+   need `phi-ok` on every line: `path:tests/fixtures/` (a trailing `/` is the folder and all in
+   it), `path:db/seed-*.sql`, `path:**/*.fixture.json`. The glob is relative to the project root;
+   `*` stays within one folder name, `**` crosses folders. No check reads those files, the git
+   hooks included, so **a path allowance is a hole the team agrees to**: add one only for a folder
+   that exists to hold invented data, in a reviewed commit, never on an agent's own initiative.
+   An absolute glob, one with `..`, or one that matches everything (`**`, `**/*`) is ignored with
+   a warning.
 5. **`git commit --no-verify` / `git push --no-verify`** skip the git hooks. Last resort, for a
    broken hook on a line you know is safe. Whatever it lets through is in history for good.
 
@@ -98,6 +114,7 @@ It checks every tracked file and prints a count per file. This is how a project 
 
 ## What the checks miss
 
-Names, addresses and other details written as plain prose look like any other text to a regex.
+Names, addresses, diagnoses, an unlabelled date of birth or id, and other details written as
+plain prose look like any other text to a regex.
 Only the model review, when it is on, and a person reading the diff catch those. Write
 placeholders from the start rather than counting on a check to catch you.

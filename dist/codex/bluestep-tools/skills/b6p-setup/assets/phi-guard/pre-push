@@ -1,5 +1,5 @@
 #!/bin/sh
-# bluestep-tools phi-guard 1
+# bluestep-tools phi-guard 2
 # Block a push whose new commits add what looks like real client data.
 #
 # Two layers, both on the lines the pushed commits ADD:

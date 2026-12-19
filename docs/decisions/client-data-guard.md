@@ -2,7 +2,15 @@
 
 **Status:** Accepted (2026-11-02). **Amended 2026-11**: the write-time hook is now the separate
 opt-in `phi-guard` plugin, and the detector exists as two checked copies (see the note under
-decision 1).
+decision 1). **Amended 2026-12**: the detector also finds spaced
+phone numbers, SSNs and labelled clinical values (date of birth, record, prescription, member and
+NPI numbers; the label is required); the write-time hook also reads the plain file writes in Bash
+commands (heredoc, echo/printf into a redirect or tee; Claude Code and Codex), and finds the
+project root by walking up from the written file's folder (and the session folder). The
+phi-guard plugin's README lists exactly what is detected and what is not. `.phi-allow` also
+takes `path:<glob>` lines (relative, never a default): files under them are test data that
+neither the hook nor the git checks read, decided by one parser in the detector so the layers
+cannot drift.
 
 **Date:** 2026-11-02
 
@@ -79,7 +87,8 @@ What the agent tools offer:
    but teammates without the plugin, or on another tool, would get no check, and the path differs
    per machine.
 7. **Escape hatches, not an off switch.** `phi-ok` on a line (test data only), a committed
-   `.phi-allow` (literal values, `domain:<d>`, or `*` to turn the checks off for a project), and
+   `.phi-allow` (literal values, `domain:<d>`, `path:<glob>` for test-data files, or `*` to turn
+   the checks off for a project), and
    git's own `--no-verify`. The `*` entry is the stopgap until the general per-project opt-out
    ("opt-outs that stick") exists.
 

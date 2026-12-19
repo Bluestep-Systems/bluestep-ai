@@ -59,12 +59,18 @@ read) is a deny. It needs no jq: it reads the call with jq, python3, python or
 node, whichever runs. On Windows without Git for Windows the launcher cannot
 run the wrapper at all: it denies an `apply_patch` call and lets the rest
 through.
+A shell wrapper sees only `Bash` calls and **fails closed** on all of them: a
+missing shared script, no input, a crash, or no Git for Windows is a deny, not
+an allow. It needs no jq either (the shared script parses with jq, python3,
+python or node and blocks when none runs; the deny JSON is built with tr and
+sed).
 
 ## What is wired, and what is still provisional
 
 | Guardrail | Matcher | Status |
 |---|---|---|
-| phi-guard | *(none)* | Fires on every PreToolUse; the wrapper filters. Blocks a write that looks like real client data in a B6P project. The project root is the hook's working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live seat; the git `pre-commit` check is the gate either way |
+| phi-guard | *(none)* | Fires on every PreToolUse; the wrapper filters. Blocks a write that looks like real client data in a B6P project. A file's project is the first B6P project at or above the file's own folder; the session's is the first at or above the hook's working directory (no `CLAUDE_PROJECT_DIR` on Codex), unproven on a live seat; the git `pre-commit` check is the gate either way |
+| phi-guard (Bash) | `Bash` | Fires on `Bash` calls only; stdin passes through unchanged. Checks the shell file writes whose text the command spells out (echo, printf, a heredoc or here-string, into a redirect, `tee` or a redirected group) the same way, in its own wrapper (`phi-guard-bash-codex.sh`); every other shell write is left to the git `pre-commit` check. Like every shell wrapper it fails closed, so a broken install blocks all shell use: a missing or damaged plugin, or no Git for Windows, denies every `Bash` call in every project, and no working jq, python or node denies every one in a B6P project, until it is repaired or the plugin is turned off. Outside a B6P project the shared script lets a call that writes nothing through unread |
 
 The edit guardrail is matcher-less on purpose. Codex edits files
 through **`apply_patch`**, and the wrapper accepts two forms:
