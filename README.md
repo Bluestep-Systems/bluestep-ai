@@ -166,20 +166,9 @@ signal for every tool it ships to: the generated manifests mirror it, and each t
 by it and **skips the plugin on update when it is unchanged**. Merged changes stay dormant until a
 release ships them. Why it works this way: [`docs/decisions/plugin-dependencies-and-release.md`](docs/decisions/plugin-dependencies-and-release.md).
 
-*Contributors* do not bump versions or edit changelogs:
-
-1. Change what you need under `plugins/<name>/`, and add a **fragment**,
-   `changes/<name>/<slug>.md`: the change as it should read in the changelog, plus its semver
-   `level` (patch = fix, minor = feature, major = breaking) and `section`. The format is in
-   [`changes/README.md`](changes/README.md). Every change that alters what the plugin ships needs
-   one, its README included; a change under `tools/gen-cross-tool/` needs a fragment for **every**
-   plugin with `crossTool` on (a plugin whose output did not change gets a harmless no-op update).
-   If the change touches a **hook**, say so in the fragment: Codex users must re-trust hooks after
-   a hook-changing update or the guardrails silently stop running.
-2. Run `npm run gen` and commit the regenerated `dist/` and marketplace manifests alongside the
-   source change; `npm run test:hooks` after touching a hook. The `cross-tool-drift` CI job
-   regenerates and fails the PR on any diff, so stale output can't merge.
-3. Merge to `main` (one approval). Nothing ships yet: no tag, no Release.
+*Contributors* do not bump versions or edit changelogs: a change to a plugin adds a **fragment**
+under `changes/<name>/`. The steps, the checks, and how a change is reviewed and merged are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md). A merge to `main` ships nothing yet: no tag, no Release.
 
 *Reviewers* ship it. `/release <plugin>…` (`.claude/skills/release/`) branches `release/<plugin>-<ver>`
 from `origin/main`, runs `node tools/release/release.mjs prepare`, which bumps `version` by the
@@ -237,5 +226,6 @@ credentials live on BlueHQ — see
 
 **Proposing changes.** Found something that should improve across all BlueStep
 projects — a skill, hook, reference rule, or subagent? Use the `/bspecs-feedback`
-skill, or open an issue/PR in this repo. Once merged and released,
-`/plugin marketplace update` propagates it.
+skill, or open an issue or a pull request in this repo:
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the steps and how a change is reviewed. Once merged
+and released, `/plugin marketplace update` propagates it.
