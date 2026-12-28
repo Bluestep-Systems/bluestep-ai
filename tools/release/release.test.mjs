@@ -103,6 +103,33 @@ test('a gen-cross-tool change needs a fragment for every crossTool plugin', () =
   assert.equal(r.code, 0, r.out);
 });
 
+test('deleting a pending fragment without releasing its plugin fails', () => {
+  const d = makeRepo();
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  let r = run(d);
+  assert.equal(r.code, 1);
+  let e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /phi-guard: this PR deletes changes\/phi-guard\/old-one\.md but does not release phi-guard/);
+  assert.match(r.out, /phi-guard: .*FAIL pending fragment deleted/);
+  // Adding a fragment of its own does not make the deletion fine.
+  put(d, 'plugins/phi-guard/skills/a.md', 'changed\n');
+  put(d, 'changes/phi-guard/mine.md', frag());
+  r = run(d);
+  assert.equal(r.code, 1);
+  e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /deletes changes\/phi-guard\/old-one\.md/);
+});
+
+test('rewording a pending fragment in place passes', () => {
+  const d = makeRepo();
+  put(d, 'changes/phi-guard/old-one.md', frag('patch', 'Fixed', '- **Old fix, reworded.** Done.'));
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+});
+
+// tool-versions.json sits under plugins/bluestep-tools/, so the plugin rule covers it.
 test('tool-versions.json needs a bluestep-tools fragment', () => {
   const d = makeRepo();
   put(d, 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json', '{"a":1}\n');

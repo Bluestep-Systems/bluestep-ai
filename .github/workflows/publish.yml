@@ -12,8 +12,18 @@
 # GITHUB_TOKEN never trigger this workflow.
 #
 # Dependency tags `<name>--vX.Y.Z` (made by release-tag.yml so Claude Code can
-# resolve dependency version ranges) never get a Release: the `!*--v*` pattern
-# below excludes them, so even a hand-pushed one is ignored here.
+# resolve dependency version ranges) never get a Release. Two guards: the
+# `!*--v*` pattern below keeps the workflow from starting for one, and the
+# job's `if:` skips it if a run starts anyway.
+#
+# Limit: for a tag push GitHub runs the workflow file of the commit the tag
+# points to, not main's. A `--v` tag pushed by hand onto a commit from before
+# 2026-12-14 (856d716, which added the exclusion) runs that commit's copy of
+# this file, which has neither guard, and gets a Release. That is what
+# happened to bluestep-one--v0.1.0 (run 49358110053, on a commit from
+# 2026-11-05). Nothing in this file can stop it. After such a push, delete
+# the Release and keep the tag: `gh release delete <tag> --yes` (never
+# `--cleanup-tag`).
 #
 # The include pattern below also matches the legacy bluestep-tools tags
 # `plugin-vX.Y.Z` (its leading `*` matches `plugin`), so a hand-pushed
@@ -43,6 +53,9 @@ jobs:
   # Closes the long-standing gap where published tags never got a Release object.
   create-release:
     name: Create GitHub Release
+    # Second guard for dependency tags (see the header): the tags filter above
+    # should already have kept this run from starting.
+    if: ${{ !contains(github.ref_name, '--v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

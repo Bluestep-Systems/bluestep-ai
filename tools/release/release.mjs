@@ -100,6 +100,7 @@ export function check({ cwd, base, head, tags }) {
 
   // Fragments at the head and at the merge-base.
   const headFrags = fragmentPaths(listFiles(cwd, head, 'changes'));
+  const headFragSet = new Set(headFrags);
   const baseFrags = new Set(fragmentPaths(listFiles(cwd, mb, 'changes')));
   const fragsOf = (list, name) => list.filter((p) => p.startsWith(`changes/${name}/`));
 
@@ -231,12 +232,19 @@ export function check({ cwd, base, head, tags }) {
       // A plugin's own CHANGELOG.md alone needs nothing.
       if (changed.some((p) => p.startsWith(`${rec.dir}/`) && p !== `${rec.dir}/CHANGELOG.md`)) reasons.push(`${rec.dir}/**`);
       if (emitterChanged && cross[name] === true) reasons.push('tools/gen-cross-tool/** (crossTool true)');
-      if (changed.includes('plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json') && name === 'bluestep-tools'
-        && !reasons.length) reasons.push('tool-versions.json');
       if (reasons.length && !rec.isNew && added.length === 0) {
         fail(`changes/${name}/`, `${name}: ${reasons.join(', ')} changed but no fragment was added. `
           + `Add changes/${name}/<slug>.md. ${FRAGMENT_HELP}`);
         status = 'FAIL fragment required';
+      }
+      // Only a release removes fragments. One that was at the merge-base and
+      // is gone at the head, with no version change, is a pending changelog
+      // entry that would be lost without anyone noticing.
+      const removed = fragsOf([...baseFrags], name).filter((f) => !headFragSet.has(f));
+      if (removed.length) {
+        fail(`changes/${name}/`, `${name}: this PR deletes ${removed.join(', ')} but does not release ${name}. `
+          + 'Only a release PR removes pending fragments. Restore the file; to reword an entry, edit it in place.');
+        status = 'FAIL pending fragment deleted';
       }
       note = reasons.length ? `fragment needed: ${reasons.join(', ')}` : 'no fragment needed';
       if (reasons.length && added.length) note += ` (found ${added.map((f) => f.split('/').pop()).join(', ')})`;

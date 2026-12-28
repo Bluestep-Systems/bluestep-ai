@@ -209,12 +209,16 @@ plugin** has notes that cover only the PR that added it.
 Manual tagging still works and simply pre-empts the automation for that plugin
 (`git tag core-tools-v0.5.1 && git push origin core-tools-v0.5.1` —
 `.github/workflows/publish.yml` cuts the Release for a human-pushed tag, and ignores `*--v*`; both
-paths produce the same Release shape). Never use `claude plugin tag`: CI writes both tags.
+paths produce the same Release shape). Never use `claude plugin tag`: CI writes both tags. Never
+push a `--v` tag by hand either: GitHub runs the `publish.yml` of the tagged commit, and on a commit
+from before 2026-12-14 that copy has no `*--v*` exclusion, so the tag gets a Release (if it happens,
+`gh release delete <tag> --yes` removes the Release and keeps the tag).
 
 CI's `plugin-change-notes` job (`tools/release/release.mjs check`) fails a PR that changes
 `plugins/<name>/**` (other than that plugin's `CHANGELOG.md`) without a fragment for that plugin, or
 `tools/gen-cross-tool/**` without one for every `crossTool` plugin, or that changes a `version`
-outside a well-formed release PR, and fails a version whose tag already exists. A separate
+outside a well-formed release PR, or that deletes a pending fragment without releasing its plugin,
+and fails a version whose tag already exists. A separate
 `validate-strict` job runs `claude plugin validate --strict` on every plugin and the marketplace.
 Repo-only changes (docs, CI, this README) need no fragment and don't affect installs.
 
