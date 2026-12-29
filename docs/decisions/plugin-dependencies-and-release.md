@@ -118,7 +118,18 @@ commands:
   `crossTool` plugin, a change to `tool-versions.json` one for bluestep-tools (the file sits
   under `plugins/bluestep-tools/`, so the plugin rule covers it); a new plugin's
   first version needs none; a version whose tag already exists fails. A version change outside a
-  release PR fails, and so does deleting a pending fragment without releasing its plugin (to
+  release PR fails. A release must delete every pending fragment of the plugin and add a heading
+  for the new version to the plugin's `CHANGELOG.md`, in any shape `prepare` writes, with the
+  entry of each deleted fragment under that heading: the fragment's text as written (line endings
+  and trailing spaces do not count), in the new version's section and not just somewhere in the
+  file, because a stock entry such as "internal tidy-up" can be there from an older release. So a
+  hand-made bump cannot drop an entry, and neither can deleting a fragment that reached `main`
+  after the release was prepared; that release is made again from an up-to-date `main`. A
+  heading inside a fenced code block is a format example, not a heading, for `check` and for
+  `prepare`. The cost, accepted: an entry cannot be reworded inside the release PR; reword it in
+  its fragment, in a PR before the release. What the check does not see: text added to the
+  section beyond the fragments' entries, and whether the bump matches the fragments' levels;
+  those stay with the reviewer. Deleting a pending fragment without releasing its plugin fails too (to
   reword an entry, edit the file in place; that passes with a warning). Two deletions pass, each
   with a warning that names the file for the reviewer: a fragment moved or renamed with its entry
   unchanged (same level, section and text; line endings and blank lines do not count), and one

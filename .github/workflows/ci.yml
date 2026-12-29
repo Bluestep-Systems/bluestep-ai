@@ -405,7 +405,9 @@ jobs:
   # "crossTool": true (the emitters shape what their dist/ output ships).
   # Feature PRs never bump a version: the release PR does that, folding the
   # fragments into the CHANGELOG and bumping plugin.json in one change. A
-  # version bump with no fragment to release, or a version whose tag
+  # version bump with no fragment to release, or with no new heading for the
+  # version in the plugin's CHANGELOG.md, or without the text of every deleted
+  # fragment under that heading, or a version whose tag
   # (<name>-v<version>, or the legacy plugin-v<version> for bluestep-tools) is
   # already on origin, fails; so does deleting a pending fragment without
   # releasing its plugin (a moved or replaced fragment passes with a

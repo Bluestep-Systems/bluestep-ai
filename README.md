@@ -206,7 +206,10 @@ happens, `gh release delete <tag> --yes` removes the Release and keeps the tag).
 CI's `plugin-change-notes` job (`tools/release/release.mjs check`) fails a PR that changes
 `plugins/<name>/**` (other than that plugin's `CHANGELOG.md`) without a fragment for that plugin, or
 `tools/gen-cross-tool/**` without one for every `crossTool` plugin, or that changes a `version`
-outside a well-formed release PR, or that deletes a pending fragment without releasing its plugin
+outside a well-formed release PR (the version goes up, all of the plugin's fragments are deleted, and
+its `CHANGELOG.md` gains a heading for the new version with the text of every deleted fragment under
+it, as the fragment has it; so an entry is reworded in its fragment before the release, not in the
+release PR), or that deletes a pending fragment without releasing its plugin
 or adding a fragment in its place (a moved, renamed, replaced or reworded fragment passes with a
 warning for the reviewer, and a moved one does not count as the PR's own fragment), and fails a
 version whose tag already exists. A separate

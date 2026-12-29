@@ -26,7 +26,9 @@ section: Changed    # Added | Changed | Fixed | Removed
 - Only a release removes a fragment outright. A PR that deletes one without releasing its plugin
   fails, unless it moves or renames the file with its entry unchanged, or adds an entry of its
   own for the same plugin in its place; those pass with a warning the reviewer checks. To reword
-  a pending entry, edit the file in place (also a warning).
+  a pending entry, edit the file in place (also a warning). Do it before the release: the release
+  PR must carry each fragment's text as written under the new version's heading, so an entry
+  cannot be reworded there.
 - A fragment you moved or renamed is not your PR's entry. If the PR changes a plugin, it still
   needs a new fragment for it, with its own text.
 - To revert a change that has not been released, delete its fragment and add one that says what
