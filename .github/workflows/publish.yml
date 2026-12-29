@@ -17,13 +17,14 @@
 # job's `if:` skips it if a run starts anyway.
 #
 # Limit: for a tag push GitHub runs the workflow file of the commit the tag
-# points to, not main's. A `--v` tag pushed by hand onto a commit from before
-# 2026-12-14 (856d716, which added the exclusion) runs that commit's copy of
+# points to, not main's. A `--v` tag pushed by hand onto a commit that does
+# not contain 856d716 (which added the exclusion) runs that commit's copy of
 # this file, which has neither guard, and gets a Release. That is what
 # happened to bluestep-one--v0.1.0 (run 49358110053, on a commit from
-# 2026-11-05). Nothing in this file can stop it. After such a push, delete
-# the Release and keep the tag: `gh release delete <tag> --yes` (never
-# `--cleanup-tag`).
+# 2026-11-05). Nothing in this file can stop it, so the `if:` changes no
+# outcome today: a commit that has it also has the filter. After such a
+# push, delete the Release and keep the tag: `gh release delete <tag> --yes`
+# (never `--cleanup-tag`).
 #
 # The include pattern below also matches the legacy bluestep-tools tags
 # `plugin-vX.Y.Z` (its leading `*` matches `plugin`), so a hand-pushed

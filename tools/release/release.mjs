@@ -80,8 +80,10 @@ function readJsonAt(cwd, ref, path) {
 
 export function check({ cwd, base, head, tags }) {
   const errors = []; // { file, message }
+  const warnings = []; // { file, message }: shown to the reviewer, never fail the check
   const summary = [];
   const fail = (file, message) => errors.push({ file, message });
+  const warn = (file, message) => warnings.push({ file, message });
 
   const mb = git(cwd, ['merge-base', base, head]).trim();
   // --no-renames: with rename detection a moved file lists only its
@@ -103,6 +105,13 @@ export function check({ cwd, base, head, tags }) {
   const headFragSet = new Set(headFrags);
   const baseFrags = new Set(fragmentPaths(listFiles(cwd, mb, 'changes')));
   const fragsOf = (list, name) => list.filter((p) => p.startsWith(`changes/${name}/`));
+  // Fragments this PR adds, in any plugin's folder, and their text (read once).
+  const addedFrags = headFrags.filter((f) => !baseFrags.has(f));
+  const addedTexts = new Map();
+  const addedText = (f) => {
+    if (!addedTexts.has(f)) addedTexts.set(f, showFile(cwd, head, f));
+    return addedTexts.get(f);
+  };
 
   // Every fragment must be well-formed and name a plugin that exists.
   for (const f of headFrags) {
@@ -237,17 +246,41 @@ export function check({ cwd, base, head, tags }) {
           + `Add changes/${name}/<slug>.md. ${FRAGMENT_HELP}`);
         status = 'FAIL fragment required';
       }
-      // Only a release removes fragments. One that was at the merge-base and
-      // is gone at the head, with no version change, is a pending changelog
-      // entry that would be lost without anyone noticing.
+      // Only a release removes a pending fragment outright. One that was at
+      // the merge-base and is gone at the head, with no version change, is a
+      // changelog entry that would be lost without anyone noticing. Two cases
+      // are not a loss and pass, with a warning that names the file so the
+      // reviewer looks at it:
+      // - moved: the same text is a new fragment somewhere (a rename, or a
+      //   move to the right plugin's folder);
+      // - replaced: the PR adds a fragment for this plugin (a rename with an
+      //   edit, or the revert of an unreleased change with its own entry).
       const removed = fragsOf([...baseFrags], name).filter((f) => !headFragSet.has(f));
-      if (removed.length) {
-        fail(`changes/${name}/`, `${name}: this PR deletes ${removed.join(', ')} but does not release ${name}. `
-          + 'Only a release PR removes pending fragments. Restore the file; to reword an entry, edit it in place.');
+      const lost = [];
+      const kept = [];
+      for (const f of removed) {
+        const text = showFile(cwd, mb, f);
+        const movedTo = addedFrags.find((a) => addedText(a) === text);
+        if (movedTo) {
+          warn(movedTo, `${name}: pending fragment ${f} was moved to ${movedTo}.`);
+          kept.push(`${f.split('/').pop()} moved`);
+        } else if (added.length) {
+          warn(`changes/${name}/`, `${name}: this PR deletes the pending fragment ${f} and adds ${added.join(', ')} for ${name}. `
+            + 'Reviewer: check that the new fragment replaces the deleted entry and that no changelog entry is lost.');
+          kept.push(`${f.split('/').pop()} replaced`);
+        } else {
+          lost.push(f);
+        }
+      }
+      if (lost.length) {
+        fail(`changes/${name}/`, `${name}: this PR deletes ${lost.join(', ')}, adds no fragment for ${name} in its place, and does not release ${name}. `
+          + 'Only a release PR removes a pending fragment outright. Restore the file; to reword an entry, edit it in place; '
+          + `if the entry no longer applies (a reverted change), add the fragment that replaces it under changes/${name}/.`);
         status = 'FAIL pending fragment deleted';
       }
       note = reasons.length ? `fragment needed: ${reasons.join(', ')}` : 'no fragment needed';
       if (reasons.length && added.length) note += ` (found ${added.map((f) => f.split('/').pop()).join(', ')})`;
+      if (kept.length) note += `; pending fragment ${kept.join(', ')}`;
       // A new plugin's first version must not have been released before.
       if (rec.isNew) {
         for (const t of tagsFor(rec)) {
@@ -261,7 +294,7 @@ export function check({ cwd, base, head, tags }) {
     summary.push(`${name}: ${rec.baseLabel} -> ${rec.headVer}; ${note}; ${status}`);
   }
 
-  return { errors, summary, mergeBase: mb };
+  return { errors, warnings, summary, mergeBase: mb };
 }
 
 // -------------------------------------------------------------------- prepare
@@ -381,6 +414,7 @@ function main(argv) {
     try { res = check({ cwd: process.cwd(), base: flags.base, head: flags.head, tags }); }
     catch (e) { console.log(`::error::${e.message}`); return 1; }
     for (const e of res.errors) console.log(`::error file=${e.file}::${e.message}`);
+    for (const w of res.warnings) console.log(`::warning file=${w.file}::${w.message}`);
     console.log(`merge-base: ${res.mergeBase}`);
     for (const l of res.summary) console.log(l);
     if (process.env.GITHUB_STEP_SUMMARY) {

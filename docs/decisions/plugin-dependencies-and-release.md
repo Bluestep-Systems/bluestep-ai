@@ -69,11 +69,13 @@ pattern that a `--v` tag also matches. Each lookup was checked:
 - `publish.yml`, which cuts a Release for a human-pushed `*-vX.Y.Z` tag, ignores `*--v*`
   (a `'!*--v*'` pattern, and an `if:` on the job as a second guard) in case a dependency tag is
   ever pushed by hand. This covers only commits that carry the exclusion: for a tag push GitHub
-  runs the workflow file of the tagged commit, so a `--v` tag pushed by hand onto a commit from
-  before 2026-12-14 runs the old `publish.yml` and gets a Release. That happened once, to
+  runs the workflow file of the tagged commit, so a `--v` tag pushed by hand onto a commit that
+  does not contain 856d716 runs the old `publish.yml` and gets a Release. That happened once, to
   `bluestep-one--v0.1.0` during the backfill (the Release was deleted, the tag kept). No workflow
-  change can prevent it; every old version has its `--v` tag now, so it takes deleting and
-  re-pushing one to see it again.
+  change can prevent it, and the `if:` changes no outcome today (a commit that has it also has
+  the pattern). The versions still open to it are the ones the backfill left without a `--v`
+  tag, bluestep-tools 0.42.0 to 0.51.3 (27 tags): pushing one of those by hand is a first push
+  and creates a Release. For every other old version it takes deleting and re-pushing its tag.
 
 A new lookup has to keep that rule. The `--v` tag is pushed with `GITHUB_TOKEN`, so it triggers no
 other workflow either way.
@@ -117,7 +119,11 @@ commands:
   under `plugins/bluestep-tools/`, so the plugin rule covers it); a new plugin's
   first version needs none; a version whose tag already exists fails. A version change outside a
   release PR fails, and so does deleting a pending fragment without releasing its plugin (to
-  reword an entry, edit the file in place). There is no opt-out: a change that needs no release still gets a `patch`
+  reword an entry, edit the file in place). Two deletions pass, each with a warning that names
+  the file for the reviewer: a fragment moved or renamed with its text unchanged, and one the PR
+  replaces with a new fragment for the same plugin, which is how the revert of an unreleased
+  change gets through. The check cannot tell that replacement from a PR that adds its own
+  fragment and drops someone else's, so the reviewer reads the warning. There is no opt-out: a change that needs no release still gets a `patch`
   fragment ("internal tidy-up"), so nothing goes unreleased by accident.
 - `prepare <plugin>…` bumps each version by the highest fragment level (`major` moves the minor
   while a plugin is 0.x), writes the `CHANGELOG.md` block in the shape of the file's newest

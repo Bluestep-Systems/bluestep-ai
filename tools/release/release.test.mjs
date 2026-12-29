@@ -61,6 +61,7 @@ function run(dir, { tags = [] } = {}) {
   return { code: r.status, out: r.stdout + r.stderr };
 }
 const errors = (out) => out.split('\n').filter((l) => l.startsWith('::error'));
+const warnings = (out) => out.split('\n').filter((l) => l.startsWith('::warning'));
 
 test('a fragment alongside a plugin change passes', () => {
   const d = makeRepo();
@@ -110,16 +111,49 @@ test('deleting a pending fragment without releasing its plugin fails', () => {
   assert.equal(r.code, 1);
   let e = errors(r.out);
   assert.equal(e.length, 1);
-  assert.match(e[0], /phi-guard: this PR deletes changes\/phi-guard\/old-one\.md but does not release phi-guard/);
+  assert.match(e[0], /phi-guard: this PR deletes changes\/phi-guard\/old-one\.md, adds no fragment for phi-guard in its place/);
   assert.match(r.out, /phi-guard: .*FAIL pending fragment deleted/);
-  // Adding a fragment of its own does not make the deletion fine.
-  put(d, 'plugins/phi-guard/skills/a.md', 'changed\n');
-  put(d, 'changes/phi-guard/mine.md', frag());
+  // A fragment added for another plugin does not stand in for it.
+  put(d, 'plugins/core-tools/skills/a.md', 'changed\n');
+  put(d, 'changes/core-tools/mine.md', frag());
   r = run(d);
   assert.equal(r.code, 1);
   e = errors(r.out);
   assert.equal(e.length, 1);
-  assert.match(e[0], /deletes changes\/phi-guard\/old-one\.md/);
+  assert.match(e[0], /phi-guard: this PR deletes changes\/phi-guard\/old-one\.md/);
+});
+
+test('reverting an unreleased change: its fragment deleted, a new one added, passes with a warning', () => {
+  const d = makeRepo();
+  put(d, 'plugins/phi-guard/skills/a.md', 'reverted\n');
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  put(d, 'changes/phi-guard/revert.md', frag('patch', 'Changed', '- **Internal tidy-up.** Nothing changes for users.'));
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+  const w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /deletes the pending fragment changes\/phi-guard\/old-one\.md and adds changes\/phi-guard\/revert\.md/);
+  assert.match(r.out, /phi-guard: .*pending fragment old-one\.md replaced; OK/);
+});
+
+test('renaming a pending fragment, or moving it to another plugin, passes with a warning', () => {
+  let d = makeRepo();
+  git(d, 'mv', 'changes/phi-guard/old-one.md', 'changes/phi-guard/better-name.md');
+  let r = run(d);
+  assert.equal(r.code, 0, r.out);
+  let w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /changes\/phi-guard\/old-one\.md was moved to changes\/phi-guard\/better-name\.md/);
+
+  d = makeRepo();
+  mkdirSync(join(d, 'changes/core-tools'), { recursive: true });
+  git(d, 'mv', 'changes/phi-guard/old-one.md', 'changes/core-tools/old-one.md');
+  r = run(d);
+  assert.equal(r.code, 0, r.out);
+  w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /was moved to changes\/core-tools\/old-one\.md/);
+  assert.match(r.out, /phi-guard: .*pending fragment old-one\.md moved; OK/);
 });
 
 test('rewording a pending fragment in place passes', () => {

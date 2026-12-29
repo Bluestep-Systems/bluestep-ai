@@ -408,7 +408,8 @@ jobs:
   # version bump with no fragment to release, or a version whose tag
   # (<name>-v<version>, or the legacy plugin-v<version> for bluestep-tools) is
   # already on origin, fails; so does deleting a pending fragment without
-  # releasing its plugin. The logic is tools/release/release.mjs (it
+  # releasing its plugin (a moved or replaced fragment passes with a
+  # warning). The logic is tools/release/release.mjs (it
   # computes the merge-base itself); the fragment format and the release
   # procedure are in changes/README.md. See "Releasing" in README.md.
   # persist-credentials stays false: the tool's `git ls-remote --tags --refs
