@@ -1,11 +1,11 @@
-# MCP `[PLATFORM]` authoring/wiring — test plan (bkplayground)
+# MCP `[PLATFORM]` authoring/wiring — test plan (test organization)
 
-**Status:** Ran 2026-07-08 against **bkplayground** (Task 9 live prove-out). Wiring trio + oracle: **PASS, clean**.
+**Status:** Ran 2026-07-08 against a **test organization** (Task 9 live prove-out). Wiring trio + oracle: **PASS, clean**.
 Schema authoring (`option_list`): **create/assert PASS; teardown has NO MCP path → 1 residue object** (see §3, deleted manually in UI).
 
 This is a committed, human-runnable checklist for the **Phase-4 authoring/wiring tools** that the
 `mcp-platform-authoring` feature calls. It is the artifact **Task 9** (the live prove-out) executes against
-a disposable **bkplayground** org in a fresh connected session. It is **not** the full ~80-tool MCP
+a disposable **test** org in a fresh connected session. It is **not** the full ~80-tool MCP
 inventory — that is the separate "MCP tool-inventory audit" TODO. This plan feeds that audit its per-tool
 description-sufficiency findings (see [Notes for the audit TODO](#notes-for-the-audit-todo)).
 
@@ -44,20 +44,20 @@ siblings, `view`, `record_type`, `batch_fields`).
 ### Prerequisites (all required before you start)
 
 - [x] **A FRESH connected session where the MCP tools actually register in-app.** **CONFIRMED** — all 88
-      `mcp__bluestep-bkplayground__*` tools were live/callable in this session (in-app registration held, not
+      `mcp__bluestep-<subdomain>__*` tools were live/callable in this session (in-app registration held, not
       merely a prior `claude mcp add`). The curl handshake was **not** relied on.
 - [x] **Global `B6PT_TOKEN`** is set (the single global `b6pt_` token from your shell env / `$B6PT_TOKEN`, set per `/b6p-setup` step 1). Note:
       this token is **global-super** — every mutation below runs as global admin, so run only against
-      **bkplayground**, never a real org. **CONFIRMED** — all mutations targeted `mcp__bluestep-bkplayground__*`.
-- [x] **A throwaway target script** on bkplayground for the wiring trio — `<scriptId>` =
-      **`530024__FID_testMcp`** ("FC Test mcp", MERGE_REPORT). Schema test used a self-contained option list
+      the **test organization**, never a real org. **CONFIRMED** — all mutations targeted `mcp__bluestep-<subdomain>__*`.
+- [x] **A throwaway target script** on the test organization for the wiring trio — `<scriptId>` =
+      **`530024__FID_testMcp`** ("Test mcp", MERGE_REPORT). Schema test used a self-contained option list
       (no form/field parent needed).
-- [x] The org is the sanctioned disposable playground (**bkplayground**). Only `mcp__bluestep-bkplayground__*`
+- [x] The org is the sanctioned disposable playground (**the test organization**). Only `mcp__bluestep-<subdomain>__*`
       was targeted.
 
 ### Fill-in placeholders
 
-Leave org-specific ids as placeholders here; fill in the **real bkplayground topIds** inline during Task 9:
+Leave org-specific ids as placeholders here; fill in the **real topIds** in your own copy during Task 9:
 
 | Placeholder | Meaning |
 | --- | --- |
@@ -71,15 +71,15 @@ Leave org-specific ids as placeholders here; fill in the **real bkplayground top
 | `<viewId>` | topId of a created view |
 | `<recordTypeId>` | topId of a created / imported record type |
 
-**Resolved values (Task 9 run, bkplayground, 2026-07-08):**
+**Resolved values (Task 9 run, test organization, 2026-07-08; record ids left out):**
 
 | Placeholder | Resolved value |
 | --- | --- |
-| `<scriptId>` | `530024__FID_testMcp` ("FC Test mcp", MERGE_REPORT) |
+| `<scriptId>` | `530024__FID_testMcp` ("Test mcp", MERGE_REPORT) |
 | `<queryId>` / `<groupId>` | `1000019__FID_allUsers` ("All Users") / `probeGroup` |
 | `<formId>` / `<formulaId>` | `1000001__FID_name` ("Name and E-mail", current-record) / `probeForm` |
 | `<fieldId>` (wiring) | `1000101__SID_PERSONALINFO-FIRST-NAME` (`firstName`, TextField) |
-| `<optionListId>` | `1000012___532116` ("FC Test MCP Probe List"; items `1000013___1281144` Alpha, `1000013___1281145` Beta) — created, then **deleted manually in UI 2026-07-08** (see §3) |
+| `<optionListId>` | "Test MCP Probe List" (items `<itemIdAlpha>` Alpha, `<itemIdBeta>` Beta) — created, then **deleted manually in UI 2026-07-08** (see §3) |
 | `<viewId>` / `<recordTypeId>` | not exercised (one schema tool sufficed per Step 4) |
 
 ---
@@ -95,7 +95,7 @@ This is **both** the declaration read-back step of the procedure **and** the pri
 the entire wiring trio. Establish a baseline first, then diff against it after each wiring op.
 
 ```json
-// mcp__bluestep-bkplayground__get_script_declarations
+// mcp__bluestep-<subdomain>__get_script_declarations
 { "scriptId": "<scriptId>" }
 ```
 
@@ -123,7 +123,7 @@ Signatures **verified against the live server** (clean inverse — create → as
 variable name the group will bind to.
 
 ```json
-// mcp__bluestep-bkplayground__add_queries
+// mcp__bluestep-<subdomain>__add_queries
 {
   "scriptId": "<scriptId>",
   "queries": [
@@ -136,7 +136,7 @@ variable name the group will bind to.
 appear in the declarations that it did not appear in at baseline.
 
 ```json
-// mcp__bluestep-bkplayground__get_script_declarations
+// mcp__bluestep-<subdomain>__get_script_declarations
 { "scriptId": "<scriptId>" }
 ```
 
@@ -144,7 +144,7 @@ appear in the declarations that it did not appear in at baseline.
 run this after the form teardown (2.2) if you wired a query-backed form.
 
 ```json
-// mcp__bluestep-bkplayground__remove_queries
+// mcp__bluestep-<subdomain>__remove_queries
 { "scriptId": "<scriptId>", "queryIds": ["<queryId>"] }
 ```
 
@@ -167,7 +167,7 @@ Signatures **verified against the live server** (clean inverse).
 - **EndPoints** always require a `groupId`.
 
 ```json
-// mcp__bluestep-bkplayground__add_forms
+// mcp__bluestep-<subdomain>__add_forms
 {
   "scriptId": "<scriptId>",
   "forms": [
@@ -189,7 +189,7 @@ Signatures **verified against the live server** (clean inverse).
 removes it — teardown either way and confirm.)
 
 ```json
-// mcp__bluestep-bkplayground__remove_forms
+// mcp__bluestep-<subdomain>__remove_forms
 {
   "scriptId": "<scriptId>",
   "forms": [
@@ -216,7 +216,7 @@ tracked independently** (`writable: false`/omit = read grant; `writable: true` =
 **Call** — grant access to fields by field topId.
 
 ```json
-// mcp__bluestep-bkplayground__add_field_access
+// mcp__bluestep-<subdomain>__add_field_access
 {
   "scriptId": "<scriptId>",
   "fieldIds": ["<fieldId>"],
@@ -230,7 +230,7 @@ their script types.
 **Teardown** — remove the same access grant (match the `writable` value you granted).
 
 ```json
-// mcp__bluestep-bkplayground__remove_field_access
+// mcp__bluestep-<subdomain>__remove_field_access
 {
   "scriptId": "<scriptId>",
   "fieldIds": ["<fieldId>"],
@@ -257,19 +257,19 @@ their script types.
 > against the server for this plan — read the live tool description during Task 9 and record the real args
 > below. Do **not** invent an arg list.
 
-**Create (intent)** — create a form on bkplayground. Fill the real args from the live `form` tool
+**Create (intent)** — create a form on the test organization. Fill the real args from the live `form` tool
 description:
 
 ```json
-// mcp__bluestep-bkplayground__form
+// mcp__bluestep-<subdomain>__form
 { /* args TBD — copy from the live tool description during Task 9 */ }
 ```
 
 **Assert** — the new form appears via the matching reader:
 
 ```json
-// mcp__bluestep-bkplayground__list_forms      → the created form is listed
-// mcp__bluestep-bkplayground__get_form         → { "formId": "<formId>" } returns it
+// mcp__bluestep-<subdomain>__list_forms      → the created form is listed
+// mcp__bluestep-<subdomain>__get_form         → { "formId": "<formId>" } returns it
 ```
 
 **Teardown — CONFIRM LIVE; report residue if the object persists.** The platform has a **pending-change
@@ -292,8 +292,8 @@ If neither cleanly removes it, **leave the object and report it as residue** in 
 **Create (intent)** — create one field (`field`) or several at once (`batch_fields`):
 
 ```json
-// mcp__bluestep-bkplayground__field         → { /* args TBD from live description */ }
-// mcp__bluestep-bkplayground__batch_fields   → { /* args TBD — batched field creation */ }
+// mcp__bluestep-<subdomain>__field         → { /* args TBD from live description */ }
+// mcp__bluestep-<subdomain>__batch_fields   → { /* args TBD — batched field creation */ }
 ```
 
 **Assert** — the new field(s) appear via `get_form` on the parent form (fields are listed under their
@@ -322,23 +322,23 @@ The generic `option_list` tool overlaps it (`name`→create / `listId`→update)
 `option_group` add items/groups to an existing list (not exercised — `create_option_list`'s `items` sufficed).
 
 ```json
-// mcp__bluestep-bkplayground__create_option_list
-{ "name": "FC Test MCP Probe List",
+// mcp__bluestep-<subdomain>__create_option_list
+{ "name": "Test MCP Probe List",
   "description": "Throwaway — Task 9 MCP prove-out. Safe to delete.",
   "items": ["Alpha", "Beta"] }
-// → topId 1000012___532116; items 1000013___1281144 (Alpha), 1000013___1281145 (Beta)
+// → topId <optionListId>; items <itemIdAlpha> (Alpha), <itemIdBeta> (Beta)
 // NOTE: `description` was SILENTLY DROPPED — the created list came back with description:null.
 ```
 
 **Assert** — the list appears via `list_option_lists`; `get_option_list` returns it with its items/groups:
 
 ```json
-// mcp__bluestep-bkplayground__list_option_lists
-// mcp__bluestep-bkplayground__get_option_list   → { "optionListId": "<optionListId>" }
+// mcp__bluestep-<subdomain>__list_option_lists
+// mcp__bluestep-<subdomain>__get_option_list   → { "optionListId": "<optionListId>" }
 ```
 
 **Teardown — CONFIRMED LIVE: NO MCP PATH EXISTS → RESIDUE.** Findings:
-- **No `delete_option_list` tool** in the bkplayground MCP set (only create / update / get / list, plus
+- **No `delete_option_list` tool** in the test organization's MCP set (only create / update / get / list, plus
   `option_list_item` / `option_group`, all of which are create-or-update — **none delete**).
 - **`discard_pending_change` does NOT apply.** It errored `"list_pending_changes requires a chat session"`
   — the pending-change queue is the **`stage_form_entry` data-entry staging** mechanism (staged record/form
@@ -346,14 +346,14 @@ The generic `option_list` tool overlaps it (`name`→create / `listId`→update)
   immediately; it is never staged, so there is nothing to discard.
 - The only remaining avenue is a hand-authored `graphql_mutation` delete — **not attempted** (guessing an
   unverified destructive mutation as global-super admin violates the "never guess a mutation" rule).
-- **Resolution:** option list `1000012___532116` was deleted **manually in the bkplayground UI** on
+- **Resolution:** option list `<optionListId>` was deleted **manually in the test organization's UI** on
   2026-07-08; no MCP teardown exists.
 
 - [x] Option list create succeeded and appears via `list_option_lists` (count 4→5) / `get_option_list`.
 - [x] Teardown mechanism **confirmed live**: **none via MCP** — no delete tool; `discard_pending_change` is
       data-entry-only. Manual UI deletion required.
-- [x] Teardown clean via **manual UI deletion** (2026-07-08) — option list `1000012___532116` (+ items
-      Alpha/Beta) removed in the bkplayground UI; logged in §3. No MCP path exists.
+- [x] Teardown clean via **manual UI deletion** (2026-07-08) — option list `<optionListId>` (+ items
+      Alpha/Beta) removed in the test organization's UI; logged in §3. No MCP path exists.
 - **Description self-sufficient? (Y/N + note):** **Y (create) / N (lifecycle).** `create_option_list`'s own
       args are clear and it worked, BUT: (a) the `description` arg was silently dropped, and (b) the tool set
       exposes no delete — the create half is documented, the teardown half is undiscoverable from the
@@ -369,14 +369,14 @@ The generic `option_list` tool overlaps it (`name`→create / `listId`→update)
 **Create (intent):**
 
 ```json
-// mcp__bluestep-bkplayground__view   → { /* args TBD from live description */ }
+// mcp__bluestep-<subdomain>__view   → { /* args TBD from live description */ }
 ```
 
 **Assert** — the view appears via `list_views`; `get_view` returns it:
 
 ```json
-// mcp__bluestep-bkplayground__list_views
-// mcp__bluestep-bkplayground__get_view   → { "viewId": "<viewId>" }
+// mcp__bluestep-<subdomain>__list_views
+// mcp__bluestep-<subdomain>__get_view   → { "viewId": "<viewId>" }
 ```
 
 **Teardown — CONFIRM LIVE; report residue if the object persists.** Delete OR `discard_pending_change` —
@@ -400,17 +400,17 @@ verify live.
 **Create (intent):**
 
 ```json
-// mcp__bluestep-bkplayground__record_type    → { /* args TBD from live description */ }
+// mcp__bluestep-<subdomain>__record_type    → { /* args TBD from live description */ }
 // (import into a script, if testing the wiring:)
-// mcp__bluestep-bkplayground__add_record_types → { /* args TBD; likely scriptId + record type ids */ }
+// mcp__bluestep-<subdomain>__add_record_types → { /* args TBD; likely scriptId + record type ids */ }
 ```
 
 **Assert** — the record type appears via `list_record_types`; `get_record_type` returns it. If you tested
 the **import**, `get_script_declarations(<scriptId>)` should reflect it.
 
 ```json
-// mcp__bluestep-bkplayground__list_record_types
-// mcp__bluestep-bkplayground__get_record_type   → { "recordTypeId": "<recordTypeId>" }
+// mcp__bluestep-<subdomain>__list_record_types
+// mcp__bluestep-<subdomain>__get_record_type   → { "recordTypeId": "<recordTypeId>" }
 ```
 
 **Teardown — CONFIRM LIVE; report residue if the object persists.**
@@ -427,7 +427,7 @@ the **import**, `get_script_declarations(<scriptId>)` should reflect it.
 
 ## 3. Residue / cleanup ledger
 
-Tick each row **only** after you have confirmed the object is gone from bkplayground. If anything could not
+Tick each row **only** after you have confirmed the object is gone from the test organization. If anything could not
 be torn down, set **Residue? = YES** and describe it — a dirty playground is a reportable result, not a
 silent pass.
 
@@ -438,17 +438,17 @@ silent pass.
 | 2.3 | field access grant | `1000101__SID_PERSONALINFO-FIRST-NAME` | `remove_field_access` | [x] | NO — `fieldAccess:[]`, gone |
 | 2.4 | form | — | not exercised | n/a | n/a — one schema tool sufficed |
 | 2.5 | field(s) | — | not exercised | n/a | n/a |
-| 2.6 | option list (+items) | `1000012___532116` (Alpha `1000013___1281144`, Beta `1000013___1281145`) | manual UI deletion (no MCP delete path) | [x] | NO — deleted manually in bkplayground UI 2026-07-08. **Note:** no `delete_option_list` via MCP (`discard_pending_change` is data-entry-only) — captured as platform feedback |
+| 2.6 | option list (+items) | `<optionListId>` (Alpha `<itemIdAlpha>`, Beta `<itemIdBeta>`) | manual UI deletion (no MCP delete path) | [x] | NO — deleted manually in the test organization's UI 2026-07-08. **Note:** no `delete_option_list` via MCP (`discard_pending_change` is data-entry-only) — captured as platform feedback |
 | 2.7 | view | — | not exercised | n/a | n/a |
 | 2.8 | record type (+ import) | — | not exercised | n/a | n/a |
 
-**Final state:** [x] bkplayground **confirmed clean** (2026-07-08). The wiring subject `530024__FID_testMcp`
+**Final state:** [x] test organization **confirmed clean** (2026-07-08). The wiring subject `530024__FID_testMcp`
 matches its baseline declarations exactly (`declare const B: Bluestep.Relate.MergeReportB;` — wiring trio 100%
 torn down), and the one schema-authoring residue has been cleared:
 
-- **Option list `1000012___532116` ("FC Test MCP Probe List")** + items Alpha/Beta — created by
-  `create_option_list`, **not removable via any MCP tool**, so it was **deleted manually in the bkplayground
-  UI on 2026-07-08**. (The no-MCP-teardown gap is captured as platform feedback in the audit TODO.)
+- **Option list `<optionListId>` ("Test MCP Probe List")** + items Alpha/Beta — created by
+  `create_option_list`, **not removable via any MCP tool**, so it was **deleted manually in the test
+  organization's UI on 2026-07-08**. (The no-MCP-teardown gap is captured as platform feedback in the audit TODO.)
 
 ---
 

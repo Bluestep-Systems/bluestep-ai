@@ -23,23 +23,23 @@ t() { # name script key value expected_exit
 }
 
 echo "=== block-generated-files.sh ==="
-t "blocks declarations/ (forward slashes)" block-generated-files.sh file_path '/x/U129161/Comp/declarations/index.d.ts' 2
-t "blocks declarations\\ (BACKSLASHES - 97% of real input)" block-generated-files.sh file_path 'C:\Users\f\code\news-and-ads\U141260\Get News\declarations\index.d.ts' 2
-t "blocks UNC wsl path with backslashes" block-generated-files.sh file_path '\\wsl.localhost\ubuntu\home\f\Proj\U129161\C\declarations\index.d.ts' 2
+t "blocks declarations/ (forward slashes)" block-generated-files.sh file_path '/x/U123456/Comp/declarations/index.d.ts' 2
+t "blocks declarations\\ (BACKSLASHES - 97% of real input)" block-generated-files.sh file_path 'C:\Users\f\code\sample-project\U123456\My Report\declarations\index.d.ts' 2
+t "blocks UNC wsl path with backslashes" block-generated-files.sh file_path '\\wsl.localhost\ubuntu\home\f\Proj\U123456\C\declarations\index.d.ts' 2
 t "blocks B.d.ts" block-generated-files.sh file_path 'C:\x\B.d.ts' 2
 t "blocks scriptlibrary.d.ts" block-generated-files.sh file_path '/x/scriptlibrary.d.ts' 2
 t "blocks Globals.d.ts" block-generated-files.sh file_path '/x/Globals.d.ts' 2
 t "blocks declarations/ relative to the workspace root" block-generated-files.sh file_path 'declarations/index.d.ts' 2
 t "blocks declarations/ via target_file (Cursor key)" block-generated-files.sh target_file 'src/declarations/Foo.d.ts' 2
 t "blocks declarations/ via relative_workspace_path (Cursor key)" block-generated-files.sh relative_workspace_path 'declarations/Foo.d.ts' 2
-t "allows app.ts (backslashes)" block-generated-files.sh file_path 'C:\x\U129161\Comp\draft\scripts\app.ts' 0
+t "allows app.ts (backslashes)" block-generated-files.sh file_path 'C:\x\U123456\Comp\draft\scripts\app.ts' 0
 t "allows README" block-generated-files.sh file_path '/x/draft/README.md' 0
 t "allows a path with 'declarations' as a filename part" block-generated-files.sh file_path '/x/draft/scripts/declarations-helper.ts' 0
-t "blocks the build manifest .b6p-build.json (backslashes)" block-generated-files.sh file_path 'C:\x\U129161\Comp\draft\.build\.b6p-build.json' 2
-t "blocks a file inside draft/.git (backslashes)" block-generated-files.sh file_path 'C:\x\U129161\Comp\draft\.git\config' 2
+t "blocks the build manifest .b6p-build.json (backslashes)" block-generated-files.sh file_path 'C:\x\U123456\Comp\draft\.build\.b6p-build.json' 2
+t "blocks a file inside draft/.git (backslashes)" block-generated-files.sh file_path 'C:\x\U123456\Comp\draft\.git\config' 2
 t "blocks draft/.git relative to the component folder" block-generated-files.sh file_path 'draft/.git/info/exclude' 2
 t "allows the project's own .git (hooks)" block-generated-files.sh file_path 'C:\x\proj\.git\hooks\pre-commit' 0
-t "allows a .gitignore in draft/" block-generated-files.sh file_path '/x/U129161/Comp/draft/.gitignore' 0
+t "allows a .gitignore in draft/" block-generated-files.sh file_path '/x/U123456/Comp/draft/.gitignore' 0
 
 echo "=== fail closed ==="
 out=$(printf '%s' 'not json at all' | bash "$H/block-generated-files.sh" 2>&1); rc=$?

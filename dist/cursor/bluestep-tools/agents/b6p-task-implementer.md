@@ -32,10 +32,10 @@ If an earlier task that this one depends on is still `[ ]`, stop and say so in y
 
 ### Step 2 — Read declarations first (manual IntelliSense)
 
-Before writing any BlueStep code, replicate what VS Code IntelliSense would give you. Declarations are **per-component**, under `<Unit>/<Component>/declarations/` (e.g. `U142023/MyEndpoint/declarations/index.d.ts`) — never a single root-level folder.
+Before writing any BlueStep code, replicate what VS Code IntelliSense would give you. Declarations are **per-component**, under `<Unit>/<Component>/declarations/` (e.g. `U123456/MyEndpoint/declarations/index.d.ts`) — never a single root-level folder.
 
 - Read the component's `declarations/index.d.ts` **in full**. It is auto-generated per component and is the ground truth for the exact query variable names, form names, and field names/types in scope. Use only the names it declares — **never fabricate** query/form/field references (a field visible in one component is not in scope in another unless that component's import config was updated on the platform and re-pulled).
-- `declarations/B.d.ts` is large; **grep** it for the specific classes/methods you need (e.g. `grep -n "class FormEntry" U142023/MyEndpoint/declarations/B.d.ts`), don't read it whole.
+- `declarations/B.d.ts` is large; **grep** it for the specific classes/methods you need (e.g. `grep -n "class FormEntry" U123456/MyEndpoint/declarations/B.d.ts`), don't read it whole.
 - **Never edit** anything under `declarations/` (`index.d.ts`, `B.d.ts`, etc.) — it is platform-generated and hook-blocked.
 
 ### Step 3 — Consult platform rules on demand
