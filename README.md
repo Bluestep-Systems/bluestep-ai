@@ -219,8 +219,9 @@ CI's `plugin-change-notes` job (`tools/release/release.mjs check`) fails a PR th
 `tools/gen-cross-tool/**` without one for every `crossTool` plugin, or that changes a `version`
 outside a well-formed release PR (the version goes up, the plugin's fragments are deleted, and its
 `CHANGELOG.md` gains a heading for the new version), or that deletes a pending fragment without releasing its plugin
-or adding a fragment in its place (a moved, renamed or replaced fragment passes with a warning for
-the reviewer), and fails a version whose tag already exists. A separate
+or adding a fragment in its place (a moved, renamed, replaced or reworded fragment passes with a
+warning for the reviewer, and a moved one does not count as the PR's own fragment), and fails a
+version whose tag already exists. A separate
 `validate-strict` job runs `claude plugin validate --strict` on every plugin and the marketplace.
 Repo-only changes (docs, CI, this README) need no fragment and don't affect installs.
 

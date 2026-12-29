@@ -31,9 +31,13 @@ const FRAGMENT_HELP =
 
 // ---------------------------------------------------------------- git helpers
 
+// core.quotePath=false: by default git prints a path with non-ASCII bytes
+// quoted and escaped ("changes/x/a\303\261o.md"), which no rule here would
+// recognise as a fragment or a plugin file.
 function git(cwd, args, { allowFail = false } = {}) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+    return execFileSync('git', ['-c', 'core.quotePath=false', ...args],
+      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
   } catch (e) {
     if (allowFail) return null;
     throw new Error(`git ${args.join(' ')} failed: ${(e.stderr || e.message).toString().trim()}`);
@@ -94,6 +98,7 @@ export function check({ cwd, base, head, tags }) {
   // destination, so a move out of a plugin would not ask that plugin for a
   // fragment. Both sides of every move must count.
   const changed = lines(git(cwd, ['diff', '--name-only', '--no-renames', mb, head]));
+  const changedSet = new Set(changed);
   const emitterChanged = changed.some((p) => p.startsWith('tools/gen-cross-tool/'));
   const tagSet = new Set(tags);
 
@@ -109,12 +114,16 @@ export function check({ cwd, base, head, tags }) {
   const headFragSet = new Set(headFrags);
   const baseFrags = new Set(fragmentPaths(listFiles(cwd, mb, 'changes')));
   const fragsOf = (list, name) => list.filter((p) => p.startsWith(`changes/${name}/`));
-  // Fragments this PR adds, in any plugin's folder, and their text (read once).
+  const pluginOf = (f) => f.split('/')[1];
+  // Fragments this PR adds, in any plugin's folder.
   const addedFrags = headFrags.filter((f) => !baseFrags.has(f));
-  const addedTexts = new Map();
-  const addedText = (f) => {
-    if (!addedTexts.has(f)) addedTexts.set(f, showFile(cwd, head, f));
-    return addedTexts.get(f);
+  // What a fragment says, without its line endings and blank lines, so a
+  // move that only changes those still compares equal.
+  const entryOf = (ref, f) => {
+    const text = showFile(cwd, ref, f);
+    const r = parseFragment(text);
+    if (r.error) return `raw\n${text.replace(/\r\n/g, '\n').trim()}`;
+    return `${r.level}\n${r.section}\n${r.body.replace(/[ \t]+$/gm, '')}`;
   };
 
   // Every fragment must be well-formed and name a plugin that exists.
@@ -248,11 +257,33 @@ export function check({ cwd, base, head, tags }) {
     }
   }
 
+  // Pending fragments this PR removes (a release consumes its own, so those
+  // do not count), and which of them were moved: the same entry is a newly
+  // added fragment. Text is all there is to go by, so each new file covers
+  // one removal only, and a new file in the same plugin is matched before
+  // one in another plugin.
+  const removedFrags = [...baseFrags]
+    .filter((f) => !headFragSet.has(f) && !(info[pluginOf(f)]?.ok && info[pluginOf(f)].versionChanged)).sort();
+  const addedEntry = new Map(addedFrags.map((f) => [f, entryOf(head, f)]));
+  const removedEntry = new Map(removedFrags.map((f) => [f, entryOf(mb, f)]));
+  const movedTo = new Map(); // removed path -> added path
+  const moveTargets = new Set();
+  for (const samePlugin of [true, false]) {
+    for (const f of removedFrags) {
+      if (movedTo.has(f)) continue;
+      const to = addedFrags.find((a) => !moveTargets.has(a) && (pluginOf(a) === pluginOf(f)) === samePlugin
+        && addedEntry.get(a) === removedEntry.get(f));
+      if (to) { movedTo.set(f, to); moveTargets.add(to); }
+    }
+  }
+
   // Second pass: the fragment rule for every plugin that is not being released.
   for (const name of plugins) {
     const rec = info[name];
     if (!rec.ok) continue;
-    const added = fragsOf(headFrags, name).filter((f) => !baseFrags.has(f));
+    // The PR's own entries for this plugin: the fragments it adds, minus the
+    // ones that are only a pending fragment under a new path.
+    const added = fragsOf(addedFrags, name).filter((f) => !moveTargets.has(f));
     let status = 'OK';
     let note;
     if (rec.versionChanged) {
@@ -273,18 +304,22 @@ export function check({ cwd, base, head, tags }) {
       // changelog entry that would be lost without anyone noticing. Two cases
       // are not a loss and pass, with a warning that names the file so the
       // reviewer looks at it:
-      // - moved: the same text is a new fragment somewhere (a rename, or a
-      //   move to the right plugin's folder);
-      // - replaced: the PR adds a fragment for this plugin (a rename with an
-      //   edit, or the revert of an unreleased change with its own entry).
-      const removed = fragsOf([...baseFrags], name).filter((f) => !headFragSet.has(f));
+      // - moved: the same entry is a new fragment somewhere (a rename, or a
+      //   move to the right plugin's folder). A move to another plugin looks
+      //   the same as a PR that drops this entry and adds one with the same
+      //   text elsewhere, so that warning says which plugin lost it;
+      // - replaced: the PR adds an entry of its own for this plugin (a rename
+      //   with an edit, or the revert of an unreleased change).
       const lost = [];
       const kept = [];
-      for (const f of removed) {
-        const text = showFile(cwd, mb, f);
-        const movedTo = addedFrags.find((a) => addedText(a) === text);
-        if (movedTo) {
-          warn(movedTo, `${name}: pending fragment ${f} was moved to ${movedTo}.`);
+      for (const f of fragsOf(removedFrags, name)) {
+        const to = movedTo.get(f);
+        if (to && pluginOf(to) === name) {
+          warn(to, `${name}: pending fragment ${f} was moved to ${to}.`);
+          kept.push(`${f.split('/').pop()} moved`);
+        } else if (to) {
+          warn(to, `${name} no longer has this entry: pending fragment ${f} was moved to ${to}. `
+            + `Reviewer: check that it was filed under the wrong plugin, and that ${name} does not lose a changelog entry.`);
           kept.push(`${f.split('/').pop()} moved`);
         } else if (added.length) {
           warn(`changes/${name}/`, `${name}: this PR deletes the pending fragment ${f} and adds ${added.join(', ')} for ${name}. `
@@ -300,6 +335,12 @@ export function check({ cwd, base, head, tags }) {
           + `if the entry no longer applies (a reverted change), add the fragment that replaces it under changes/${name}/.`);
         status = 'FAIL pending fragment deleted';
       }
+      // A pending fragment changed in place keeps its file, so nothing above sees it.
+      for (const f of fragsOf(headFrags, name)) {
+        if (baseFrags.has(f) && changedSet.has(f)) {
+          warn(f, `${name}: this PR changes the pending fragment ${f}. Reviewer: check that the entry it held is not lost.`);
+        }
+      }
       note = reasons.length ? `fragment needed: ${reasons.join(', ')}` : 'no fragment needed';
       if (reasons.length && added.length) note += ` (found ${added.map((f) => f.split('/').pop()).join(', ')})`;
       if (kept.length) note += `; pending fragment ${kept.join(', ')}`;
@@ -314,6 +355,16 @@ export function check({ cwd, base, head, tags }) {
       }
     }
     summary.push(`${name}: ${rec.baseLabel} -> ${rec.headVer}; ${note}; ${status}`);
+  }
+
+  // Fragments of a plugin whose folder is gone at the head: no rule above
+  // runs for it, so say what happened to them.
+  for (const f of removedFrags) {
+    const name = pluginOf(f);
+    if (plugins.includes(name)) continue;
+    const to = movedTo.get(f);
+    if (to) warn(to, `plugins/${name}/ is gone and its pending fragment ${f} was moved to ${to}.`);
+    else warn(`changes/${name}/`, `plugins/${name}/ is gone and its pending fragment ${f} was deleted with it. Reviewer: check that no other plugin needs the entry.`);
   }
 
   return { errors, warnings, summary, mergeBase: mb };
@@ -400,6 +451,11 @@ export function prepare({ root, plugins, date }) {
 
 // ------------------------------------------------------------------------ CLI
 
+// GitHub workflow commands: a file name or a git message can carry the
+// characters that end a command's message (%, CR, LF) or a property (: and ,).
+const escData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escProp = (s) => escData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
 function parseArgs(argv) {
   const flags = {};
   const rest = [];
@@ -427,14 +483,14 @@ function main(argv) {
           .map((l) => l.split('\t')[1]).filter(Boolean).map((r) => r.replace(/^refs\/tags\//, ''));
       }
     } catch (e) {
-      console.log(`::error::Cannot list the tags on origin — the released-version check needs them. ${e.message}`);
+      console.log(`::error::Cannot list the tags on origin — the released-version check needs them. ${escData(e.message)}`);
       return 1;
     }
     let res;
     try { res = check({ cwd: process.cwd(), base: flags.base, head: flags.head, tags }); }
-    catch (e) { console.log(`::error::${e.message}`); return 1; }
-    for (const e of res.errors) console.log(`::error file=${e.file}::${e.message}`);
-    for (const w of res.warnings) console.log(`::warning file=${w.file}::${w.message}`);
+    catch (e) { console.log(`::error::${escData(e.message)}`); return 1; }
+    for (const e of res.errors) console.log(`::error file=${escProp(e.file)}::${escData(e.message)}`);
+    for (const w of res.warnings) console.log(`::warning file=${escProp(w.file)}::${escData(w.message)}`);
     console.log(`merge-base: ${res.mergeBase}`);
     for (const l of res.summary) console.log(l);
     if (process.env.GITHUB_STEP_SUMMARY) {
