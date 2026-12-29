@@ -36,14 +36,9 @@ How a change is named depends on how the project tracks its work: `tracker.kind`
     project's list ([tracker-clickup.md](../../b6p-propagate/references/tracker-clickup.md)); with
     another tracker, only when its connector has a plain call for it. Create it only on a yes.
     Otherwise ask the user for the task's id or link, or go on with "no task".
-- **The project has no tracker** (`"none"`, or no `tracker` block):
-  - Propose a short label for the change from the work done, as
-    [record.md](../../b6p-propagate/references/record.md) › "A workspace file" says. Ask it as a
-    question with the proposed label as its first option ("Use `<label>`"), then "Another label"
-    and "No task", so the user can change it before anything is written. A label only named in
-    passing is not confirmed. The label stands in for the task from here on.
-  - A label that already names a record file: show that file and ask whether this is the same
-    change (its artifacts are added to that record) or a new one (another label).
+- **The project has no tracker** (`"none"`, or no `tracker` block): ask nothing yet. The label
+  that names the change is asked after §3, and only on "Now" or "Later" ("The label" below):
+  "Not needed" needs none.
 
 ## 2. Propose the entries
 
@@ -60,19 +55,29 @@ How a change is named depends on how the project tracks its work: `tracker.kind`
 
 "Does this change go to the target orgs?" Name the targets from the config.
 
-- **Now** — claim the entries for the task, then hand to `/b6p-propagate <task>`
-  ([SKILL.md](../../b6p-propagate/SKILL.md)). With no task, hand the confirmed entries to
-  `/b6p-propagate`.
-- **Later** — claim the entries for the task. Build the change's record
-  ([record.md](../../b6p-propagate/references/record.md)), show it, and write it on a yes where
-  the project keeps it: on the task, or in a workspace file. Its state is Pending. With no task,
-  the entries stay open; say so in one line.
-- **Not needed** — claim the entries as `not-needed`. No record is written. With a task whose
-  tracker shows the state, set it to Not needed.
+- **Now** — with no tracker, ask for the label first. Claim the entries for the task, then hand
+  to `/b6p-propagate <task>` ([SKILL.md](../../b6p-propagate/SKILL.md)). With no task, hand the
+  confirmed entries to `/b6p-propagate`.
+- **Later** — with no tracker, ask for the label first. Claim the entries for the task. Build the
+  change's record ([record.md](../../b6p-propagate/references/record.md)), show it, and write it
+  on a yes where the project keeps it: on the task, or in a workspace file. Its state is Pending.
+  With no task, the entries stay open; say so in one line.
+- **Not needed** — claim the entries as `not-needed`. No record is written. On a ClickUp task with
+  the "Propagation" field, set it to Not needed. On another tracker, leave the task's status as it
+  is unless the user asks.
 
 Claim shapes are in [change-log.md](../../b6p-propagate/references/change-log.md); the id in a
 `task:` claim is the task's id in the tracker, or the label. A task with nowhere to show the state
 is skipped silently.
+
+**The label** (no tracker, after "Now" or "Later"). Propose a short label for the change from the
+work done, as [record.md](../../b6p-propagate/references/record.md) › "A workspace file" says. Ask
+it as a question with the proposed label as its first option ("Use `<label>`"), then "Another
+label", and on "Later" also "No task". "Now" has no "No task": a move with no task asks for a label
+anyway ([plan.md](../../b6p-propagate/references/plan.md) section 1). A label only named in passing
+is not confirmed. The label stands in for the task from here on. A label that already names a
+record file: show that file and ask whether this is the same change (its artifacts are added to
+that record) or a new one (another label).
 
 ## Changes made straight in a target org
 

@@ -54,14 +54,17 @@ the close-out says in one line that the source is behind there.
   it), or the record file's label in a project with no tracker (`references/record.md`).
 - `not-needed` — the entries never go to the targets.
 - `refresh` — the entries came from `/b6p-propagate refresh` and are already in step.
-- `no-task` — the entries were moved by `/b6p-propagate` with no task. Written by the move, for
-  the entries the user picked, once their first target ran.
+- `no-task` — the entries were moved by `/b6p-propagate` with no task, in a project with a
+  tracker. Written by the move, for the entries the user picked, once their first target ran. In
+  a project with no tracker a move with no task writes a record file instead and claims its
+  entries as `task:<label>` (`references/plan.md` section 1).
 - `move` — `role:"target"` entries that a move or a refresh wrote itself: this session's entries
   in that org since the target's plan was approved. Written after each target's read-back, so
   they never read as changes made straight in the target.
 
 The close-out writes `task:` and `not-needed` claims (`bluestep-reference` ›
-`conventions/close-out.md`); `/b6p-propagate` writes `refresh`, `no-task` and `move` ones. A claim names entries by `id` and carries no `id` of its own.
+`conventions/close-out.md`); `/b6p-propagate` writes `refresh`, `no-task` and `move` ones, and the
+`task:<label>` claim of a move with no task in a project with no tracker. A claim names entries by `id` and carries no `id` of its own.
 
 ## Open work
 

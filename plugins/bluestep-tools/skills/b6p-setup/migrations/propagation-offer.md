@@ -27,6 +27,17 @@ without it, is asked again.
 
 One step, and it **asks**: whether a team builds in one org and updates others is theirs to say.
 
+**Ask only in a run that can finish it.** Skip the question in this run, write nothing, and let
+the report say it will be asked on a later `/b6p-setup` run, when either holds:
+
+- **The gateway did not answer** in this run's step 1 (`available_tenants` was not loaded or
+  failed). `enable` resolves the orgs through the gateway, so a "Yes" now would collect answers it
+  cannot check. This is the usual case on a new machine, where the gateway needs a new session
+  after the token is stored.
+- **Setup runs as another skill's setup preflight** (`/b6p-pull`, `/b6p-push`, `/quick-task`,
+  `/spec-create` and the like call step 2 for a folder that is not ready). The user came for that
+  request; the question waits for a `/b6p-setup` run of its own.
+
 1. Ask one question whose text first says what the skill is, then asks, in the user's language.
    Put both in the question itself, not in a message before it, so the card always carries them:
    "Most teams build in a sandbox or config org first. `/b6p-propagate` carries a finished change
@@ -44,7 +55,7 @@ One step, and it **asks**: whether a team builds in one org and updates others i
 3. On the answer:
    - **Yes** → run `enable` as
      `${CLAUDE_PLUGIN_ROOT}/skills/b6p-propagate/references/project-config.md` › `enable` says,
-     with its own three questions and its one yes on a summary. It writes `.bluestep/project.json`,
+     with its own questions and its one yes on a summary. It writes `.bluestep/project.json`,
      which ends the detection. If the user stops `enable` half-way, nothing is recorded and the
      next run asks again.
    - **Not now** → write `.bluestep/propagation-offer.json` (create the folder if it is absent),
@@ -69,4 +80,5 @@ projects the user picks, one project at a time, naming the project in the questi
 ## Report
 
 One line: what `enable` wrote, or "Moving changes between orgs is off here; `/b6p-propagate
-enable` turns it on any time."
+enable` turns it on any time." When the question was skipped: "Moving changes between orgs: asked
+on the next `/b6p-setup` run" (with "once the gateway answers" when that was the reason).

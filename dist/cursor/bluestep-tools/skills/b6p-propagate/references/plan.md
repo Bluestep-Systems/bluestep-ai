@@ -10,7 +10,9 @@ and restore points in `move-report.md`.
 
 Take the first of these that applies:
 
-- **A task, and a log here.** The entries claimed for that task (`change-log.md`). Entries with
+- **A task, and a log here.** The entries claimed for that task (`change-log.md`), plus each
+  artifact on an unticked line of the task's record that none of those entries covers (a line
+  written on another machine, or added to the record by an earlier move). Entries with
   `role:"target"` are direct changes in a target: they are never moved.
 - **A task, no log here** (another machine, or nothing claimed for it). Parse the list in
   the task's record (`record.md` says where it lives for this project). Each line is one
@@ -18,13 +20,13 @@ Take the first of these that applies:
 - **No task.** Show the open source entries, grouped by component, with session and date. The
   user picks.
   - In a project with no tracker (`tracker.kind` `"none"`): ask for a label before the first
-    target and write a record file for the move (`record.md` › "A workspace file"), so it can be
-    ticked and resumed like any other.
+    target, write a record file for the move (`record.md` › "A workspace file"), and in the same
+    step claim the picked entries as `task:<label>` (`change-log.md`). From then on the move is a
+    task like any other: `/b6p-propagate <label>` resumes it, and the overlap check (section 5)
+    sees its entries.
   - In a project with a tracker: there is no task to hold a record, so the plan and the report
-    are the only account of the move.
-
-  Either way, once the first target ran, claim the picked entries as `no-task` (`change-log.md`)
-  so the close-out does not offer them again.
+    are the only account of the move. Once the first target ran, claim the picked entries as
+    `no-task` (`change-log.md`) so the close-out does not offer them again.
 - **None of these.** Ask the user for the components.
 
 Then:

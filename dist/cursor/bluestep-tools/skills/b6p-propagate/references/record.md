@@ -96,9 +96,11 @@ check by hand  ^ {4}check by hand: (.+)$
 | Partial | At least one target section is fully ticked, not all |
 | Done | Every target section is fully ticked |
 
-Work the state out from the text at every write. Where the record's place also shows the state (a
-field on the task, the `State:` line of a file), write it in the same write as the text. That copy
-mirrors the text and is never read in its place.
+Work the state out from the text at every write. Where the record's place also shows the state
+(ClickUp's "Propagation" field, `tracker-clickup.md`; the `State:` line of a file), write it in
+the same write as the text. That copy mirrors the text and is never read in its place. On another
+tracker the task's own status belongs to the team's workflow: set it only when the user asks
+("Another tracker" below).
 
 ## When the record changes
 
@@ -107,7 +109,7 @@ Only at these points, never on each platform write:
 - **Close-out, "later":** write the list, every target unticked. State: Pending.
 - **Close-out, "now":** write the list before the first target starts, so a stop leaves a record.
 - **Close-out, "not needed":** no list is written. The log's `not-needed` claim is the record;
-  where the task shows the state, set it to Not needed.
+  on a ClickUp task with the "Propagation" field, set it to Not needed.
 - **After each target's run:** ticks, check-by-hand lines, `last run`, the state.
 - **When the user asks.**
 
@@ -140,7 +142,8 @@ show it again.
   Yes → this change's artifacts are added to that record ("Add a later change" above). No → ask for
   another label. Never write over a record the user has not confirmed as this change's.
 - **A move with no task** gets a file too: ask for the label before the first target, so a stop
-  can be resumed from the file (`plan.md`).
+  can be resumed from the file, and claim its entries as `task:<label>` in the same step
+  (`plan.md` section 1).
 - **`status`** lists the files there with each one's state and, per target, how many lines are
   ticked. It makes no network call.
 - **How far it is shared:** as far as the workspace is. In a shared repo or folder, teammates see

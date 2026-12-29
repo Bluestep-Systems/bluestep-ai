@@ -76,8 +76,10 @@ the ClickUp fields are in `references/tracker-clickup.md`.
 
 ## `enable`
 
-Run by `/b6p-propagate enable`. **Four questions, no more:** the source, the targets, how work is
-tracked, and one yes on a summary of everything that will be written. Ask one thing per question,
+Run by `/b6p-propagate enable`. **Four questions:** the source, the targets, how work is tracked,
+and one yes on a summary of everything that will be written. Beyond those, ask only the details an
+answer needs: ClickUp's list id, another tracker's name, and the name of an org the gateway does
+not list (step 2). Never write `kind: "clickup"` without a `listId`. Ask one thing per question,
 with the agent tool's question tool where it has one, and offer the likely answers as choices
 (orgs from `available_tenants`, the three tracking answers below). Never ask a separate yes per
 file, and never ask what has one right answer.

@@ -79,8 +79,9 @@ as not to move, unless the user names it.
 ### 4. Report
 
 `references/move-report.md`: one table per target in plain words, the restore points, what a person
-must still do, and the end-of-rollout line. With no task, claim the moved entries as `no-task`
-(`references/change-log.md`).
+must still do, and the end-of-rollout line. With no task in a project with a tracker, claim the
+moved entries as `no-task` (`references/change-log.md`); with no tracker they were already claimed
+for the move's label (`references/plan.md` section 1).
 
 ## refresh
 
@@ -92,7 +93,8 @@ that names the risk. One plan, one approval, the same org guard. Claim the resul
 
 ## enable and status
 
-- **enable** — `references/project-config.md` › `enable`: four questions. Ask for the source,
+- **enable** — `references/project-config.md` › `enable`: four questions, plus only the details
+  an answer needs (ClickUp's list id, another tracker's name). Ask for the source,
   for the targets in rollout order, and how the project tracks its work (ClickUp, another
   tracker, or none); then show one summary (the orgs by name, the tracking, the files to write)
   and on one yes write `.bluestep/project.json` and the one line in the project's own rules in
