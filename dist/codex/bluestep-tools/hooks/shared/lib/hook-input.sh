@@ -86,11 +86,17 @@ if [ -n "${HOOK_DETECT_ONLY:-}" ]; then
     if _hook_works "$_c"; then _hook_parser="$_c"; break; fi
   done
 else
-  HOOK_INPUT=$(cat)
+  # HOOK_INPUT_READ=1: the caller has already read stdin into HOOK_INPUT.
+  [ -n "${HOOK_INPUT_READ:-}" ] || HOOK_INPUT=$(cat)
   for _c in jq python3 python node; do
     command -v "$_c" >/dev/null 2>&1 || continue
     if _hook_reads "$_c"; then _hook_parser="$_c"; break; fi
   done
+  # HOOK_SOFT=1: a caller that may not block here (phi-guard outside a B6P session, where it has
+  # always stayed out of the way) gets an empty _hook_parser back instead, and decides itself.
+  if [ -z "$_hook_parser" ] && [ -n "${HOOK_SOFT:-}" ]; then
+    return 0
+  fi
   if [ -z "$_hook_parser" ]; then
     _hook_any=""
     for _c in jq python3 python node; do
@@ -178,6 +184,39 @@ process.stdin.on("data", d => s += d).on("end", () => {
   }
 });
 ' "$1" "$2" 2>/dev/null
+      ;;
+  esac
+}
+
+# hook_top_field <key> -> the top-level string .<key> of the payload, outside tool_input (cwd,
+# hook_event_name), or empty when it is missing or not a string.
+hook_top_field() {
+  case "$_hook_parser" in
+    jq)
+      printf '%s' "$HOOK_INPUT" | _hook_jq -r --arg k "$1" '.[$k] | if type == "string" then . else empty end' 2>/dev/null
+      ;;
+    python3 | python)
+      printf '%s' "$HOOK_INPUT" | "$_hook_parser" -I -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(3)
+v = d.get(sys.argv[1]) if isinstance(d, dict) else None
+if isinstance(v, str):
+    sys.stdout.write(v)
+' "$1" 2>/dev/null
+      ;;
+    node)
+      printf '%s' "$HOOK_INPUT" | node -e '
+let s = "";
+process.stdin.on("data", d => s += d).on("end", () => {
+  let d;
+  try { d = JSON.parse(s); } catch (e) { process.exit(3); }
+  const v = d && typeof d === "object" ? d[process.argv[1]] : undefined;
+  if (typeof v === "string") process.stdout.write(v);
+});
+' "$1" 2>/dev/null
       ;;
   esac
 }

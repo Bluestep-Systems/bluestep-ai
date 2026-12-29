@@ -1,6 +1,7 @@
 #!/bin/sh
-# bluestep-tools phi-guard 1
-# Block a commit whose added lines look like real client data (phone, email, record title).
+# bluestep-tools phi-guard 2
+# Block a commit whose added lines look like real client data (phone, email, record title, SSN,
+# or a labelled date of birth or id).
 # The check itself is phi-check.sh next to this file; /b6p-setup installs both and sets
 # core.hooksPath. Run with sh, so a lost executable bit on phi-check.sh does not matter.
 HERE=$(dirname "$0")

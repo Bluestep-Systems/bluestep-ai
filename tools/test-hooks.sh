@@ -354,9 +354,77 @@ pn "image names and git remotes" 'logo@2x.png icon@3x.svg git@github.com:org/rep
 pn "platform record ids"       'record 120130___195147, script 530024___41, id 5300241234567'
 pn "ISO dates and times"       '2026-10-28 2026-10-28T12:30:45Z 10/28/2026'
 pn "version strings"           'v0.40.1, 1.12.345, 2.395.482.1335.7, 10.395.482.1335'
-pn "a long digit run"          '39548213350 3954821335 +13954821335'
+pn "a long digit run"          '39548213350 3954821335 x+13954821335 +139548213350'
 pn "digits running on"         'x12-395-482-1335 395-482-13350 id395-482-1335'
 pn "phi-ok on the line"        'fixture: (395) 482-1335 alpha@someclinic-invented.org // phi-ok'
+# Clinical kinds. Invented values only: SSN area 412 with made-up group/serial, ids made up, the
+# NPI 2999999990 built to pass the check digit (not looked up anywhere).
+# A phone with single spaces only counts after a phone word: a lone triple of numbers is as
+# likely front-end breakpoints or widths.
+pc "NXX NXX XXXX (spaces) after phone:" phone 'phone: 395 482 1335'
+pc "1 NXX NXX XXXX (spaces) after cell" phone 'cell 1 395 482 1335'
+pc "spaced phone in a JSON field" phone '"homePhone": "395 482 1335"'
+pc "spaced phone: call me at"  phone 'call me at 395 482 1335'
+pc "spaced phone: tel:"        phone 'href="tel:395 482 1335"'
+pn "spaced phone with no phone word" 'see 395 482 1335 there'
+pn "breakpoints and widths"    'breakpoints: [320 768 1024]; widths="480 800 1200"; sizes "640 480 1080"; grid 240 360 1080; graph 320 768 1024; hotel 320 768 1024'
+pn "spaced phone: exchange 555 and toll-free" '395 555 0142 and 800 395 4410'
+pn "spaced phone: a row of numbers" 'cols 300 250 1000 4 and 7 300 250 1000'
+pn "spaced phone: N rules"     '195 482 1335 and 395 182 1335'
+pc "SSN NNN-NN-NNNN"           ssn '412-36-7781'
+pn "SSN: area 000/666/9xx, group 00, serial 0000" '000-36-7781 666-36-7781 912-36-7781 412-00-7781 412-36-0000'
+pn "SSN: the SSA example numbers" '078-05-1120 and 123-45-6789'
+pn "SSN: no hyphens, or running on" '412367781 412 36 7781 x412-36-7781 412-36-77810 9-412-36-7781'
+pc "labelled SSN, no hyphens"  ssn 'SSN: 412367781'
+pc "labelled SSN, spaces"      ssn 'social security number 412 36 7781'
+pc "DOB M/D/YYYY"              dob 'DOB: 3/12/1984'
+pc "DOB in a JSON field"       dob '"dob": "1984-03-12"'
+pc "date_of_birth ISO with a time" dob 'date_of_birth=1984-03-12T09:00:00Z'
+pc "birth date, month name"    dob 'Birth date: March 4, 1980'
+pc "birthDate, day month year" dob 'birthDate 4 Mar 1980'
+pc "d.o.b. MM-DD-YY"           dob 'd.o.b. 03-12-84'
+pn "DOB: no date, or no label" 'dob: Date; birthDate: string; created 1984-03-12; adobe: 2024-01-01'
+# A label at the end of a camelCase field name, the shape record JSON takes.
+pc "camelCase: patientDob"     dob '"patientDob": "1984-03-12"'
+pc "camelCase: residentDateOfBirth" dob 'residentDateOfBirth: 3/12/1984'
+pc "camelCase: patientMrn"     mrn 'patientMrn: 4417-2209'
+pc "camelCase: insuredMemberId" member-id 'insuredMemberId: "XQ48821930"'
+pc "camelCase: clientSSN"      ssn 'clientSSN: 412367781'
+pn "camelCase: no join, no label" 'Adobe 1984-03-12; ADOBE: 1984-03-12; adobe-1984-03-12; xdob 1984-03-12; kdobs: 1984-03-12'
+# Other common shapes: =>, a label and value in adjacent table cells, more date forms, E.164.
+pc "DOB after =>"              dob "'dob' => '1984-03-12'"
+pc "DOB: DD-Mon-YYYY"          dob 'DOB: 12-Mar-1984'
+pc "DOB: D-Mon-YY"             dob 'DOB 4-Mar-84'
+pc "DOB: YYYY-Mon-DD"          dob 'dob=1984-Mar-12'
+pc "DOB: YYYYMMDD"             dob 'DOB: 19840312'
+pc "DOB in adjacent HTML cells" dob '<tr><td>DOB</td><td>3/12/1984</td></tr>'
+pc "DOB in adjacent Markdown cells" dob '| DOB | 3/12/1984 |'
+pc "MRN in adjacent HTML cells" mrn '<th>MRN:</th> <td>4417-2209</td>'
+pc "DOB, CSV pair"             dob 'dob,1984-03-12'
+pc "E.164 +1"                  phone '+14952710846'
+pc "E.164, another country code" phone '+447700900123'
+pn "E.164: 555, toll-free, placeholders, too short, running on" '+13955550142 +18003954410 +2222222222 +44770090 +4477009001234567 a+14952710846'
+pn "DOB: a YYYYMMDD that runs on, or no label" 'dob 198403120; created 19840312; dob_id: 19840312'
+pc "MRN"                       mrn 'MRN: 4417-2209'
+pc "medical record number"     mrn 'Medical Record No. KX44172'
+pn "MRN: placeholders, record ids, words" 'MRN 000000; mrn 123456; mrn: 530024___41; mrn-lookup-2024; mrnField 4417'
+pc "Rx #"                      rx-number 'Rx #: 7731402'
+pc "prescription number"       rx-number 'prescription_number=7731402'
+pn "Rx: needs number/no/#"     'rxjs 7731402; Rx 7731402'
+# member / subscriber ids count only near a clinical word (the same line or 5 lines around).
+pc "memberId near a clinical word" member-id 'patient memberId: "XQ48821930"'
+pc "subscriber id near insurance" member-id 'insurance Subscriber ID 88314207'
+pn "member / subscriber ids with no clinical word" 'member #4821; subscriberId: 10234567; memberId: "XQ48821930"'
+out=$(printf '{\n  "patient": "<client A>",\n  "plan": "x",\n  "memberId": "XQ48821930"\n}\n' | sh "$PD" 2>&1); rc=$?
+if [ "$rc" = 1 ] && [[ "$out" == "4${TAB}member-id${TAB}"* ]]; then echo "  PASS  catches a memberId 3 lines below the clinical word"; pass=$((pass+1));
+else echo "  FAIL  memberId near a clinical word on another line: rc=$rc ${out:0:60}"; fail=$((fail+1)); fi
+out=$(printf 'patient\n1\n2\n3\n4\n5\n6\nsubscriberId: 10234567\n' | sh "$PD" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  clean: a subscriberId 7 lines from the clinical word"; pass=$((pass+1));
+else echo "  FAIL  subscriberId 7 lines away was reported: rc=$rc ${out:0:60}"; fail=$((fail+1)); fi
+pc "policy_number"             member-id 'policy_number: 88314207'
+pn "member id: placeholder"    'member id 123456, member_id: 9999'
+pc "NPI"                       npi 'NPI: 2999999990'
+pn "NPI: check digit fails, bare run, the standard example, not 1/2" 'NPI: 2999999991; 2999999990; npi 1234567893; NPI 3999999990'
 pn "--domains"                 'alpha@someclinic-invented.org' --domains 'other-invented.org, someclinic-invented.org'
 PA=$(mktemp)
 printf '# public numbers\n(395) 482-1335\ndomain:someclinic-invented.org\n' > "$PA"
@@ -375,6 +443,64 @@ else echo "  FAIL  line number — expected 2, got rc=$rc: ${out:0:60}"; fail=$(
 out=$(printf 'x\n' | sh "$PD" --bogus 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unknown argument exits 2"; pass=$((pass+1));
 else echo "  FAIL  unknown argument gave exit $rc"; fail=$((fail+1)); fi
+# path:<glob> entries. The same cases feed the hook and the git check below (PATH_CASES), so the
+# three layers are held to one table: "<path>\t<1 covered | 0 not>".
+PATH_ALLOW='# test data the team agreed to
+path:tests/fixtures/
+path:db/seed-*.sql
+path:**/*.fixture.json
+path:Docs\Samples/
+path:/etc/fixtures/
+path:C:/fixtures/
+path:../shared/fixtures/
+path:tests/../../x/
+path:*
+path:**
+path:**/*
+path:**/
+path:./
+(395) 482-1335'
+PATH_CASES='tests/fixtures/patients.json	1
+tests/fixtures/deep/more/seed.sql	1
+TESTS/Fixtures/upper.json	1
+tests/fixturesX/a.json	0
+tests/a.json	0
+db/seed-01.sql	1
+db/x/seed-01.sql	0
+db/seed-01.sql.bak	0
+a.fixture.json	1
+U123456/Comp/x.fixture.json	1
+docs/samples/visit.md	1
+.phi-allow	0
+README.md	0
+src/patients.json	0'
+PAF=$(mktemp); printf '%s\n' "$PATH_ALLOW" > "$PAF"
+want=$(printf '%s\n' "$PATH_CASES" | awk -F '\t' '$2 == 1 { print $1 }')
+got=$(printf '%s\n' "$PATH_CASES" | cut -f1 | sh "$PD" --allow "$PAF" --paths 2>/dev/null); rc=$?
+if [ "$rc" = 0 ] && [ "$got" = "$want" ]; then echo "  PASS  --paths: path: globs cover exactly the expected files"; pass=$((pass+1));
+else echo "  FAIL  --paths: want [$(echo $want)] got rc=$rc [$(echo $got)]"; fail=$((fail+1)); fi
+got=$(printf '../tests/fixtures/a.json\n/abs/tests/fixtures/a.json\ntests/fixtures/../../a.json\n./tests/fixtures/a.json\n' | sh "$PD" --allow "$PAF" --paths 2>/dev/null)
+if [ "$got" = "./tests/fixtures/a.json" ]; then echo "  PASS  --paths: never covers .., an absolute path or a path that climbs out"; pass=$((pass+1));
+else echo "  FAIL  --paths: outside-the-root paths covered: [$(echo $got)]"; fail=$((fail+1)); fi
+warn=$(printf 'x\n' | sh "$PD" --allow "$PAF" --paths 2>&1 >/dev/null)
+for e in 'path:/etc/fixtures/' 'path:C:/fixtures/' 'path:../shared/fixtures/' 'path:tests/../../x/' 'path:*' 'path:**' 'path:**/*' 'path:**/' 'path:./'; do
+  if [[ "$warn" == *"\"$e\" is ignored"* ]]; then echo "  PASS  rejected entry warns: $e"; pass=$((pass+1));
+  else echo "  FAIL  no warning for $e: ${warn:0:200}"; fail=$((fail+1)); fi
+done
+n=$(printf '%s\n' "$warn" | grep -c 'is ignored')
+if [ "$n" = 9 ]; then echo "  PASS  no warning for a valid entry"; pass=$((pass+1));
+else echo "  FAIL  expected 9 warnings, got $n: ${warn:0:300}"; fail=$((fail+1)); fi
+out=$(printf 'DOB: 3/12/1984 call 495-271-0846\n' | sh "$PD" --allow "$PAF" --path tests/fixtures/patients.json 2>/dev/null); rc=$?
+if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "  PASS  --path: a covered file is not read"; pass=$((pass+1));
+else echo "  FAIL  --path: covered file gave $rc: ${out:0:80}"; fail=$((fail+1)); fi
+pc "--path: the same text in another file" dob 'DOB: 3/12/1984' --allow "$PAF" --path src/patients.json
+pc "--path: a path entry is not a literal" phone '495-271-0846 path:tests/fixtures/' --allow "$PAF"
+out=$(printf 'DOB: 3/12/1984\n' | sh "$PD" --allow "$PAF" 2>&1)
+if [[ "$out" != *warning* ]]; then echo "  PASS  plain text mode prints no path warnings"; pass=$((pass+1));
+else echo "  FAIL  text mode warned: ${out:0:120}"; fail=$((fail+1)); fi
+printf '*\npath:tests/fixtures/\n' > "$PA"
+pn "* still turns everything off next to a path entry" 'DOB: 3/12/1984' --allow "$PA" --path src/a.json
+rm -f "$PA"
 
 echo "=== phi-guard.sh ==="
 # Same synthetic fixtures as the detector section. A value starting with "json:" is parsed, so
@@ -429,6 +555,153 @@ pg ".phi-allow literal does not cover another number" 2 "$B6" "$(jw file_path "$
 printf '*\n' > "$B6/.phi-allow"
 pg "allows everything with .phi-allow *" 0 "$B6" "$(jw file_path "$B6/README.md" content "$PHONE (CL) Testcase, Alpha")"
 rm -f "$B6/.phi-allow"
+# path:<glob> entries: the table the detector section checked, through the hook.
+jbash() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+cp "$PAF" "$B6/.phi-allow"
+FIX='{"name": "Alpha Testcase", "dob": "1984-03-12", "mrn": "4417-2209"}'
+while IFS=$'\t' read -r rel cov; do
+  [ "$rel" = .phi-allow ] && continue   # never checked at all (see above)
+  if [ "$cov" = 1 ]; then pg "path: entry covers $rel" 0 "$B6" "$(jw file_path "$B6/$rel" content "$FIX")"
+  else pg "path: entries do not cover $rel" 2 "$B6" "$(jw file_path "$B6/$rel" content "$FIX")"; fi
+done <<< "$PATH_CASES"
+pg "path: entry, relative file_path" 0 "$B6" "$(jw file_path 'tests/fixtures/rel.json' content "$FIX")"
+pg "path: entry, Edit new_string" 0 "$B6" "$(jw file_path "$B6/tests/fixtures/a.json" old_string x new_string "$FIX")"
+pg "path: entry, MultiEdit" 0 "$B6" "$(jw file_path "$B6/tests/fixtures/a.json" edits 'json:[{"old_string":"a","new_string":"DOB: 3/12/1984"}]')"
+pg "path: entry, Bash heredoc into a covered folder" 0 "$B6" "$(jbash "$(printf 'cat > tests/fixtures/b.json <<EOF\nDOB: 3/12/1984\nEOF')")"
+pg "path: entry, Bash echo outside it still blocks" 2 "$B6" "$(jbash 'echo "DOB: 3/12/1984" > tests/b.json')"
+pg "path: entry, a ../ climb out of the folder still blocks" 2 "$B6" "$(jw file_path 'tests/fixtures/../../notes.md' content "$FIX")"
+out=$(jw file_path "$B6/src/x.json" content "$FIX" | CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *'"path:**" is ignored'* ]] && [[ "$out" == *"path:<glob>"* ]]; then echo "  PASS  the block shows the ignored-entry warnings and names path:"; pass=$((pass+1));
+else echo "  FAIL  block message lacks warnings or the path: hint (rc=$rc): ${out:0:200}"; fail=$((fail+1)); fi
+rm -f "$B6/.phi-allow"
+# Bash calls: the obvious file writes in a command are checked; everything else passes.
+pg "Bash: heredoc into a file (cat > f <<'EOF')" 2 "$B6" "$(jbash "$(printf 'cat > notes.md <<%sEOF%s\nfirst\ncall (395) 482-1335\nEOF' "'" "'")")"
+pg "Bash: heredoc with tee, <<-" 2 "$B6" "$(jbash "$(printf 'tee -a U123456/a.md <<-END\n\tDOB: 3/12/1984\n\tEND')")"
+pg "Bash: heredoc piped to tee" 2 "$B6" "$(jbash "$(printf 'cat <<EOF | tee b.md >/dev/null\nMRN: 4417-2209\nEOF')")"
+pg "Bash: echo >>" 2 "$B6" "$(jbash 'cd x && echo "mail alpha.testcase@someclinic-invented.org" >> "docs/my notes.md"')"
+pg "Bash: printf with \\n | tee" 2 "$B6" "$(jbash "printf 'x\\nSSN 412-36-7781\\n' | tee c.md")"
+pg "Bash: an absolute path inside the project" 2 "$B6" "$(jbash "echo 'tel 395 482 1335' > $B6/d.md")"
+pg "Bash: heredoc into a program, not a file" 0 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(\"(395) 482-1335\")\nEOF\necho done')")"
+pg "Bash: echo into a pipe that is not tee" 0 "$B6" "$(jbash 'echo "(395) 482-1335" | grep 395; echo ok > e.md')"
+pg "Bash: echo to stderr or /dev/null" 0 "$B6" "$(jbash 'echo "(395) 482-1335" >&2; echo "(395) 482-1335" > /dev/null')"
+pg "Bash: a 2> redirect is not the text's target" 0 "$B6" "$(jbash 'grep -r "(395) 482-1335" . 2> err.md')"
+pg "Bash: write under .claude/scratch/" 0 "$B6" "$(jbash "$(printf 'cat > .claude/scratch/dump.md <<EOF\n(395) 482-1335\nEOF')")"
+pg "Bash: write outside the project" 0 "$B6" "$(jbash "echo '(395) 482-1335' > $NB/x.md")"
+pg "Bash: clean text" 0 "$B6" "$(jbash 'echo "call (395) 555-0142" > f.md')"
+pg "Bash: no write at all" 0 "$B6" "$(jbash 'git status && ls -la')"
+pg "Bash: phi-ok line" 0 "$B6" "$(jbash 'echo "fixture (395) 482-1335 phi-ok" > g.md')"
+pg "Bash: outside a B6P project" 0 "$NB" "$(jbash 'echo "(395) 482-1335" > h.md')"
+# The other forms of the same writes: other redirect operators, here-strings, groups, quoted
+# text over several lines, \ continuations, every file tee names, and echo piped into cat.
+pg "Bash: &> f" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" &> f.md')"
+pg "Bash: &>> f" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" &>>f.md')"
+pg "Bash: >| f" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" >| f.md')"
+pg "Bash: >& f (a file, not a descriptor)" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" >& f.md')"
+pg "Bash: 1> f" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" 1> f.md')"
+pg "Bash: cat <<< here-string > f" 2 "$B6" "$(jbash 'cat <<< "MRN: 4417-2209" > f.md')"
+pg "Bash: tee f <<< here-string" 2 "$B6" "$(jbash 'tee f.md <<< "MRN: 4417-2209" >/dev/null')"
+pg "Bash: { ...; } > f" 2 "$B6" "$(jbash '{ echo "notes"; echo "call (395) 482-1335"; } > f.md')"
+pg "Bash: a { } group over several lines" 2 "$B6" "$(jbash "$(printf '{\n  echo "notes"\n  echo "DOB: 3/12/1984"\n} >> f.md')")"
+pg "Bash: ( ... ) > f" 2 "$B6" "$(jbash '( echo "notes"; echo "call (395) 482-1335" ) > f.md')"
+pg "Bash: a loop body's output > f" 2 "$B6" "$(jbash 'for x in a b; do echo "call (395) 482-1335"; done > f.md')"
+pg "Bash: echo whose quoted text spans lines" 2 "$B6" "$(jbash "$(printf 'echo "first line\ncall (395) 482-1335\nlast" > f.md')")"
+pg "Bash: \\ continuation before > f" 2 "$B6" "$(jbash "$(printf 'echo "call (395) 482-1335" \\\n  > f.md')")"
+pg "Bash: an escaped \\ at a line end is no continuation" 0 "$B6" "$(jbash "$(printf 'echo "call (395) 482-1335" \\\\\\\\\n  > f.md')")"
+pg "Bash: | tee /dev/null f (every tee file)" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" | tee /dev/null f.md')"
+pg "Bash: | tee -a a b (the second file)" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" | tee -a .claude/scratch/a.md f.md')"
+pg "Bash: echo | cat > f" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" | cat > f.md')"
+pg "Bash: printf fills %s from its arguments" 2 "$B6" "$(jbash "printf 'DOB: %s\\n' 3/12/1984 > f.md")"
+pg "Bash: sudo tee" 2 "$B6" "$(jbash 'echo "call (395) 482-1335" | sudo tee f.md')"
+pg "Bash: a group sent to stderr" 0 "$B6" "$(jbash '{ echo "call (395) 482-1335"; } >&2')"
+pg "Bash: a redirect in a comment" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" # > f.md')"
+pg "Bash: echo piped into another program" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" | sort > f.md')"
+# A << that is not a heredoc (quoted, or a shift in arithmetic) must not hide the rest of the
+# command, and a heredoc that never closes must not either.
+pg "Bash: << inside \$(( ))" 2 "$B6" "$(jbash 'x=$((1<<3)); echo "SSN 412-36-7781" > n.md')"
+pg "Bash: << inside single quotes" 2 "$B6" "$(jbash "echo 'a << b' > x.md; echo \"SSN 412-36-7781\" > n.md")"
+pg "Bash: << inside double quotes" 2 "$B6" "$(jbash 'echo "a << b" > x.md; echo "SSN 412-36-7781" > n.md')"
+pg "Bash: << in a (( )) command" 2 "$B6" "$(jbash "$(printf '(( y = 1 << 3 ))\necho "SSN 412-36-7781" > n.md\n3')")"
+pg "Bash: a heredoc that never closes: its lines are still read" 2 "$B6" "$(jbash "$(printf 'python3 - <<EOF\nprint(1)\necho "SSN 412-36-7781" > n.md')")"
+pg "Bash: a heredoc into a file that never closes: its body is checked" 2 "$B6" "$(jbash "$(printf 'cat > n.md <<EOF\nSSN 412-36-7781')")"
+pg "Bash: cat of a file, not of the text" 0 "$B6" "$(jbash 'echo "call (395) 482-1335" | cat other.md > f.md')"
+# A relative target is relative to the folder the command runs in: the payload's cwd, then any
+# cd in the command itself. ( ) keeps its cd to itself.
+jbashc() { "$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "$2"; }
+mkdir -p "$B6/.claude/scratch" "$B6/tests/fixtures"
+pg "Bash cwd: in .claude/scratch, a relative heredoc target is skipped" 0 "$B6" "$(jbashc "$(printf 'cat > dump.md <<EOF\n(395) 482-1335\nEOF')" "$B6/.claude/scratch")"
+pg "Bash cwd: cd .claude/scratch && cat > dump.md is skipped" 0 "$B6" "$(jbashc "$(printf 'cd .claude/scratch && cat > dump.md <<EOF\n(395) 482-1335\nEOF')" "$B6")"
+pg "Bash cwd: cd to a folder outside the project" 0 "$B6" "$(jbashc "cd $NB && echo '(395) 482-1335' > x.md" "$B6")"
+pg "Bash cwd: the cwd is outside the project" 0 "$B6" "$(jbashc "echo '(395) 482-1335' > x.md" "$NB")"
+pg "Bash cwd: ../ from a subfolder back into the project" 2 "$B6" "$(jbashc "echo '(395) 482-1335' > ../notes.md" "$B6/U123456")"
+pg "Bash cwd: cd .claude/scratch/.. is the project root" 2 "$B6" "$(jbashc "cd .claude/scratch/.. && echo '(395) 482-1335' > n.md" "$B6")"
+pg "Bash cwd: cd .claude/scratch then cd .." 2 "$B6" "$(jbashc "cd .claude/scratch; cd ..; echo '(395) 482-1335' > n.md" "$B6")"
+pg "Bash cwd: a ( ) group keeps its cd" 2 "$B6" "$(jbashc "( cd .claude/scratch && echo ok > a.md ); echo '(395) 482-1335' > b.md" "$B6")"
+pg "Bash cwd: inside the ( ) group the cd counts" 0 "$B6" "$(jbashc "( cd .claude/scratch && echo '(395) 482-1335' > a.md ); echo ok > b.md" "$B6")"
+pg "Bash cwd: a cd the parser cannot follow leaves the target at the cwd" 2 "$B6" "$(jbashc "cd \"\$X\" && echo '(395) 482-1335' > n.md" "$B6")"
+cp "$PAF" "$B6/.phi-allow"
+pg "Bash cwd: path: entries match from a subfolder" 0 "$B6" "$(jbashc "$(printf 'cat > fixtures/b.json <<EOF\nDOB: 3/12/1984\nEOF')" "$B6/tests")"
+pg "Bash cwd: path: entries do not cover the subfolder itself" 2 "$B6" "$(jbashc "$(printf 'cat > b.json <<EOF\nDOB: 3/12/1984\nEOF')" "$B6/tests")"
+rm -f "$B6/.phi-allow"
+# Size: an 8,000-line heredoc (about 500 KB, just under the hook's 512 KB cap) with one phone on
+# its last line. Building the text a line at a time took 70 s, past Claude Code's 60 s hook
+# timeout, after which the call went through unchecked. The bound is 15 s, a quarter of that
+# timeout; it takes about 2 s here with gawk as awk and well under 1 s with mawk.
+BIG=$(mktemp)
+{ printf 'cat > big.md <<EOF\n'
+  awk 'BEGIN { for (i = 1; i < 8000; i++) printf "line %d of ordinary text, nothing to see in it at all ok\n", i }'
+  printf 'last line (395) 482-1335\nEOF\n'; } > "$BIG"
+"$PY" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":open(sys.argv[1]).read()}}))' "$BIG" > "$BIG.json"
+SECONDS=0
+out=$(CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" < "$BIG.json" 2>&1); rc=$?
+took=$SECONDS
+if [ "$rc" = 2 ] && [[ "$out" == *"line 8000: phone"* ]] && [ "$took" -lt 15 ]; then echo "  PASS  Bash: an 8,000-line heredoc is checked in ${took}s (bound 15s)"; pass=$((pass+1));
+else echo "  FAIL  Bash: 8,000-line heredoc gave exit $rc in ${took}s (bound 15s): ${out:0:100}"; fail=$((fail+1)); fi
+rm -f "$BIG" "$BIG.json"
+# The project root is found by walking up from the session folder.
+mkdir -p "$B6/U123456/Comp/draft" "$NB/sub/deeper" "$AG/docs"
+pg "walk-up: session in a component folder, write there" 2 "$B6/U123456/Comp/draft" "$(jw file_path "$B6/U123456/Comp/draft/README.md" content "$PHONE")"
+pg "walk-up: session in a subfolder, write at the project root" 2 "$B6/U123456/Comp" "$(jw file_path "$B6/notes.md" content "$PHONE")"
+pg "walk-up: a project marked only by AGENTS.md" 2 "$AG/docs" "$(jw file_path "$AG/docs/x.md" content "$PHONE")"
+pg "walk-up: skip paths count from the project root" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/.claude/scratch/dump.md" content "$PHONE")"
+pg "walk-up: no cwd in the payload, a Bash relative target counts from the session folder" 2 "$B6/U123456" "$(jbash 'echo "(395) 482-1335" > notes.md')"
+printf '(395) 482-1335\n' > "$B6/.phi-allow"
+pg "walk-up: .phi-allow at the project root applies" 0 "$B6/U123456/Comp" "$(jw file_path "$B6/U123456/Comp/README.md" content "$PHONE")"
+rm -f "$B6/.phi-allow"
+pg "walk-up: an unrelated folder stays silent" 0 "$NB/sub/deeper" "$(jw file_path "$NB/sub/deeper/notes.md" content "$PHONE")"
+# The project is found from the written file's folder too: a session started above the projects
+# (a folder holding several), or one project writing into a sibling, is guarded.
+TOP=$(mktemp -d); mkdir -p "$TOP/projA/U123456" "$TOP/projB/U654321" "$TOP/other"
+pg "file walk: session above the project, Write into it" 2 "$TOP" "$(jw file_path "$TOP/projA/docs/notes.md" content "$PHONE")"
+pg "file walk: session above the project, Write elsewhere" 0 "$TOP" "$(jw file_path "$TOP/other/notes.md" content "$PHONE")"
+pg "file walk: Write into a sibling project" 2 "$TOP/projA" "$(jw file_path "$TOP/projB/notes.md" content "$PHONE")"
+printf '(395) 482-1335\n' > "$TOP/projB/.phi-allow"
+pg "file walk: the sibling's own .phi-allow applies" 0 "$TOP/projA" "$(jw file_path "$TOP/projB/notes.md" content "$PHONE")"
+rm -f "$TOP/projB/.phi-allow"
+pg "file walk: the sibling's scratch folder is skipped" 0 "$TOP/projA" "$(jw file_path "$TOP/projB/.claude/scratch/d.md" content "$PHONE")"
+pg "file walk: session above the project, Bash write into it" 2 "$TOP" "$(jbashc "echo '(395) 482-1335' > projA/n.md" "$TOP")"
+pg "file walk: session above the project, Bash write elsewhere" 0 "$TOP" "$(jbashc "echo '(395) 482-1335' > other/n.md" "$TOP")"
+pg "file walk: session above the project, Bash with no write" 0 "$TOP" "$(jbashc "grep -r 395 projA" "$TOP")"
+# Symlinks: the session through a link and the file by its real path, and the other way round.
+ln -s "$TOP/projA" "$TOP/linkA"
+pg "symlink: session through a link, file by its real path" 2 "$TOP/linkA" "$(jw file_path "$TOP/projA/notes.md" content "$PHONE")"
+pg "symlink: session by the real path, file through a link" 2 "$TOP/projA" "$(jw file_path "$TOP/linkA/notes.md" content "$PHONE")"
+# .. never makes a path count as a skip path.
+pg "..: .claude/scratch/../notes.md is not the scratch folder" 2 "$B6" "$(jw file_path "$B6/.claude/scratch/../notes.md" content "$PHONE")"
+pg "..: a relative path climbing back into scratch is scratch" 0 "$B6" "$(jw file_path 'U123456/../.claude/scratch/x.md' content "$PHONE")"
+pg "..: Bash target .claude/scratch/../n.md" 2 "$B6" "$(jbashc "echo '(395) 482-1335' > .claude/scratch/../n.md" "$B6")"
+rm -rf "$TOP"
+out=$(jw file_path "$B6/U123456/Comp/notes.md" content "$PHONE" | HOME="$B6" CLAUDE_PROJECT_DIR="$B6/U123456/Comp" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  walk-up: never takes \$HOME as the project (stops below it)"; pass=$((pass+1));
+else echo "  FAIL  walk-up: \$HOME holding a U###### folder was taken as the project (exit $rc)"; fail=$((fail+1)); fi
+out=$(jw file_path "$B6/notes.md" content "$PHONE" | HOME="$B6" CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  walk-up: a session in \$HOME itself stays silent"; pass=$((pass+1));
+else echo "  FAIL  walk-up: a session in \$HOME was taken as a project (exit $rc)"; fail=$((fail+1)); fi
+out=$(cd "$B6/U123456/Comp" && jw file_path "$B6/notes.md" content "$PHONE" | env -u CLAUDE_PROJECT_DIR bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 2 ]; then echo "  PASS  walk-up: no CLAUDE_PROJECT_DIR, walks up from the working directory"; pass=$((pass+1));
+else echo "  FAIL  walk-up from PWD gave exit $rc"; fail=$((fail+1)); fi
+out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$NB" bash "$PG/phi-guard.sh" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "  PASS  outside a B6P project, input no parser can read stays silent"; pass=$((pass+1));
+else echo "  FAIL  outside a B6P project, unparseable input gave exit $rc"; fail=$((fail+1)); fi
 out=$(printf '%s' 'not json' | CLAUDE_PROJECT_DIR="$B6" bash "$PG/phi-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unparseable input blocks"; pass=$((pass+1));
 else echo "  FAIL  unparseable input gave exit $rc"; fail=$((fail+1)); fi
@@ -542,6 +815,45 @@ else
   else echo "  FAIL  bad TMPDIR gave exit $rc: ${out:0:120}"; fail=$((fail+1)); fi
   rm -f "$PCR/scripts/hooks/phi-detect.sh"
   ck "missing detector → exit 1, says re-run /b6p-setup" 1 "Re-run /b6p-setup" --staged
+  rm -rf "$PCR"
+
+  # path:<glob> entries: the detector section's table again, so the git check and the agent
+  # hook are held to the same cases. Every file gets the same fixture text.
+  newrepo
+  cp "$PAF" "$PCR/.phi-allow"
+  while IFS=$'\t' read -r rel cov; do
+    [ "$rel" = .phi-allow ] && continue
+    mkdir -p "$PCR/$(dirname "$rel")"; printf 'x\n%s\n' "$FIX" > "$PCR/$rel"
+  done <<< "$PATH_CASES"
+  (cd "$PCR" && git add -A)
+  out=$(cd "$PCR" && sh scripts/hooks/phi-check.sh --staged 2>&1); rc=$?
+  agree=1; why=""
+  while IFS=$'\t' read -r rel cov; do
+    [ "$rel" = .phi-allow ] && continue
+    if [ "$cov" = 1 ] && [[ "$out" == *" $rel:2 "* ]]; then agree=0; why="$why $rel(reported)"; fi
+    if [ "$cov" = 0 ] && [[ "$out" != *" $rel:2 dob"* ]]; then agree=0; why="$why $rel(missed)"; fi
+  done <<< "$PATH_CASES"
+  if [ "$rc" = 1 ] && [ "$agree" = 1 ]; then echo "  PASS  --staged: path: entries cover the same files the hook allows"; pass=$((pass+1));
+  else echo "  FAIL  --staged and the path: table disagree (rc=$rc):$why"; fail=$((fail+1)); fi
+  if [[ "$out" == *'"path:**" is ignored'* ]] && [[ "$out" == *'"path:../shared/fixtures/" is ignored'* ]]; then echo "  PASS  --staged warns about ignored entries"; pass=$((pass+1));
+  else echo "  FAIL  --staged printed no warnings: ${out:0:200}"; fail=$((fail+1)); fi
+  if [[ "$out" == *"path:<glob>"* ]]; then echo "  PASS  the block names the path: line"; pass=$((pass+1));
+  else echo "  FAIL  the block does not name path:"; fail=$((fail+1)); fi
+  out=$(cd "$PCR" && sh scripts/hooks/phi-check.sh --staged --emit-lines 2>/dev/null)
+  if [[ "$out" == *"src/patients.json:2:"* ]] && ! printf '%s\n' "$out" | grep -qiE '^(tests/fixtures/|db/seed-01[.]sql:|[^:]*[.]fixture[.]json:|docs/samples/|[.]phi-allow:)'; then echo "  PASS  --emit-lines leaves covered files out"; pass=$((pass+1));
+  else echo "  FAIL  --emit-lines: ${out:0:200}"; fail=$((fail+1)); fi
+  gc fixtures
+  ck "--all skips covered files too" 1 "12 finding(s) in 6 file(s)" --all
+  # Only covered files staged: the commit goes through the real hook.
+  (cd "$PCR" && git config core.hooksPath scripts/hooks)
+  printf 'DOB: 3/12/1984\n' > "$PCR/tests/fixtures/new.json"
+  out=$(cd "$PCR" && git add -A && git commit -q -m fixture 2>&1); rc=$?
+  if [ "$rc" = 0 ]; then echo "  PASS  git commit of a fixture under a path: folder goes through"; pass=$((pass+1));
+  else echo "  FAIL  covered fixture commit blocked (rc=$rc): ${out:0:160}"; fail=$((fail+1)); fi
+  printf 'DOB: 3/12/1984\n' > "$PCR/tests/new.json"
+  out=$(cd "$PCR" && git add -A && git commit -q -m fixture2 2>&1); rc=$?
+  if [ "$rc" != 0 ] && [[ "$out" == *"tests/new.json:1 dob"* ]]; then echo "  PASS  the same text one folder up is blocked"; pass=$((pass+1));
+  else echo "  FAIL  uncovered commit went through (rc=$rc): ${out:0:160}"; fail=$((fail+1)); fi
   rm -rf "$PCR"
 
   # The real thing: git commit with core.hooksPath pointing at the copy.
@@ -954,6 +1266,15 @@ else
   PGW="$ROOT/dist/codex/phi-guard/hooks/phi-guard-codex.sh"
   NB=$(mktemp -d)
   c "phi-guard wrapper: apply_patch outside a B6P project → allow" allow "$(cd "$NB" && pj apply_patch command '*** Begin Patch\n*** Add File: notes.md\n+hello\n*** End Patch' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGW" | dec)"
+  # phi-guard's Bash check runs through its own shell wrapper (the edit wrapper ignores Bash).
+  PGB="$ROOT/dist/codex/phi-guard/hooks/phi-guard-bash-codex.sh"
+  P6=$(mktemp -d); mkdir -p "$P6/U123456"
+  if [ ! -f "$PGB" ]; then echo "  FAIL  $PGB missing — run npm run gen"; fail=$((fail+1)); else
+    c "phi-guard Bash wrapper: echo of a phone into a file in a B6P project → deny" deny "$(cd "$P6" && pj Bash command 'echo "(395) 482-1335" > notes.md' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+    c "phi-guard Bash wrapper: ls in a B6P project → allow" allow "$(cd "$P6" && pj Bash command 'ls -la' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+    c "phi-guard Bash wrapper: outside a B6P project → allow" allow "$(cd "$NB" && pj Bash command 'echo "(395) 482-1335" > notes.md' | PLUGIN_ROOT="$ROOT/dist/codex/phi-guard" sh "$PGB" | dec)"
+  fi
+  rm -rf "$P6"
   rmdir "$NB" 2>/dev/null
 fi
 
