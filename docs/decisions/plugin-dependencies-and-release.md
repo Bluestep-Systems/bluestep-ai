@@ -67,7 +67,15 @@ pattern that a `--v` tag also matches. Each lookup was checked:
   reason (the glob needs `-v` right after the name). That skill lives in the internal repo.
 - The release-update email and the triage skill read GitHub Releases, which `--v` tags never get.
 - `publish.yml`, which cuts a Release for a human-pushed `*-vX.Y.Z` tag, ignores `*--v*`
-  (a `'!*--v*'` pattern) in case a dependency tag is ever pushed by hand.
+  (a `'!*--v*'` pattern, and an `if:` on the job as a second guard) in case a dependency tag is
+  ever pushed by hand. This covers only commits that carry the exclusion: for a tag push GitHub
+  runs the workflow file of the tagged commit, so a `--v` tag pushed by hand onto a commit that
+  does not contain 856d716 runs the old `publish.yml` and gets a Release. That happened once, to
+  `bluestep-one--v0.1.0` during the backfill (the Release was deleted, the tag kept). No workflow
+  change can prevent it, and the `if:` changes no outcome today (a commit that has it also has
+  the pattern). The versions still open to it are the ones the backfill left without a `--v`
+  tag, bluestep-tools 0.42.0 to 0.51.3 (27 tags): pushing one of those by hand is a first push
+  and creates a Release. For every other old version it takes deleting and re-pushing its tag.
 
 A new lookup has to keep that rule. The `--v` tag is pushed with `GITHUB_TOKEN`, so it triggers no
 other workflow either way.
@@ -107,9 +115,22 @@ commands:
 - `check --base --head` is CI's `plugin-change-notes` job: each plugin whose files a PR changes
   needs a fragment, or the PR must be a well-formed release. The rules the old bump job had carry
   over as "needs a fragment": a change under `tools/gen-cross-tool/**` needs one for every
-  `crossTool` plugin, a change to `tool-versions.json` one for bluestep-tools; a new plugin's
+  `crossTool` plugin, a change to `tool-versions.json` one for bluestep-tools (the file sits
+  under `plugins/bluestep-tools/`, so the plugin rule covers it); a new plugin's
   first version needs none; a version whose tag already exists fails. A version change outside a
-  release PR fails. There is no opt-out: a change that needs no release still gets a `patch`
+  release PR fails, and so does deleting a pending fragment without releasing its plugin (to
+  reword an entry, edit the file in place; that passes with a warning). Two deletions pass, each
+  with a warning that names the file for the reviewer: a fragment moved or renamed with its entry
+  unchanged (same level, section and text; line endings and blank lines do not count), and one
+  the PR replaces with an entry of its own for the same plugin, which is how the revert of an
+  unreleased change gets through. A moved fragment is never the PR's own entry: it does not meet
+  "needs a fragment" for the plugin it lands in, and each new file stands for one deleted
+  fragment only, the same plugin first. Two limits, both left to the reviewer through the
+  warning. Text is all the check has, so a move to another plugin looks the same as a PR that
+  drops one plugin's entry and adds an entry with the same text elsewhere; that warning says
+  which plugin lost the entry. And the check cannot tell a replacement from a PR that adds its
+  own entry and drops someone else's. A plugin folder that is removed takes its fragments with
+  it, with a warning. There is no opt-out: a change that needs no release still gets a `patch`
   fragment ("internal tidy-up"), so nothing goes unreleased by accident.
 - `prepare <plugin>…` bumps each version by the highest fragment level (`major` moves the minor
   while a plugin is 0.x), writes the `CHANGELOG.md` block in the shape of the file's newest

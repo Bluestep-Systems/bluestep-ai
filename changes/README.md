@@ -23,6 +23,14 @@ section: Changed    # Added | Changed | Fixed | Removed
   reviewer.
 - A change that needs no release, such as a comment typo, still gets a `patch` fragment ("internal
   tidy-up"). There is no opt-out.
+- Only a release removes a fragment outright. A PR that deletes one without releasing its plugin
+  fails, unless it moves or renames the file with its entry unchanged, or adds an entry of its
+  own for the same plugin in its place; those pass with a warning the reviewer checks. To reword
+  a pending entry, edit the file in place (also a warning).
+- A fragment you moved or renamed is not your PR's entry. If the PR changes a plugin, it still
+  needs a new fragment for it, with its own text.
+- To revert a change that has not been released, delete its fragment and add one that says what
+  is left for users (a `patch` "internal tidy-up" entry when nothing is).
 - This file is not a fragment.
 
 A PR that changes `tools/gen-cross-tool/**` needs a fragment for every plugin that ships to Cursor
