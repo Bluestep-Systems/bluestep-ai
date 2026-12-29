@@ -7,7 +7,8 @@
 //
 // `check` is CI's replacement for the per-PR version-bump check: a PR that
 // changes a plugin must add a fragment under changes/<plugin>/, or be a
-// well-formed release of that plugin. `prepare` turns the fragments of a
+// well-formed release of that plugin (version up, fragments deleted, a new
+// CHANGELOG.md heading for the version). `prepare` turns the fragments of a
 // plugin into a version bump and a CHANGELOG.md block. Plain Node, no
 // dependencies. This file is copied into the internal repo: change both.
 
@@ -20,6 +21,9 @@ const LEVELS = ['patch', 'minor', 'major'];
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed'];
 const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 const CROSS_CONFIG = 'tools/gen-cross-tool/cross-tool.json';
+// A version heading of a plugin's CHANGELOG.md: "## 0.1.8", "## [0.5.2]" or
+// "## [plugin 0.66.0]". Group 3 is the version.
+const HEADING_RE = /^##[ \t]+(\[?)(plugin )?([0-9]+\.[0-9]+\.[0-9]+[^\]\s]*)(\]?)/;
 const FRAGMENT_HELP =
   'Fragment format: a file changes/<plugin>/<slug>.md that starts with a front-matter block '
   + '"---", "level: patch|minor|major", "section: Added|Changed|Fixed|Removed", "---", '
@@ -183,6 +187,16 @@ export function check({ cwd, base, head, tags }) {
     if (rec.name === 'bluestep-tools') t.push(`plugin-v${rec.headVer}`);
     return t;
   };
+  // The versions that have a heading in `path` at `ref` (none when the file is missing).
+  const headingVersions = (ref, path) => {
+    const found = new Set();
+    if (!hasFile(cwd, ref, path)) return found;
+    for (const l of showFile(cwd, ref, path).split(/\r?\n/)) {
+      const m = HEADING_RE.exec(l);
+      if (m) found.add(m[3]);
+    }
+    return found;
+  };
 
   // Releases: every plugin whose version changed.
   const releases = plugins.map((n) => info[n]).filter((r) => r.ok && r.versionChanged);
@@ -198,6 +212,14 @@ export function check({ cwd, base, head, tags }) {
     if (added.length) probs.push(`a release PR must not add fragments (found ${added.join(', ')})`);
     for (const t of tagsFor(rec)) if (tagSet.has(t)) probs.push(`tag ${t} already exists on origin — ${rec.headVer} was released before`);
     if (VERSION_RE.test(rec.baseVer) && compareCore(rec.headVer, rec.baseVer) <= 0) probs.push(`the new version ${rec.headVer} is not higher than ${rec.baseVer}`);
+    // The deleted fragments must land in the changelog: a heading for the new
+    // version that this PR adds. Without it the entries are lost.
+    const changelog = `${rec.dir}/CHANGELOG.md`;
+    if (!headingVersions(head, changelog).has(rec.headVer)) {
+      probs.push(`${changelog} has no "## ${rec.headVer}" heading, so the entries of the deleted fragments would be lost`);
+    } else if (headingVersions(mb, changelog).has(rec.headVer)) {
+      probs.push(`the ${rec.headVer} heading in ${changelog} was already there at the merge-base, so this PR adds no changelog entry for it`);
+    }
     if (probs.length) {
       fail(rec.manifest, `${rec.name}: the version changed ${rec.baseVer} -> ${rec.headVer} but this is not a well-formed release: ${probs.join('; ')}. `
         + `Run "node tools/release/release.mjs prepare ${rec.name}" on a clean branch to make a release, or revert the version change and add a fragment instead. ${FRAGMENT_HELP}`);
@@ -310,8 +332,6 @@ export function bumpVersion(version, level) {
   else pat += 1;
   return `${maj}.${min}.${pat}`;
 }
-
-const HEADING_RE = /^##[ \t]+(\[?)(plugin )?([0-9]+\.[0-9]+\.[0-9]+[^\]\s]*)(\]?)/;
 
 // Puts `block` (a heading plus sections) just above the newest version heading.
 export function insertChangelog(text, version, date, sections) {

@@ -291,8 +291,71 @@ test('a release PR may release several plugins', () => {
   rmSync(join(d, 'changes/phi-guard/old-one.md'));
   put(d, 'plugins/core-tools/.claude-plugin/plugin.json', manifest('core-tools', '0.5.2'));
   put(d, 'plugins/phi-guard/.claude-plugin/plugin.json', manifest('phi-guard', '0.1.8'));
-  const r = run(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools'].replace('## [0.5.1]', '## [0.5.2] — 2026-12-11\n\nx\n\n## [0.5.1]'));
+  put(d, 'plugins/phi-guard/CHANGELOG.md', CHANGELOG['phi-guard'].replace('## 0.1.7', '## 0.1.8 — 2026-12-11\n\nx\n\n## 0.1.7'));
+  let r = run(d);
   assert.equal(r.code, 0, r.out);
+  // One of the two without its changelog entry: one error, for that plugin.
+  put(d, 'plugins/phi-guard/CHANGELOG.md', CHANGELOG['phi-guard']);
+  r = run(d);
+  assert.equal(r.code, 1);
+  const e = errors(r.out);
+  assert.equal(e.length, 1, r.out);
+  assert.match(e[0], /phi-guard: .*plugins\/phi-guard\/CHANGELOG\.md has no "## 0\.1\.8" heading/);
+  assert.match(r.out, /core-tools: 0\.5\.1 -> 0\.5\.2; release; OK/);
+});
+
+// The gap: a hand-made release that bumps the version and deletes the
+// fragments, with no changelog entry, loses the deleted entries.
+test('a release that does not touch CHANGELOG.md fails', () => {
+  const d = makeRepo();
+  releaseCore(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools']); // as at the merge-base
+  const r = run(d);
+  assert.equal(r.code, 1, r.out);
+  const e = errors(r.out);
+  assert.equal(e.length, 1, r.out);
+  assert.match(e[0], /::error file=plugins\/core-tools\/\.claude-plugin\/plugin\.json::core-tools: the version changed 0\.5\.1 -> 0\.5\.2 but this is not a well-formed release: plugins\/core-tools\/CHANGELOG\.md has no "## 0\.5\.2" heading/);
+  assert.match(r.out, /core-tools: .*FAIL not a well-formed release/);
+});
+
+test('a release whose CHANGELOG.md change has no heading for the new version fails', () => {
+  // Text added, no new heading.
+  let d = makeRepo();
+  releaseCore(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools'] + '\n- one more line\n');
+  let r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(errors(r.out).length, 1, r.out);
+  assert.match(errors(r.out)[0], /CHANGELOG\.md has no "## 0\.5\.2" heading/);
+
+  // A heading for another version, and the new version only in the text.
+  d = makeRepo();
+  releaseCore(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', '# Changelog\n\n## [0.5.3] — 2026-12-11\n\nThis is 0.5.2.\n\n## [0.5.1] — 2026-11-03\n\nold\n');
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /CHANGELOG\.md has no "## 0\.5\.2" heading/);
+
+  // The file deleted.
+  d = makeRepo();
+  releaseCore(d);
+  rmSync(join(d, 'plugins/core-tools/CHANGELOG.md'));
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /CHANGELOG\.md has no "## 0\.5\.2" heading/);
+});
+
+test('a release whose version heading was already in CHANGELOG.md at the merge-base fails', () => {
+  const d = makeRepo();
+  const early = '# Changelog\n\n## [0.5.2] — 2026-12-01\n\nwritten early\n\n## [0.5.1] — 2026-11-03\n\nold\n';
+  put(d, 'plugins/core-tools/CHANGELOG.md', early); // lands on main with the fragment
+  releaseCore(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', early + '\nmore\n');
+  const r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(errors(r.out).length, 1, r.out);
+  assert.match(errors(r.out)[0], /the 0\.5\.2 heading in plugins\/core-tools\/CHANGELOG\.md was already there at the merge-base/);
 });
 
 test('malformed fragments fail', () => {
@@ -401,6 +464,26 @@ test('prepare output passes check as a release', () => {
   git(d, 'merge', '-q', '--ff-only', 'pr');
   git(d, 'checkout', '-q', '-b', 'rel');
   assert.equal(prep(d, ['core-tools']).code, 0);
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('check accepts every heading shape prepare writes, and a CHANGELOG.md prepare creates', () => {
+  const d = makeRepo();
+  put(d, 'plugins/fresh/.claude-plugin/plugin.json', manifest('fresh', '0.1.0')); // no CHANGELOG.md yet
+  put(d, 'changes/bluestep-tools/a.md', frag('minor'));
+  put(d, 'changes/core-tools/a.md', frag());
+  put(d, 'changes/fresh/a.md', frag());
+  git(d, 'add', '-A');
+  git(d, 'commit', '-q', '-m', 'frags');
+  git(d, 'checkout', '-q', 'main');
+  git(d, 'merge', '-q', '--ff-only', 'pr');
+  git(d, 'checkout', '-q', '-b', 'rel');
+  assert.equal(prep(d, ['bluestep-tools', 'core-tools', 'phi-guard', 'fresh']).code, 0);
+  assert.match(readFileSync(join(d, 'plugins/bluestep-tools/CHANGELOG.md'), 'utf8'), /^## \[plugin 0\.63\.0\] — /m);
+  assert.match(readFileSync(join(d, 'plugins/core-tools/CHANGELOG.md'), 'utf8'), /^## \[0\.5\.2\] — /m);
+  assert.match(readFileSync(join(d, 'plugins/phi-guard/CHANGELOG.md'), 'utf8'), /^## 0\.1\.8 — /m);
+  assert.match(readFileSync(join(d, 'plugins/fresh/CHANGELOG.md'), 'utf8'), /^## 0\.1\.1 — /m);
   const r = run(d);
   assert.equal(r.code, 0, r.out);
 });

@@ -118,7 +118,9 @@ commands:
   `crossTool` plugin, a change to `tool-versions.json` one for bluestep-tools (the file sits
   under `plugins/bluestep-tools/`, so the plugin rule covers it); a new plugin's
   first version needs none; a version whose tag already exists fails. A version change outside a
-  release PR fails, and so does deleting a pending fragment without releasing its plugin (to
+  release PR fails; a release must also add a heading for the new version to the plugin's
+  `CHANGELOG.md`, in any shape `prepare` writes, so a hand-made bump that deletes the fragments
+  cannot drop their entries. Deleting a pending fragment without releasing its plugin fails too (to
   reword an entry, edit the file in place). Two deletions pass, each with a warning that names
   the file for the reviewer: a fragment moved or renamed with its text unchanged, and one the PR
   replaces with a new fragment for the same plugin, which is how the revert of an unreleased
