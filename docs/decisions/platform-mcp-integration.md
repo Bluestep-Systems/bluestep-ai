@@ -201,9 +201,8 @@ This retires the "MCP-primary, CLI-fallback" coexistence idea and the "revisit C
 MCP's value is the **non-overlapping** `[PLATFORM]` authoring/wiring the CLI cannot do — the ADR's own
 "single biggest workflow unblock."
 
-**Parity test (for the record, not a gate).** Component "Teacher Header" (`MERGE_REPORT`, topId
-`530024___463`, DAV `https://bkplayground.bluestep.net/files/1436589/`) on `bkplayground`, in a live MCP
-session:
+**Parity test (for the record, not a gate).** One merge report component
+(`MERGE_REPORT`) on a test organization, in a live MCP session:
 
 - **Source — PASS.** `draft/scripts/app.ts` byte-identical (27 B, no CRLF). `draft/info/{config,metadata}.json`
   absent in both (this MR has none). Other `read_script_draft` files (tsconfig, `static/*`, README,
@@ -239,7 +238,7 @@ as-is.
 
 **The gateway is a relay facade, not a flat aggregation.** It exposes exactly **three meta-tools** —
 `available_tenants`, `list_org_tools(org)`, and `invoke_org_tool(org, tool, arguments)` — where `org` is a
-**U-number** orgKey (e.g. `U142030`), not a subdomain. The per-org native
+**U-number** orgKey (e.g. `U123456`), not a subdomain. The per-org native
 `mcp__bluestep-<subdomain>__<tool>` namespaces **no longer exist**; every inner tool (`add_queries`,
 `get_script_declarations`, `form`, `list_forms`, …) is now reached through `invoke_org_tool`. Two
 consequences follow: (1) native per-tool schemas are not surfaced to the harness — the agent must call
@@ -250,16 +249,16 @@ surface are the **accepted tradeoff** for one-connection-covers-all-orgs.
 
 **Verified live 2026-07-20.** An `initialize` handshake with the existing global `b6pt_` token returned
 `200` (`serverInfo: bluestep-mcp-gateway v1.2.2`). Real `invoke_org_tool` read ops succeeded against
-**bkplayground (`U142030`)** and **AI Testing (`U142065`)**, with org-specific routing confirmed by
-`list_forms` returning distinct form sets per org. Importantly, **LDS (`U129161`) and a personal playground
-(`U141832`) — both absent from `available_tenants` — were still fully reachable** with real org-specific
-output. Per-org tool sets vary (`U141832` exposed 76 tools vs bkplayground's 80), so the procedure must
+**two test organizations**, with org-specific routing confirmed by
+`list_forms` returning distinct form sets per org. Importantly, **a customer organization and a personal playground
+— both absent from `available_tenants` — were still fully reachable** with real org-specific
+output. Per-org tool sets vary (the personal playground exposed 76 tools vs 80 on a test organization), so the procedure must
 `list_org_tools` per org rather than assume a fixed catalogue.
 
 **Key nuance / platform-team feedback: `available_tenants` is a curated directory of AI-enabled orgs, NOT
 the reachable set.** Reach works for *any* org the token authorizes, addressed by U-number, and the org
-itself authorizes the call; discovery via `available_tenants` is a strict, incomplete subset (LDS and the
-playground above prove reach without listing). Therefore org resolution **cannot rely on `available_tenants`
+itself authorizes the call; discovery via `available_tenants` is a strict, incomplete subset (the customer
+organization and the playground above prove reach without listing). Therefore org resolution **cannot rely on `available_tenants`
 alone** — the flow accepts a user-supplied U-number (or derives it) for unlisted-but-reachable orgs. This is
 flagged as **feedback to the gateway owners**: either list all reachable orgs, or add a subdomain→orgKey
 resolution tool, since there is no "search by subdomain" today.

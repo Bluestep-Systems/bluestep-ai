@@ -13,7 +13,7 @@ framed that choice **neutrally** and forbade ever recommending one side:
 - The scaffolded project `CLAUDE.md` rule 9: *"ALWAYS present the plain-vs-snapshot choice … and NEVER
   snapshot (or plain-push) silently."*
 
-The two modes differ in **what they actually do** — verified live on bkplayground (pushing the same
+The two modes differ in **what they actually do** — verified live on a test organization (pushing the same
 TypeScript both ways):
 
 - **Publish** (`b6p push --snapshot --message`) runs the TypeScript build (reporting any diagnostics),

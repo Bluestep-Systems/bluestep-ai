@@ -26,7 +26,7 @@ missed.
 ## Words
 
 - **Plain, everyday words.** Name things the way the user sees them on screen: "the staff lookup on
-  the Provider Dashboard", not `script_queries ADD 530024___782`.
+  the Provider Dashboard", not `script_queries ADD 530024___123`.
 - **No jargon, ids or tool names** unless the user asked for them or needs them to act. When an id or
   a command is needed, put it in code formatting so it can be copied.
 - **Answer in the user's language.** Anything written for someone else follows the project's rules.
