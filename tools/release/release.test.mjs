@@ -15,7 +15,8 @@ function put(cwd, path, text) {
   writeFileSync(join(cwd, path), text);
 }
 const manifest = (name, version) => `{\n  "name": "${name}",\n  "version": "${version}",\n  "author": { "name": "X" }\n}\n`;
-const frag = (level = 'patch', section = 'Changed', body = '- **A change.** It happened.') =>
+const ENTRY = '- **A change.** It happened.';
+const frag = (level = 'patch', section = 'Changed', body = ENTRY) =>
   `---\nlevel: ${level}\nsection: ${section}\n---\n${body}\n`;
 const CROSS = { 'bluestep-tools': true, 'phi-guard': true, 'core-tools': false };
 const VERSIONS = { 'bluestep-tools': '0.62.0', 'phi-guard': '0.1.7', 'core-tools': '0.5.1' };
@@ -342,7 +343,7 @@ function releaseCore(d) {
   git(d, 'checkout', '-q', '-b', 'rel');
   rmSync(join(d, 'changes/core-tools/x.md'));
   put(d, 'plugins/core-tools/.claude-plugin/plugin.json', manifest('core-tools', '0.5.2'));
-  put(d, 'plugins/core-tools/CHANGELOG.md', '# Changelog\n\n## [0.5.2] — 2026-12-11\n\nx\n');
+  put(d, 'plugins/core-tools/CHANGELOG.md', `# Changelog\n\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n${ENTRY}\n`);
 }
 
 test('a well-formed release passes, with dist and generated marketplace changes', () => {
@@ -381,7 +382,7 @@ test('a version change that does not consume the fragments fails', () => {
   put(d, 'plugins/phi-guard/.claude-plugin/plugin.json', manifest('phi-guard', '0.1.8'));
   const r = run(d); // changes/phi-guard/old-one.md still exists
   assert.equal(r.code, 1);
-  assert.match(errors(r.out)[0], /still there and must be deleted: changes\/phi-guard\/old-one\.md/);
+  assert.match(errors(r.out)[0], /still pending and the release must take them too: changes\/phi-guard\/old-one\.md/);
 });
 
 test('a version change with no fragments at the merge-base fails', () => {
@@ -422,8 +423,8 @@ test('a release PR may release several plugins', () => {
   rmSync(join(d, 'changes/phi-guard/old-one.md'));
   put(d, 'plugins/core-tools/.claude-plugin/plugin.json', manifest('core-tools', '0.5.2'));
   put(d, 'plugins/phi-guard/.claude-plugin/plugin.json', manifest('phi-guard', '0.1.8'));
-  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools'].replace('## [0.5.1]', '## [0.5.2] — 2026-12-11\n\nx\n\n## [0.5.1]'));
-  put(d, 'plugins/phi-guard/CHANGELOG.md', CHANGELOG['phi-guard'].replace('## 0.1.7', '## 0.1.8 — 2026-12-11\n\nx\n\n## 0.1.7'));
+  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools'].replace('## [0.5.1]', `## [0.5.2] — 2026-12-11\n\n### Changed\n\n${ENTRY}\n\n## [0.5.1]`));
+  put(d, 'plugins/phi-guard/CHANGELOG.md', CHANGELOG['phi-guard'].replace('## 0.1.7', '## 0.1.8 — 2026-12-11\n\n### Fixed\n\n- **Old fix.** Done.\n\n## 0.1.7'));
   let r = run(d);
   assert.equal(r.code, 0, r.out);
   // One of the two without its changelog entry: one error, for that plugin.
@@ -479,7 +480,7 @@ test('a release whose CHANGELOG.md change has no heading for the new version fai
 
 test('a release whose version heading was already in CHANGELOG.md at the merge-base fails', () => {
   const d = makeRepo();
-  const early = '# Changelog\n\n## [0.5.2] — 2026-12-01\n\nwritten early\n\n## [0.5.1] — 2026-11-03\n\nold\n';
+  const early = `# Changelog\n\n## [0.5.2] — 2026-12-01\n\n${ENTRY}\n\n## [0.5.1] — 2026-11-03\n\nold\n`;
   put(d, 'plugins/core-tools/CHANGELOG.md', early); // lands on main with the fragment
   releaseCore(d);
   put(d, 'plugins/core-tools/CHANGELOG.md', early + '\nmore\n');
@@ -487,6 +488,142 @@ test('a release whose version heading was already in CHANGELOG.md at the merge-b
   assert.equal(r.code, 1, r.out);
   assert.equal(errors(r.out).length, 1, r.out);
   assert.match(errors(r.out)[0], /the 0\.5\.2 heading in plugins\/core-tools\/CHANGELOG\.md was already there at the merge-base/);
+});
+
+// A release PR for core-tools made by prepare, then a plugin PR with a
+// fragment merges to main and the release branch is updated. Returns the repo
+// on branch rel; check fails there because late.md is still pending.
+function releaseThenLateFragment() {
+  const d = makeRepo();
+  addToBase(d, { 'changes/core-tools/x.md': frag('patch', 'Fixed', '- **First.** One.') });
+  git(d, 'checkout', '-q', '-b', 'rel');
+  assert.equal(prep(d, ['core-tools']).code, 0);
+  assert.equal(run(d).code, 0);
+  git(d, 'checkout', '-q', 'main');
+  put(d, 'plugins/core-tools/skills/a.md', 'changed\n');
+  put(d, 'changes/core-tools/late.md', frag('patch', 'Fixed', '- **Late.** Two.'));
+  git(d, 'add', '-A');
+  git(d, 'commit', '-q', '-m', 'a plugin PR merges');
+  git(d, 'checkout', '-q', 'rel');
+  git(d, 'merge', '-q', '--no-edit', 'main');
+  return d;
+}
+
+test('a fragment that lands on main after the release was prepared cannot just be deleted', () => {
+  let d = releaseThenLateFragment();
+  let r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /these fragments are still pending and the release must take them too: changes\/core-tools\/late\.md/);
+
+  // Deleting the file is not enough: its entry would be lost.
+  rmSync(join(d, 'changes/core-tools/late.md'));
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  let e = errors(r.out);
+  assert.equal(e.length, 1, r.out);
+  assert.match(e[0], /plugins\/core-tools\/CHANGELOG\.md does not have, under its 0\.5\.2 heading, the entry of changes\/core-tools\/late\.md/);
+  assert.doesNotMatch(e[0], /x\.md/, 'the fragment prepare consumed is in the changelog');
+  // With its entry put under the new version's heading by hand, it passes.
+  const cl = readFileSync(join(d, 'plugins/core-tools/CHANGELOG.md'), 'utf8');
+  put(d, 'plugins/core-tools/CHANGELOG.md', cl.replace('- **First.** One.\n', '- **First.** One.\n- **Late.** Two.\n'));
+  r = run(d);
+  assert.equal(r.code, 0, r.out);
+
+  // Running prepare again on the updated branch bumps a second time and
+  // leaves the first batch under a version that was never released.
+  d = releaseThenLateFragment();
+  assert.match(prep(d, ['core-tools']).out, /^core-tools 0\.5\.2 -> 0\.5\.3$/m);
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  e = errors(r.out);
+  assert.equal(e.length, 1, r.out);
+  assert.match(e[0], /does not have, under its 0\.5\.3 heading, the entry of changes\/core-tools\/x\.md/);
+
+  // Making the release again from the up-to-date main works.
+  git(d, 'checkout', '-q', '-b', 'rel2', 'main');
+  assert.match(prep(d, ['core-tools']).out, /^core-tools 0\.5\.1 -> 0\.5\.2$/m);
+  r = run(d);
+  assert.equal(r.code, 0, r.out);
+  assert.match(readFileSync(join(d, 'plugins/core-tools/CHANGELOG.md'), 'utf8'), /## \[0\.5\.2\][^#]*### Fixed\n\n- \*\*Late\.\*\* Two\.\n- \*\*First\.\*\* One\.\n/);
+});
+
+test("a release needs each deleted fragment's entry under the new version's heading", () => {
+  const cases = {
+    'a heading with nothing under it': `# Changelog\n\n## [0.5.2] — 2026-12-11\n\n## [0.5.1] — 2026-11-03\n\nold\n`,
+    'the entry only under an older version': `# Changelog\n\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n- other\n\n## [0.5.1] — 2026-11-03\n\n${ENTRY}\n`,
+    'the entry only in the intro': `# Changelog\n\n${ENTRY}\n\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n- other\n\n## [0.5.1] — 2026-11-03\n\nold\n`,
+    'the entry reworded in the release PR': `# Changelog\n\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n- **A change, reworded.** It happened.\n\n## [0.5.1] — 2026-11-03\n\nold\n`,
+    'the entry as part of a longer line': `# Changelog\n\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n${ENTRY} And more.\n\n## [0.5.1] — 2026-11-03\n\nold\n`,
+  };
+  for (const [what, changelog] of Object.entries(cases)) {
+    const d = makeRepo();
+    releaseCore(d);
+    put(d, 'plugins/core-tools/CHANGELOG.md', changelog);
+    const r = run(d);
+    assert.equal(r.code, 1, `${what}\n${r.out}`);
+    const e = errors(r.out);
+    assert.equal(e.length, 1, `${what}\n${r.out}`);
+    assert.match(e[0], /core-tools: .*CHANGELOG\.md does not have, under its 0\.5\.2 heading, the entry of changes\/core-tools\/x\.md/, what);
+  }
+});
+
+test('a release names every deleted fragment whose entry is missing, and only those', () => {
+  const d = makeRepo();
+  addToBase(d, {
+    'changes/core-tools/a.md': frag('patch', 'Fixed', '- **Kept.** In the changelog.'),
+    'changes/core-tools/b.md': frag('patch', 'Fixed', '- **Dropped.** Line one\n  and line two.'),
+    'changes/core-tools/c.md': frag('minor', 'Added', '- **Dropped too.** Gone.'),
+  });
+  git(d, 'checkout', '-q', '-b', 'rel');
+  for (const f of ['a', 'b', 'c']) rmSync(join(d, `changes/core-tools/${f}.md`));
+  put(d, 'plugins/core-tools/.claude-plugin/plugin.json', manifest('core-tools', '0.6.0'));
+  put(d, 'plugins/core-tools/CHANGELOG.md', CHANGELOG['core-tools'].replace('## [0.5.1]', '## [0.6.0] — 2026-12-11\n\n### Fixed\n\n- **Kept.** In the changelog.\n- **Dropped.** Line one\n\n## [0.5.1]'));
+  const r = run(d);
+  assert.equal(r.code, 1, r.out);
+  const e = errors(r.out);
+  assert.equal(e.length, 1, r.out);
+  assert.match(e[0], /the entry of changes\/core-tools\/b\.md, changes\/core-tools\/c\.md /);
+});
+
+test('entries are found whatever the line endings of the fragment and of CHANGELOG.md', () => {
+  const d = makeRepo();
+  addToBase(d, {
+    'plugins/core-tools/CHANGELOG.md': CHANGELOG['core-tools'].replace(/\n/g, '\r\n'),
+    'changes/core-tools/a.md': frag('patch', 'Fixed', '- **Two lines.** One\n  and two.').replace(/\n/g, '\r\n'),
+    'changes/core-tools/b.md': frag('patch', 'Fixed', '- **Plain.** One.'),
+  });
+  git(d, 'checkout', '-q', '-b', 'rel');
+  assert.equal(prep(d, ['core-tools']).code, 0);
+  assert.match(readFileSync(join(d, 'plugins/core-tools/CHANGELOG.md'), 'utf8'), /- \*\*Two lines\.\*\* One\r\n  and two\.\r\n/);
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('a heading inside a code fence is not a heading', () => {
+  // The new version's heading and entry only in a fenced block: no release entry.
+  let d = makeRepo();
+  releaseCore(d);
+  put(d, 'plugins/core-tools/CHANGELOG.md', `# Changelog\n\n\`\`\`md\n## [0.5.2] — 2026-12-11\n\n### Changed\n\n${ENTRY}\n\`\`\`\n\n## [0.5.1] — 2026-11-03\n\nold\n`);
+  let r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /CHANGELOG\.md has no "## 0\.5\.2" heading/);
+
+  // A format example that already shows the next version does not block its
+  // release, and prepare writes the block above the real newest heading.
+  for (const fence of ['```', '~~~~']) {
+    d = makeRepo();
+    const example = `# Changelog\n\nFormat:\n\n${fence}md\n## [0.5.2] — YYYY-MM-DD\n\n### Fixed\n\n- **Lead.** Entry.\n${fence}\n\n`;
+    addToBase(d, {
+      'plugins/core-tools/CHANGELOG.md': `${example}## [0.5.1] — 2026-11-03\n\nold\n`,
+      'changes/core-tools/x.md': frag('patch', 'Fixed', '- **Real.** Entry.'),
+    });
+    git(d, 'checkout', '-q', '-b', 'rel');
+    assert.equal(prep(d, ['core-tools']).code, 0);
+    assert.equal(readFileSync(join(d, 'plugins/core-tools/CHANGELOG.md'), 'utf8'),
+      `${example}## [0.5.2] — 2026-12-31\n\n### Fixed\n\n- **Real.** Entry.\n\n## [0.5.1] — 2026-11-03\n\nold\n`);
+    r = run(d);
+    assert.equal(r.code, 0, r.out);
+  }
 });
 
 test('malformed fragments fail', () => {

@@ -32,6 +32,9 @@ Never push a tag by hand, never `--force`, never `claude plugin tag` (CI writes 
 4. **Prove it reads as a release.** Commit locally (`release(<plugin>): <ver>`), then run
    `node tools/release/release.mjs check --base origin/main --head HEAD`. It needs the tags from
    origin (it runs `git ls-remote --tags origin`), so be online. Fix and amend until it passes.
+   Leave the entries in the `CHANGELOG.md` block as `prepare` wrote them: the check looks for each
+   deleted fragment's text under the new version's heading. To reword one, change its fragment in
+   a PR of its own first.
 5. **Show and confirm.** Show `git diff origin/main --stat` and the CHANGELOG blocks. Ask the
    reviewer for a yes. Only then `git push -u origin HEAD` and
    `gh pr create --base main` with a title `release(<plugin>): <ver>` and a body that lists each
@@ -40,7 +43,9 @@ Never push a tag by hand, never `--force`, never `claude plugin tag` (CI writes 
 6. **If `main` moves before the merge.** The ruleset requires the branch to be up to date, so a
    release PR behind `main` cannot merge until it is updated. When a plugin PR with a fragment
    merged meanwhile, the updated branch fails `plugin-change-notes` (the fragment is not consumed):
-   close that PR, delete its branch and run `/release` again from step 1.
+   close that PR, delete its branch and run `/release` again from step 1. Do not just delete the
+   fragment (the check fails: its entry is not in the changelog) and do not run `prepare` again on
+   the same branch (it bumps the version a second time).
 
 ## Why the PR is opened locally
 

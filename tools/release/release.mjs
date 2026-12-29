@@ -8,7 +8,8 @@
 // `check` is CI's replacement for the per-PR version-bump check: a PR that
 // changes a plugin must add a fragment under changes/<plugin>/, or be a
 // well-formed release of that plugin (version up, fragments deleted, a new
-// CHANGELOG.md heading for the version). `prepare` turns the fragments of a
+// CHANGELOG.md heading for the version with every deleted fragment's entry
+// under it). `prepare` turns the fragments of a
 // plugin into a version bump and a CHANGELOG.md block. Plain Node, no
 // dependencies. This file is copied into the internal repo: change both.
 
@@ -78,6 +79,35 @@ export function parseFragment(text) {
 // changes/<plugin>/<file>.md paths; no README.md (changes/README.md or changes/<plugin>/README.md) is a fragment.
 function fragmentPaths(paths) {
   return paths.filter((p) => /^changes\/[^/]+\/(?!README\.md$)[^/]+\.md$/.test(p));
+}
+
+// ------------------------------------------------------------------ changelog
+
+// A CHANGELOG.md's lines, each with whether it is inside a fenced code block
+// (``` or ~~~). A heading shown there, as a format example, is not a heading.
+function changelogLines(text) {
+  let fence = null; // the marker that opened the block we are in
+  return text.replace(/\r\n/g, '\n').split('\n').map((line) => {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (m && m[1][0] === fence[0] && m[1].length >= fence.length && !m[2].trim()) fence = null;
+      return { line, fenced: true };
+    }
+    if (m) fence = m[1];
+    return { line, fenced: Boolean(m) };
+  });
+}
+const versionHeading = (l) => (l.fenced ? null : HEADING_RE.exec(l.line));
+
+// The text under the heading of `version`, up to the next heading of level 1
+// or 2, without trailing spaces. null when the file has no such heading.
+function versionSection(text, version) {
+  const cl = changelogLines(text);
+  const start = cl.findIndex((l) => versionHeading(l)?.[3] === version);
+  if (start < 0) return null;
+  let end = cl.findIndex((l, i) => i > start && !l.fenced && /^##?[ \t]/.test(l.line));
+  if (end < 0) end = cl.length;
+  return cl.slice(start + 1, end).map((l) => l.line.replace(/[ \t]+$/, '')).join('\n');
 }
 
 // ---------------------------------------------------------------------- check
@@ -196,16 +226,9 @@ export function check({ cwd, base, head, tags }) {
     if (rec.name === 'bluestep-tools') t.push(`plugin-v${rec.headVer}`);
     return t;
   };
-  // The versions that have a heading in `path` at `ref` (none when the file is missing).
-  const headingVersions = (ref, path) => {
-    const found = new Set();
-    if (!hasFile(cwd, ref, path)) return found;
-    for (const l of showFile(cwd, ref, path).split(/\r?\n/)) {
-      const m = HEADING_RE.exec(l);
-      if (m) found.add(m[3]);
-    }
-    return found;
-  };
+  // What is under the heading of `version` in `path` at `ref`; null when the
+  // file or the heading is missing.
+  const sectionAt = (ref, path, version) => (hasFile(cwd, ref, path) ? versionSection(showFile(cwd, ref, path), version) : null);
 
   // Releases: every plugin whose version changed.
   const releases = plugins.map((n) => info[n]).filter((r) => r.ok && r.versionChanged);
@@ -216,18 +239,36 @@ export function check({ cwd, base, head, tags }) {
     const left = fragsOf(headFrags, rec.name);
     if (had.length === 0) probs.push(`no fragment under changes/${rec.name}/ existed at the merge-base, so there is nothing to release`);
     const kept = left.filter((f) => baseFrags.has(f));
-    if (kept.length) probs.push(`these fragments are still there and must be deleted: ${kept.join(', ')}`);
+    const changelog = `${rec.dir}/CHANGELOG.md`;
+    if (kept.length) {
+      probs.push(`these fragments are still pending and the release must take them too: ${kept.join(', ')} `
+        + `(make the release again on a new branch from an up-to-date main; or put each one's entry under the ${rec.headVer} heading of ${changelog} `
+        + 'and then delete the file. Running prepare again on this branch would bump the version a second time)');
+    }
     const added = left.filter((f) => !baseFrags.has(f));
     if (added.length) probs.push(`a release PR must not add fragments (found ${added.join(', ')})`);
     for (const t of tagsFor(rec)) if (tagSet.has(t)) probs.push(`tag ${t} already exists on origin — ${rec.headVer} was released before`);
     if (VERSION_RE.test(rec.baseVer) && compareCore(rec.headVer, rec.baseVer) <= 0) probs.push(`the new version ${rec.headVer} is not higher than ${rec.baseVer}`);
     // The deleted fragments must land in the changelog: a heading for the new
-    // version that this PR adds. Without it the entries are lost.
-    const changelog = `${rec.dir}/CHANGELOG.md`;
-    if (!headingVersions(head, changelog).has(rec.headVer)) {
+    // version that this PR adds, with the entry of every fragment the release
+    // deletes under it, as the fragment has it. The whole file is not enough:
+    // a stock text ("internal tidy-up") can be there from an older release.
+    const section = sectionAt(head, changelog, rec.headVer);
+    if (section === null) {
       probs.push(`${changelog} has no "## ${rec.headVer}" heading, so the entries of the deleted fragments would be lost`);
-    } else if (headingVersions(mb, changelog).has(rec.headVer)) {
-      probs.push(`the ${rec.headVer} heading in ${changelog} was already there at the merge-base, so this PR adds no changelog entry for it`);
+    } else {
+      if (sectionAt(mb, changelog, rec.headVer) !== null) {
+        probs.push(`the ${rec.headVer} heading in ${changelog} was already there at the merge-base, so this PR adds no changelog entry for it`);
+      }
+      const missing = had.filter((f) => !headFragSet.has(f)).filter((f) => {
+        const r = parseFragment(showFile(cwd, mb, f));
+        // A fragment that does not parse has no entry to look for: prepare refuses it too.
+        return r.error || !`\n${section}\n`.includes(`\n${r.body.replace(/[ \t]+$/gm, '')}\n`);
+      });
+      if (missing.length) {
+        probs.push(`${changelog} does not have, under its ${rec.headVer} heading, the entry of ${missing.join(', ')} `
+          + '— the text of every fragment a release deletes must be there as the fragment has it, or the entry is lost');
+      }
     }
     if (probs.length) {
       fail(rec.manifest, `${rec.name}: the version changed ${rec.baseVer} -> ${rec.headVer} but this is not a well-formed release: ${probs.join('; ')}. `
@@ -387,11 +428,12 @@ export function bumpVersion(version, level) {
 // Puts `block` (a heading plus sections) just above the newest version heading.
 export function insertChangelog(text, version, date, sections) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const ls = text.replace(/\r\n/g, '\n').split('\n');
-  const idx = ls.findIndex((l) => HEADING_RE.test(l));
+  const cl = changelogLines(text);
+  const ls = cl.map((l) => l.line);
+  const idx = cl.findIndex((l) => versionHeading(l));
   let open = '', plugin = '', close = '';
   if (idx >= 0) {
-    const m = HEADING_RE.exec(ls[idx]);
+    const m = versionHeading(cl[idx]);
     [, open, plugin, , close] = m.map((x) => x ?? '');
   }
   const out = [`## ${open}${plugin}${version}${close} — ${date}`, ''];
