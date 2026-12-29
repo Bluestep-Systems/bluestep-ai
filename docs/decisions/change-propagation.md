@@ -67,6 +67,7 @@ runs inside one org, so it cannot ship as a public skill.
    target, parseable back; the task description, inside a fenced block, is the fallback. Not
    comments (a task has many) and not checklists (the ClickUp connector cannot write them). The
    card is written through the user's ClickUp connector, the user's own token, or text to paste.
+   (Widened on 2026-12-17: see the amendment below.)
 7. **The org guard is the U-number, checked at every write.** Every push goes from a folder whose
    U-number is the step's target; every gateway write carries that `org` and an
    `expectedVersion` read from it in the same move, so a write sent to another org is refused
@@ -98,3 +99,30 @@ runs inside one org, so it cannot ship as a public skill.
 - Cursor and Codex users get the skill and the close-out, but the log depends on the agent
   appending lines until their after-tool hook events are proven.
 - Some settings stay manual until the platform's MCP reads return every create setting.
+
+## Amendment (2026-12-17): the record lives where the project tracks its work, or in a file
+
+Decision 6 tied the shared record to a ClickUp task card: the config required
+`tracker.kind: "clickup"` and a list id. New adopters use other trackers, or none, and could not
+turn the flow on without a ClickUp list.
+
+- **The record is the text, not the card.** The propagation list (format v1, unchanged) plus a
+  state worked out from its ticks is the record everywhere. The flow asks only two things of a
+  tracker: a stable name for the task, and one text spot per task that holds the list whole. A
+  state field and creating a task are extras, used when present.
+- **Three settings, one page.** `tracker.kind` is `"clickup"`, `"other"` or `"none"`; no `tracker`
+  block reads as `"none"`. `references/record.md` owns the record and says where it lives for
+  each setting. The config stays at `v: 1`: the new values are additions, and the hook never read
+  the block.
+- **No tracker: a file per change** under `.bluestep/propagation/`, named by a label the user
+  confirms at close-out. The label is the id in the log's `task:` claim. A move with no task gets
+  a file too, so it can be resumed. The file is shared as far as the workspace is.
+- **Another tracker plugs in without a code path of its own.** One generic route: the user's
+  connector for that tracker, trusted only after the text is read back and parses to the same
+  list, else text to paste. Nothing is stated about a tracker that was not run live; a page for
+  one is added only after such a run. ClickUp's own facts (field types, option ids, limits, REST
+  calls) moved to `references/tracker-clickup.md`, read only for ClickUp projects.
+- **Existing ClickUp projects change nothing**: same config, same card, same three routes.
+
+Set aside: a vendor integration per tracker (a branch in the skill for each one, and claims
+nobody ran), and syncing a record between a file and a tracker.
