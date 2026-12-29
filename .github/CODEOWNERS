@@ -1,0 +1,37 @@
+# Who reviews what. The rules are in CONTRIBUTING.md, under "Review".
+# Every line names its owners: a pattern with no owner would leave those files with none.
+
+*                                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+
+# Something that executes: it runs on a person's machine or in CI.
+# A pull request from someone who is not a reviewer needs two approvals when it touches these.
+
+# In a plugin
+/plugins/*/.claude-plugin/       @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/*/hooks/                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/*/.mcp.json             @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/*/mcp/                  @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/*/tools/                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/scripts/             @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/*/skills/*/assets/      @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.sh                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.mjs                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.js                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.cjs                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.ts                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.tsx                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.ps1                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.cmd                @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/plugins/**/*.py                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+
+# In the repo itself
+/.claude-plugin/                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/.github/workflows/              @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/tools/                          @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/bootstrap/                      @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/.claude/                        @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/package.json                    @fchazarreta-bs @bblack-bluestep @Caffeine-01
+
+# The review rules themselves
+/CONTRIBUTING.md                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/.github/CODEOWNERS              @fchazarreta-bs @bblack-bluestep @Caffeine-01

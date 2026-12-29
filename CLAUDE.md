@@ -152,6 +152,8 @@ diff. Do not run `git commit` unless the user says so.
 A change to a plugin adds a fragment under `changes/<plugin>/` (format in `changes/README.md`), not a
 version bump or a `CHANGELOG.md` edit; a reviewer releases it later.
 
+How a change is reviewed and merged (approvals, checks, the reviewer checklist): `CONTRIBUTING.md`.
+
 ## Releasing
 
 A release **is** a `version` bump in a plugin's `plugins/<name>/.claude-plugin/plugin.json`, made by
