@@ -50,6 +50,15 @@ function makeRepo() {
   return dir;
 }
 
+// Adds files to the base: commits them on main, then restarts the PR branch from there.
+function addToBase(dir, files) {
+  git(dir, 'checkout', '-q', 'main');
+  for (const [path, text] of Object.entries(files)) put(dir, path, text);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'base, more');
+  git(dir, 'checkout', '-q', '-B', 'pr');
+}
+
 // Commits the working tree on the PR branch, runs check, returns { code, out }.
 function run(dir, { tags = [] } = {}) {
   git(dir, 'add', '-A');
@@ -156,11 +165,133 @@ test('renaming a pending fragment, or moving it to another plugin, passes with a
   assert.match(r.out, /phi-guard: .*pending fragment old-one\.md moved; OK/);
 });
 
-test('rewording a pending fragment in place passes', () => {
+test('rewording a pending fragment in place passes, with a warning', () => {
   const d = makeRepo();
   put(d, 'changes/phi-guard/old-one.md', frag('patch', 'Fixed', '- **Old fix, reworded.** Done.'));
   const r = run(d);
   assert.equal(r.code, 0, r.out);
+  const w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /phi-guard: this PR changes the pending fragment changes\/phi-guard\/old-one\.md/);
+});
+
+test("a renamed or moved-in fragment is not the PR's own entry", () => {
+  // Renamed inside the plugin the PR changes.
+  let d = makeRepo();
+  put(d, 'plugins/phi-guard/skills/a.md', 'changed\n');
+  git(d, 'mv', 'changes/phi-guard/old-one.md', 'changes/phi-guard/mine.md');
+  let r = run(d);
+  assert.equal(r.code, 1, r.out);
+  let e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /phi-guard: .*changed but no fragment was added/);
+
+  // Another plugin's fragment moved into the folder of the plugin the PR changes.
+  d = makeRepo();
+  put(d, 'plugins/core-tools/skills/a.md', 'changed\n');
+  mkdirSync(join(d, 'changes/core-tools'), { recursive: true });
+  git(d, 'mv', 'changes/phi-guard/old-one.md', 'changes/core-tools/old-one.md');
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /core-tools: .*changed but no fragment was added/);
+  // With an entry of its own it passes.
+  put(d, 'changes/core-tools/mine.md', frag());
+  r = run(d);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('a new fragment with the text of a deleted one covers one deletion only', () => {
+  const same = frag('patch', 'Fixed', '- **Old fix.** Done.'); // the text of changes/phi-guard/old-one.md
+  // The same text under another plugin reads as a move: the warning says which plugin lost the entry.
+  let d = makeRepo();
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  put(d, 'changes/core-tools/mine.md', same);
+  let r = run(d);
+  assert.equal(r.code, 0, r.out);
+  const w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /phi-guard no longer has this entry: .*old-one\.md was moved to changes\/core-tools\/mine\.md/);
+  // ... and it is not core-tools' own entry.
+  put(d, 'plugins/core-tools/skills/a.md', 'changed\n');
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /core-tools: .*changed but no fragment was added/);
+
+  // Two deleted fragments with equal text and one new file: one moved, the other lost.
+  d = makeRepo();
+  addToBase(d, { 'changes/phi-guard/old-two.md': same });
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  rmSync(join(d, 'changes/phi-guard/old-two.md'));
+  put(d, 'changes/core-tools/both.md', same);
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  let e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /phi-guard: this PR deletes changes\/phi-guard\/old-two\.md,/);
+
+  // A new file in the same plugin is matched before one in another plugin.
+  d = makeRepo();
+  addToBase(d, { 'changes/bluestep-tools/x.md': same });
+  rmSync(join(d, 'changes/bluestep-tools/x.md'));
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  put(d, 'changes/phi-guard/new.md', same);
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  e = errors(r.out);
+  assert.equal(e.length, 1);
+  assert.match(e[0], /bluestep-tools: this PR deletes changes\/bluestep-tools\/x\.md,/);
+});
+
+test('a move that only changes line endings or blank lines is still a move', () => {
+  const d = makeRepo();
+  rmSync(join(d, 'changes/phi-guard/old-one.md'));
+  put(d, 'changes/core-tools/old-one.md', '---\r\nlevel: patch\r\nsection: Fixed\r\n---\r\n\r\n- **Old fix.** Done.\r\n\r\n');
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+  assert.match(warnings(r.out)[0], /old-one\.md was moved to changes\/core-tools\/old-one\.md/);
+});
+
+test('fragments and plugin files with non-ASCII names are seen', () => {
+  let d = makeRepo();
+  addToBase(d, { 'changes/phi-guard/añadido.md': frag() });
+  rmSync(join(d, 'changes/phi-guard/añadido.md'));
+  let r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /phi-guard: this PR deletes changes\/phi-guard\/añadido\.md,/);
+
+  d = makeRepo();
+  put(d, 'plugins/core-tools/skills/guía.md', 'x\n');
+  r = run(d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(errors(r.out)[0], /core-tools: .*changed but no fragment was added/);
+  put(d, 'changes/core-tools/cambió.md', frag());
+  r = run(d);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /core-tools: .*found cambió\.md/);
+});
+
+test('removing a plugin folder with its pending fragments is mentioned', () => {
+  const d = makeRepo();
+  rmSync(join(d, 'plugins/phi-guard'), { recursive: true });
+  rmSync(join(d, 'changes/phi-guard'), { recursive: true });
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+  const w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /plugins\/phi-guard\/ is gone and its pending fragment changes\/phi-guard\/old-one\.md was deleted with it/);
+});
+
+test('annotation text is escaped', () => {
+  const d = makeRepo();
+  git(d, 'mv', 'changes/phi-guard/old-one.md', 'changes/phi-guard/50%,done.md');
+  const r = run(d);
+  assert.equal(r.code, 0, r.out);
+  const w = warnings(r.out);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /^::warning file=changes\/phi-guard\/50%25%2Cdone\.md::/);
+  assert.match(w[0], /was moved to changes\/phi-guard\/50%25,done\.md/);
 });
 
 // tool-versions.json sits under plugins/bluestep-tools/, so the plugin rule covers it.

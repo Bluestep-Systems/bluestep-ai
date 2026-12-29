@@ -119,11 +119,18 @@ commands:
   under `plugins/bluestep-tools/`, so the plugin rule covers it); a new plugin's
   first version needs none; a version whose tag already exists fails. A version change outside a
   release PR fails, and so does deleting a pending fragment without releasing its plugin (to
-  reword an entry, edit the file in place). Two deletions pass, each with a warning that names
-  the file for the reviewer: a fragment moved or renamed with its text unchanged, and one the PR
-  replaces with a new fragment for the same plugin, which is how the revert of an unreleased
-  change gets through. The check cannot tell that replacement from a PR that adds its own
-  fragment and drops someone else's, so the reviewer reads the warning. There is no opt-out: a change that needs no release still gets a `patch`
+  reword an entry, edit the file in place; that passes with a warning). Two deletions pass, each
+  with a warning that names the file for the reviewer: a fragment moved or renamed with its entry
+  unchanged (same level, section and text; line endings and blank lines do not count), and one
+  the PR replaces with an entry of its own for the same plugin, which is how the revert of an
+  unreleased change gets through. A moved fragment is never the PR's own entry: it does not meet
+  "needs a fragment" for the plugin it lands in, and each new file stands for one deleted
+  fragment only, the same plugin first. Two limits, both left to the reviewer through the
+  warning. Text is all the check has, so a move to another plugin looks the same as a PR that
+  drops one plugin's entry and adds an entry with the same text elsewhere; that warning says
+  which plugin lost the entry. And the check cannot tell a replacement from a PR that adds its
+  own entry and drops someone else's. A plugin folder that is removed takes its fragments with
+  it, with a warning. There is no opt-out: a change that needs no release still gets a `patch`
   fragment ("internal tidy-up"), so nothing goes unreleased by accident.
 - `prepare <plugin>…` bumps each version by the highest fragment level (`major` moves the minor
   while a plugin is 0.x), writes the `CHANGELOG.md` block in the shape of the file's newest
