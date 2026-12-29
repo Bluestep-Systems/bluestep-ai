@@ -168,7 +168,7 @@ release ships them. Why it works this way: [`docs/decisions/plugin-dependencies-
 
 *Contributors* do not bump versions or edit changelogs: a change to a plugin adds a **fragment**
 under `changes/<name>/`. The steps, the checks, and how a change is reviewed and merged are in
-[`CONTRIBUTING.md`](CONTRIBUTING.md). A merge to `main` ships nothing yet: no tag, no Release.
+[`CONTRIBUTING.md`](CONTRIBUTING.md). A merge to `main` is not a release: no tag, no Release.
 
 *Reviewers* ship it. `/release <plugin>…` (`.claude/skills/release/`) branches `release/<plugin>-<ver>`
 from `origin/main`, runs `node tools/release/release.mjs prepare`, which bumps `version` by the
