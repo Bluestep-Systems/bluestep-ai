@@ -51,7 +51,7 @@ Four more are not required:
 - Bootstrap smoke, which runs when a pull request touches the bootstrap.
 - Frontmatter check: every agent, skill and command has valid YAML settings, a skill's `name` is its
   folder, and its `description` is 1,024 characters or less.
-- Content check: warns when an added line looks like an organization or record id, a site address,
+- Content check: warns when an added line or file name looks like an organization or record id, a site address,
   an email or a path on someone's computer. It never fails for that, and it gives the file and line
   without the text, because the log is public. Look at each warning; replace what is real.
 

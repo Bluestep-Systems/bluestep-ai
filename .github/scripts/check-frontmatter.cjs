@@ -144,7 +144,7 @@ for (const { file, kind } of files) {
     // A plugin that is one skill has SKILL.md at its root, so its folder is the plugin's.
     const folder = path.basename(path.dirname(file));
     if (!nonEmptyString(data.name)) {
-      problem(file, 1, 'skill frontmatter has no "name"');
+      problem(file, 1, 'skill frontmatter has no "name" text (put a number or a date in quotes)');
     } else if (data.name !== folder) {
       problem(file, 1, `skill "name" is ${JSON.stringify(data.name)}, but its folder is ${JSON.stringify(folder)}. Make them equal.`);
     }
@@ -156,12 +156,17 @@ for (const { file, kind } of files) {
   }
 }
 
+// A name or a message can hold text from the file, so no line of it may start
+// a workflow command of its own.
+const escapeData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escapeProperty = (s) => escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
 if (files.length === 0) {
   console.log(`::error::no agent, skill or command files found under ${root}`);
   process.exit(1);
 }
 if (problems.length) {
-  for (const p of problems) console.log(`::error file=${rel(p.file)},line=${p.line}::${rel(p.file)}: ${p.msg}`);
+  for (const p of problems) console.log(`::error file=${escapeProperty(rel(p.file))},line=${p.line}::${escapeData(`${rel(p.file)}: ${p.msg}`)}`);
   const bad = new Set(problems.map((p) => p.file)).size;
   console.log(`${problems.length} problem(s) in ${bad} file(s); ${files.length} agent, skill and command file(s) checked.`);
   process.exit(1);

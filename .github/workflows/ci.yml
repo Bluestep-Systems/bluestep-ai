@@ -12,7 +12,8 @@
 #          The bootstrap-version job checks the bootstrap scripts' version
 #          stream; bootstrap-smoke runs the scripts on GitHub's Windows and
 #          macOS runners when a PR touches them or the versions file.
-#          The node-tests job runs the plugins' own Node tests (node --test).
+#          The node-tests job runs the plugins' own Node tests, the release
+#          tool's and the content check's (node --test).
 #          The frontmatter job parses every agent, skill and command; the
 #          content job warns on added lines that look like private details.
 # ============================================================================
@@ -430,8 +431,8 @@ jobs:
       - name: Check agent, skill and command frontmatter
         run: node .github/scripts/check-frontmatter.cjs
 
-  # Warns, and stays green, when a line the PR adds looks like something this
-  # public repo must not hold: an organization or record id, a customer site, an
+  # Warns, and stays green, when a line or file name the PR adds looks like something
+  # this public repo must not hold: an organization or record id, a customer site, an
   # email, a path on someone's machine. It prints the file, the line and the
   # kind, never the text, because this log is public. It cannot find names of
   # customers or people; that is on the reviewer's checklist (CONTRIBUTING.md).

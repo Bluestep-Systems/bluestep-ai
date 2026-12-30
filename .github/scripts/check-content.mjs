@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Warns when a line that a pull request adds looks like something this public
 // repo must not hold: an organization or record id, a customer's site, an email
-// address, or a path on someone's machine.
+// address, or a path on someone's machine. It checks the names of added files
+// too, and names each added file it cannot read as text.
 //
 // It is a hint for the author and the reviewer, so a match never fails the job.
 // It exits 1 only when it could not do its work (bad arguments, git failed).
 // It prints the file, the line and the kind of match, NEVER the matched text:
-// the CI log is public. It cannot find the name of a customer or a person.
+// the CI log is public (a match in a file's own name shows as ***). It cannot find the name of a customer or a person.
 //
 // Usage: node .github/scripts/check-content.mjs --base <ref> [--head <ref>]
 // (head defaults to HEAD). dist/ is skipped: it is generated from plugins/.
@@ -26,10 +27,10 @@ const SITES = new Set([
 // Reserved for examples (RFC 2606), plus the made-up domain the hook tests use.
 const EMAIL_DOMAIN = /(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost)$|-invented\.org$/i;
 const EMAILS = new Set(['noreply@anthropic.com']);
-const IMAGE = /\.(?:png|svg|jpe?g|gif|webp)$/i; // logo@2x.png
+const IMAGE = /\.(?:png|svg|jpe?g|gif|webp|ico)$/i; // logo@2x.png
 const USERS = new Set([
   'user', 'username', 'you', 'your-name', 'yourname', 'name', 'me', 'someone', 'dev', 'u', 'f', 'x',
-  'runner', 'node', 'public', 'default',
+  'runner', 'runneradmin', 'node', 'ubuntu', 'vscode', 'public', 'default', 'administrator', 'your-user',
 ]);
 
 // Each pattern starts with a lookbehind so that a long line is tried once per
@@ -38,7 +39,8 @@ const NAME = String.raw`([\p{L}\p{N}_][^\\/\s"'\x60<>|:*?,;()\[\]{}]*)`;
 const PATTERNS = [
   {
     kind: 'an organization id',
-    re: /(?<![A-Za-z0-9])U\d{6}(?![A-Za-z0-9])/g,
+    // Also right after an encoded slash (%2F) or an escape such as \n.
+    re: /(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}|\\[nrt]))U\d{6}(?![A-Za-z0-9])/g,
     ok: (m) => TENANTS.has(m[0]),
   },
   {
@@ -48,18 +50,23 @@ const PATTERNS = [
   },
   {
     kind: 'a bluestep.net site that is not a shared one',
-    re: /(?<![a-z0-9.-])([a-z0-9.-]+)\.bluestep\.net(?![a-z0-9-])/gi,
-    ok: (m) => SITES.has(m[1].toLowerCase()),
+    re: /(?<![a-z0-9.-])([a-z0-9.-]+)\.bluestep\.net(?![a-z0-9])/gi,
+    // A leading hyphen is what is left of a placeholder: <org>-dev.
+    ok: (m) => m[1].startsWith('-') || SITES.has(m[1].toLowerCase()) || TENANTS.has(m[1].toUpperCase()),
   },
   {
     kind: 'an email address',
     re: /(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![A-Za-z0-9-])/g,
-    // git@host is a remote, not a person.
-    ok: (m) => m[1] === 'git' || EMAILS.has(m[0].toLowerCase()) || EMAIL_DOMAIN.test(m[2]) || IMAGE.test(m[2]),
+    // git@host:repo and git@host/repo are remotes, not people.
+    ok: (m) => (m[1] === 'git' && (/^git(hub|lab)\.com$/i.test(m[2]) || /[:/]/.test(m.input[m.index + m[0].length] ?? ''))) || EMAILS.has(m[0].toLowerCase()) || EMAIL_DOMAIN.test(m[2]) || IMAGE.test(m[2]),
   },
   ...[
-    // C:\Users\name, C:/Users/name, "C:\\Users\\name", /c/Users/name, /mnt/c/Users/name
-    new RegExp(String.raw`(?<![\p{L}\p{N}])(?:[a-z]:[\\/]+|\/(?:mnt\/)?[a-z]\/)users[\\/]+${NAME}`, 'giu'),
+    // C:\Users\name, C:/users/name, "C:\\Users\\name"
+    new RegExp(String.raw`(?<![\p{L}\p{N}])[a-z]:[\\/]+users[\\/]+${NAME}`, 'giu'),
+    // /c/Users/name, /mnt/c/Users/name; capital U only, because /b/users/… is a BlueStep route
+    new RegExp(String.raw`\/[A-Za-z]\/Users\/+${NAME}`, 'gu'),
+    // C--Users-name-…, the folder Claude Code keeps for a project
+    /(?<![\p{L}\p{N}])[A-Za-z]--Users-([\p{L}\p{N}_]+)/gu,
     // /home/name and macOS's /Users/name, but not a web address that has them in its path
     new RegExp(String.raw`(?<![\p{L}\p{N}_.~)}\\/-])\/+(?:home|Users)\/+${NAME}`, 'gu'),
     // \\wsl.localhost\distro\home\name, \\wsl$\distro\home\name
@@ -67,7 +74,7 @@ const PATTERNS = [
   ].map((re) => ({
     kind: "a path on someone's machine",
     re,
-    ok: (m) => USERS.has(m[1].toLowerCase()),
+    ok: (m) => USERS.has(m[1].toLowerCase().replace(/[.!…]+$/, '')), // the end of a sentence
   })),
 ];
 
@@ -80,6 +87,20 @@ export function kindsIn(line) {
     }
   }
   return [...kinds];
+}
+
+/** A file's name as the log may show it: what looks private becomes ***. */
+export function maskName(name) {
+  return PATTERNS.reduce((s, { re, ok }) => {
+    let out = '';
+    let end = 0;
+    for (const m of s.matchAll(re)) {
+      if (ok(m)) continue;
+      out += `${s.slice(end, m.index)}***`;
+      end = m.index + m[0].length;
+    }
+    return out + s.slice(end);
+  }, name);
 }
 
 /**
@@ -128,35 +149,72 @@ function parseArgs(argv) {
   return args.base ? args : null;
 }
 
+function gitDiff({ base, head }, ...format) {
+  // Three dots: from the merge base, so only what the PR itself adds. The
+  // options undo any diff setting of the machine that would change the format.
+  const git = spawnSync('git', [
+    '-c', 'core.quotePath=false', 'diff', ...format, '--find-renames',
+    '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/',
+    `${base}...${head}`, '--', ':(top)', ':(top,exclude)dist',
+  ], { encoding: 'utf8', maxBuffer: 1024 ** 3 });
+  if (git.error || git.status !== 0) throw new Error(git.error?.message ?? git.stderr.trim());
+  return git.stdout;
+}
+
+/** The files git reads as binary, from `git diff --numstat -z`: "-\t-\tname", or "-\t-\t", old, new for a rename. */
+export function binaryFiles(numstat) {
+  const parts = numstat.split('\0');
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^([\d-]+)\t[\d-]+\t([\s\S]*)$/.exec(parts[i]);
+    if (!m) continue;
+    let name = m[2];
+    if (!name) { name = parts[i + 2]; i += 2; }
+    if (m[1] === '-') out.push(name);
+  }
+  return out;
+}
+
 function main(argv) {
   const args = parseArgs(argv);
   if (!args) {
     console.log('::error::usage: check-content.mjs --base <ref> [--head <ref>]');
     return 1;
   }
-  // Three dots: from the merge base, so only what the PR itself adds. The
-  // options undo any diff setting of the machine that would change the format.
-  const git = spawnSync('git', [
-    '-c', 'core.quotePath=false', 'diff', '--unified=0', '--inter-hunk-context=0', '--find-renames',
-    '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/',
-    `${args.base}...${args.head}`, '--', ':(top)', ':(top,exclude)dist',
-  ], { encoding: 'utf8', maxBuffer: 1024 ** 3 });
-  if (git.error || git.status !== 0) {
-    console.log(`::error::git diff failed: ${escapeData(git.error?.message ?? git.stderr.trim())}`);
+  let diff, added, numstat;
+  try {
+    diff = gitDiff(args, '--unified=0', '--inter-hunk-context=0');
+    added = gitDiff(args, '--name-only', '-z', '--diff-filter=ACR').split('\0').filter(Boolean);
+    numstat = gitDiff(args, '--numstat', '-z', '--diff-filter=d');
+  } catch (e) {
+    console.log(`::error::git diff failed: ${escapeData(e.message)}`);
     return 1;
   }
 
-  const lines = addedLines(git.stdout);
+  const warn = (file, line, msg) => {
+    const name = maskName(file);
+    console.log(`::warning file=${escapeProperty(name)},line=${line}::${escapeData(name)}${msg}`);
+  };
+  const REPLACE = 'If it is real, replace it with a made-up one.';
   let hits = 0;
+  for (const file of added) {
+    for (const kind of kindsIn(file)) {
+      hits++;
+      warn(file, 1, `: the file's name looks like it holds ${kind}. ${REPLACE}`);
+    }
+  }
+  const lines = addedLines(diff);
   for (const { file, line, text } of lines) {
     for (const kind of kindsIn(text)) {
       hits++;
-      console.log(`::warning file=${escapeProperty(file)},line=${line}::${escapeData(file)}:${line} looks like it holds ${kind}. If it is real, replace it with a made-up one.`);
+      warn(file, line, `:${line} looks like it holds ${kind}. ${REPLACE}`);
     }
   }
-  console.log(hits
-    ? `${hits} possible private detail(s) in ${lines.length} added line(s). This is a warning: the reviewer decides.`
-    : `${lines.length} added line(s) OK.`);
+  // UTF-16 text, or a -diff attribute: say so instead of passing it as clean.
+  const unread = binaryFiles(numstat).filter((f) => !IMAGE.test(f));
+  for (const file of unread) warn(file, 1, ': git reads this file as binary, so its lines were not checked. If it is text, save it as UTF-8; otherwise look at it by hand.');
+
+  console.log(`${lines.length} added line(s) and ${added.length} added file name(s) checked: ${hits} possible private detail(s)${unread.length ? `; ${unread.length} file(s) not read` : ''}.${hits ? ' This is a warning: the reviewer decides.' : ''}`);
   return 0;
 }
 

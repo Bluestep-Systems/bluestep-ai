@@ -52,6 +52,7 @@ const fails = {
   'a name that is not the folder': [{ [SKILL]: skill('Does x.', 'other') }, /"name" is "other", but its folder is "my-skill"/],
   'a name that differs in case': [{ [SKILL]: skill('Does x.', 'My-Skill') }, /but its folder is/],
   'no name in a skill': [{ [SKILL]: md('description: Does x.') }, /has no "name"/],
+  'a name that is a number': [{ [SKILL]: skill('Does x.', '123') }, /has no "name" text/],
   'a description of 1,025 characters': [{ [SKILL]: skill('a'.repeat(1025)) }, /is 1025 characters; the limit is 1024/],
   'a repo skill under .claude': [{ '.claude/skills/s/SKILL.md': skill('Does x.', 'other') }, /its folder is "s"/],
   'no description': [{ [SKILL]: md('name: my-skill') }, /has no "description"/],
@@ -67,3 +68,10 @@ for (const [name, [files, message]] of Object.entries(fails)) {
     assert.match(out, message);
   });
 }
+
+test('text from a file cannot start a workflow command', () => {
+  const { status, out } = check({ [SKILL]: skill('!a%0A::warning::INJECTED%0Ax hi') });
+  assert.equal(status, 1, out);
+  assert.match(out, /INJECTED/);
+  assert.doesNotMatch(out, /^::warning/m);
+});
