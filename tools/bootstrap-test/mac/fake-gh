@@ -12,7 +12,7 @@ case "$*" in
     if read -r line; then echo 'STDIN WAS OPEN' >> "$STUB_LOG"; fi
     echo '! First copy your one-time code: AAAA-1111' >&2
     if [ "${FAKE_GH:-}" = hang ]; then sleep 60; exit 1; fi
-    sleep 1; touch "$HOME/.fake-gh-in" ;;
+    sleep "${FAKE_GH_SECONDS:-3}"; touch "$HOME/.fake-gh-in" ;;
   'auth setup-git'*) ;;
   'api repos/'*) [ -n "${FAKE_GH_ACCESS:-}" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; echo ok ;;
   *) echo "fake gh: unexpected $*" >&2; exit 1 ;;

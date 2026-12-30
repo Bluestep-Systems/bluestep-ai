@@ -27,6 +27,8 @@ SCRIPT_VERSION='1.7.0'
 REPO='Bluestep-Systems/bluestep-ai'
 VERSIONS_PATH='plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
 MIN_MACOS=15
+GATEWAY_URL='https://gateway.bluestep.net/mcp'
+TOKEN_DOCS_URL='https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
 
 BS_HOME="$HOME/.bluestep"
 TOOLS="$BS_HOME/tools"
@@ -41,6 +43,7 @@ OPT_PHI_GUARD='' OPT_ONE_TOOLS='' OPT_BLUESTEP_ONE='' NO_OPT_INS=''
 LOG_FILE='' WORK='' VF='' PAIR=''
 R_ITEM=(); R_STATUS=(); R_DETAIL=()
 SECRETS=()
+PLANNED=' ' TURN_USED=0 TURN_LAST='' OLD_TOKEN='' GITHUB_IN='' CHILD='' TTY_STATE=''
 APP_CLAUDE_CLI='' APP_CLAUDE='' APP_CURSOR='' APP_CODEX=''
 C_RED='' C_GREEN='' C_YELLOW='' C_CYAN='' C_DIM='' C_TURN='' C_OFF=''
 
@@ -583,6 +586,426 @@ load_versions() {
   [ "$(vf schema)" = 1 ] || { FAIL="the versions file could not be read, or is not schema 1"; return 1; }
 }
 
+# ------------------------------------------------------------------ your turn (questions)
+
+# Every point where the user must act shows the same block: a rule, "YOUR TURN (n of N) - title",
+# plain lines, then the question. PLANNED holds the blocks still ahead, so a skipped one lowers N.
+
+has_tty() { { : </dev/tty; } 2>/dev/null; }
+
+plan_turn() { PLANNED="$PLANNED$1 "; }
+
+skip_turn() {
+  local k
+  for k in "$@"; do PLANNED="${PLANNED/ $k / }"; done
+}
+
+show_turn() {
+  # show_turn KEY TITLE LINE...
+  local key="$1" title="$2" left l width
+  shift 2
+  if [ "$TURN_LAST" != "$key" ]; then TURN_USED=$((TURN_USED + 1)); TURN_LAST="$key"; skip_turn "$key"; fi
+  left=0; for l in $PLANNED; do left=$((left + 1)); done
+  title="YOUR TURN ($TURN_USED of $((TURN_USED + left))) - $title"
+  log "$title"
+  width="$({ stty size </dev/tty | cut -d' ' -f2; } 2>/dev/null)"
+  case "$width" in ''|*[!0-9]*) width=72 ;; esac
+  [ "$width" -lt 40 ] && width=72
+  [ "$width" -gt 100 ] && width=100
+  printf '\n%s%s%s\n' "$C_YELLOW" "$(printf '%*s' "$width" '' | tr ' ' '=')" "$C_OFF"
+  printf '%s%s%s\n\n' "$C_TURN" "$title" "$C_OFF"
+  for l in "$@"; do redact "$l"; done
+}
+
+ask() {
+  # ask QUESTION -> ANSWER, trimmed. False when nobody can answer. Read from the terminal: under
+  # "curl | bash" stdin is the script itself.
+  ANSWER=''
+  has_tty || return 1
+  printf '\n\a%s: ' "$1" >/dev/tty
+  IFS= read -r ANSWER </dev/tty || { ANSWER=''; return 1; }
+  ANSWER="$(printf '%s' "$ANSWER" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+}
+
+ask_secret() {
+  # Like ask, with nothing shown. The answer is registered for redaction before anything else.
+  ANSWER=''
+  has_tty || return 1
+  printf '\n\a%s: ' "$1" >/dev/tty
+  IFS= read -r -s ANSWER </dev/tty || { ANSWER=''; printf '\n' >/dev/tty; return 1; }
+  printf '\n' >/dev/tty
+  ANSWER="${ANSWER//[[:space:]]/}"
+  add_secret "$ANSWER"
+}
+
+echo_turn() { printf '\n%s-> %s%s\n' "$C_GREEN" "$1" "$C_OFF"; log "-> $1"; }
+
+# ------------------------------------------------------------------ git author
+
+git_global() { capture 30 git config --global "$1" && printf '%s' "$OUT"; }
+
+looks_like_email() { local re='^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'; [[ "$1" =~ $re ]]; }
+
+git_author_step() {
+  # b6p commits every push and takes the author from git. Asked once, never guessed.
+  local item='git author' name email missing='' later='/b6p-push will ask for it later' try lines
+  say '[git author]' step
+  find_tool git
+  [ -n "$FOUND" ] || { result "$item" skipped 'git is not installed (see the git item)'; return; }
+  name="$(git_global user.name)"; email="$(git_global user.email)"
+  if [ -n "$name" ] && [ -n "$email" ]; then result "$item" ok "pushes will carry $name <$email> (git config --global)"; return; fi
+  [ -n "$name" ] || missing='user.name'
+  [ -n "$email" ] || missing="${missing:+$missing and }user.email"
+  missing="git config --global has no $missing"
+  if [ -n "$DRY_RUN" ]; then result "$item" 'would install' "$missing; would ask for it"; return; fi
+  if [ -n "$SKIP_GIT_AUTHOR" ]; then result "$item" skipped "--skip-git-author; $missing; $later"; return; fi
+  has_tty || { result "$item" skipped "no one to ask (no terminal); $missing; $later"; return; }
+  lines=('Every change you push to a BlueStep script is saved under your name and work email,'
+    'so your team can see who made it. They are saved once, for your user only.')
+  [ -n "$name" ] && lines[${#lines[@]}]="Your name is already set: $name"
+  [ -n "$email" ] && lines[${#lines[@]}]="Your work email is already set: $email"
+  show_turn git-author 'Your name on script changes' "${lines[@]}" "Press Enter on an empty line to skip this; $later."
+  if [ -z "$name" ]; then
+    ask 'Your full name (for example Jane Doe)'; name="$ANSWER"
+    [ -n "$name" ] || { echo_turn 'git author: skipped'; result "$item" skipped "no name entered; $later"; return; }
+  fi
+  if [ -z "$email" ]; then
+    for try in 1 2; do
+      ask 'Your work email'; email="$ANSWER"
+      if [ -z "$email" ] || looks_like_email "$email"; then break; fi
+      say "    That does not look like an email address (try $try of 2)." warn; email=''
+    done
+    [ -n "$email" ] || { echo_turn 'git author: skipped'; result "$item" skipped "no email entered; $later"; return; }
+  fi
+  if ! capture 30 git config --global user.name "$name" || ! capture 30 git config --global user.email "$email"; then
+    result "$item" failed "git config --global exit $RC: $(tail_text)"; return
+  fi
+  if [ "$(git_global user.name)" != "$name" ] || [ "$(git_global user.email)" != "$email" ]; then
+    result "$item" failed 'git config --global does not read back what was entered'; return
+  fi
+  echo_turn "git author: $name <$email>"
+  result "$item" installed "pushes will carry $name <$email> (git config --global)"
+}
+
+# ------------------------------------------------------------------ GitHub sign-in
+
+gh_signed_in() {
+  # True, with GH_LINE, when gh is signed in to github.com.
+  type -P gh >/dev/null || return 1
+  capture 30 gh auth status --hostname github.com || return 1
+  GH_LINE="$(printf '%s\n%s\n' "$OUT" "$ERR" | sed -n 's/^.*\(Logged in to .*\)$/\1/p' | head -n 1)"
+  [ -n "$GH_LINE" ] || GH_LINE='logged in to github.com'
+}
+
+wait_or_esc() {
+  # Waits for process $1 and returns its exit code. Esc gives up (STOPPED=1); so do 16 minutes, since
+  # GitHub's code lasts 15. Esc and not a letter: a code pasted here by mistake can hold any letter.
+  local end=$((SECONDS + 960)) key more
+  STOPPED=''
+  while kill -0 "$1" 2>/dev/null; do
+    if [ $SECONDS -gt $end ]; then break; fi
+    if IFS= read -r -s -n 1 -t 1 key </dev/tty 2>/dev/null; then
+      if [ "$key" = $'\033' ]; then
+        # An arrow key also starts with Esc, and brings more characters right behind it.
+        more=''; IFS= read -r -s -n 1 -t 1 more </dev/tty 2>/dev/null
+        case "$more" in
+          '['|O) IFS= read -r -s -n 1 -t 1 more </dev/tty 2>/dev/null ;;
+          *) STOPPED=1; break ;;
+        esac
+      fi
+    else
+      sleep 0.2
+    fi
+  done
+  if kill -0 "$1" 2>/dev/null; then kill_tree "$1"; fi
+  wait "$1" 2>/dev/null
+}
+
+github_step() {
+  local item='github login' url='https://github.com/login/device' args try choice='' pid code
+  local later='the public plugins install without it. To sign in later: run this script again'
+  say '[github login]' step
+  type -P gh >/dev/null || { result "$item" 'needs you' 'gh is not installed (see the gh item); run this script again once it is'; return; }
+  if gh_signed_in; then GITHUB_IN=1; result "$item" ok "$GH_LINE"; return; fi
+  if [ -n "$DRY_RUN" ]; then result "$item" 'would install' 'not signed in; would ask whether to sign in (gh auth login --web, then gh auth setup-git) or to skip'; return; fi
+  for try in 1 2 3; do
+    has_tty || break
+    show_turn github 'GitHub sign-in' \
+      "GitHub's own tool (gh) signs you in through your browser, so this computer can" \
+      'download plugins that live in private repositories.' \
+      '  - Press Enter to sign in (the usual way).' \
+      '  - No GitHub account, or you cannot sign in right now? Type S and press Enter.' \
+      '    The rest of the setup goes on, and the public plugins install without it.'
+    ask 'Press Enter to sign in (or type S to skip)' || { choice=''; break; }
+    case "$ANSWER" in
+      ''|[Yy]|[Yy][Ee][Ss]) choice=signin; break ;;
+      [Ss]) choice=skip; break ;;
+      *) say '    Type only S here, or press Enter alone.' warn; choice=skip ;;
+    esac
+  done
+  if [ -z "$choice" ]; then
+    result "$item" 'needs you' 'not signed in, and there is no terminal to answer in; run the script in Terminal, or run gh auth login yourself'; return
+  fi
+  if [ "$choice" = skip ]; then
+    echo_turn 'GitHub sign-in: skipped (run this script again to sign in)'
+    result "$item" skipped "you skipped it; $later"; return
+  fi
+  echo_turn 'GitHub sign-in: through the browser'
+  # gh runs with its keyboard closed: it then prints the code, asks nothing and waits for the
+  # approval. So this script opens the browser itself and keeps the keyboard, and Esc can stop it.
+  args=(auth login --hostname github.com --git-protocol https --web)
+  capture 30 gh auth login --help
+  case "$OUT$ERR" in *--clipboard*) args[${#args[@]}]=--clipboard ;; esac
+  echo
+  printf '%s\n' 'A one-time code appears below, and your browser opens on GitHub.' \
+    '  1. In the browser, sign in if asked, then enter the code (if a line below says it' \
+    '     was copied, paste it with Cmd+V) and approve.' \
+    '  2. Come back to this window: the script goes on by itself.' \
+    "No browser opened? Open $url yourself and enter the code there." \
+    'To give up, press Esc in this window: the setup goes on without GitHub.'
+  echo
+  log "running: gh ${args[*]} (stdin closed)"
+  gh "${args[@]}" </dev/null &
+  pid=$!; CHILD=$pid
+  sleep 2   # so the code shows before the browser covers this window
+  if kill -0 "$pid" 2>/dev/null; then open "$url" >/dev/null 2>&1 || log 'could not open the browser' warn; fi
+  wait_or_esc "$pid"; code=$?; CHILD=''
+  log "gh auth login: exit $code${STOPPED:+ (stopped: Esc pressed)}"
+  if ! gh_signed_in; then
+    if [ -n "$STOPPED" ]; then
+      echo_turn 'GitHub sign-in: skipped (run this script again to sign in)'
+      result "$item" skipped "you stopped the sign-in; $later"; return
+    fi
+    echo_turn 'GitHub: not signed in (run this script again to retry)'
+    result "$item" 'needs you' "gh auth login did not finish (exit $code); the public plugins install without it. Run this script again to retry"; return
+  fi
+  GITHUB_IN=1
+  echo_turn 'GitHub: signed in'
+  activity 'Letting git use your GitHub sign-in' 'a few seconds'
+  if ! capture 60 gh auth setup-git --hostname github.com; then
+    result "$item" failed "$GH_LINE, but gh auth setup-git failed (exit $RC): $(tail_text)"; return
+  fi
+  result "$item" installed "$GH_LINE (signed in; git uses the gh login)"
+}
+
+# ------------------------------------------------------------------ BlueStep sign-in
+
+b6p_check() {
+  # b6p's own answer: does the gateway take the token it holds? The token never passes through here.
+  # CHECK: ok | none | refused | unknown, and CHECK_WHY.
+  local flat reason missing
+  CHECK=unknown
+  activity 'Asking b6p whether the gateway takes its token' 'a few seconds'
+  capture 45 b6p --json auth status --check
+  log "b6p auth status --check: exit $RC $ERR"
+  flat="$(printf '%s' "$OUT" | tr -d ' \t\r\n')"
+  case "$flat" in *'"check":{'*) ;; *) CHECK_WHY="b6p gave no answer (exit $RC)"; return ;; esac
+  flat="${flat#*\"check\":}"
+  reason="$(printf '%s\n' "$flat" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
+  missing="$(printf '%s\n' "$flat" | sed -n 's/.*"missingScope":"\([^"]*\)".*/\1/p')"
+  case "$reason" in
+    token-missing) CHECK=none; CHECK_WHY='no token stored' ;;
+    unreachable) CHECK_WHY='the gateway could not be reached' ;;
+    token-invalid) CHECK=refused; CHECK_WHY="$reason" ;;
+    *)
+      # Another scope missing does not matter to the gateway: the MCP took the token.
+      case "$flat" in *'"mcp":true'*) CHECK=ok; CHECK_WHY='the gateway takes it'; return ;; esac
+      CHECK=refused; CHECK_WHY="${reason:-unknown}${missing:+ ($missing)}" ;;
+  esac
+}
+
+gateway_check() {
+  # gateway_check TOKEN -> GATE: ok | refused | unknown, and GATE_WHY. One MCP "initialize" call; the
+  # header goes to curl on its stdin, never in its arguments.
+  local body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bluestep-bootstrap","version":"'"$SCRIPT_VERSION"'"}}}'
+  activity 'Checking the token with the BlueStep gateway' 'a few seconds (up to 20)'
+  STDIN_TEXT="header = \"Authorization: Bearer $1\""
+  capture 30 curl -sS --max-time 20 -K - -o /dev/null -w '%{http_code}' -H 'Accept: application/json, text/event-stream' \
+    -H 'Content-Type: application/json' --data "$body" "$GATEWAY_URL"
+  GATE=unknown; GATE_WHY="HTTP $OUT"
+  case "$OUT" in 2??) GATE=ok ;; 401|403) GATE=refused ;; ''|000) GATE_WHY="${ERR:-no answer}" ;; esac
+}
+
+is_token() {
+  # The shape of a platform token. No quote or backslash, so it is safe inside curl's config line.
+  local re='^(b6p_[gt]_|b6pt_)[^[:space:]"\]+$'
+  [[ "$1" =~ $re ]]
+}
+
+b6p_store() {
+  # b6p_store TOKEN: hands it to b6p on stdin. False with FAIL set.
+  capture 60 b6p auth clear || { FAIL="b6p auth clear exit $RC: $(tail_text)"; return 1; }
+  STDIN_TEXT="$1"
+  capture 60 b6p auth set || { FAIL="b6p auth set exit $RC: $(tail_text)"; return 1; }
+  case "$OUT$ERR" in *'No changes made'*) FAIL='b6p kept its old token'; return 1 ;; esac
+}
+
+store_and_report() {
+  # store_and_report TOKEN WHERE-FROM, after gateway_check said ok or unknown. An unknown one is
+  # stored too: it cannot be judged, so it is kept rather than lost.
+  if ! b6p_store "$1"; then
+    if [ "$GATE" = ok ]; then result 'platform token' failed "the gateway accepted $2, but $FAIL"
+    else result 'platform token' failed "could not reach the gateway ($GATE_WHY), and $FAIL"; fi
+  elif [ "$GATE" = ok ]; then result 'platform token' installed "the gateway accepted $2; stored in b6p"
+  else result 'platform token' 'needs you' "could not reach the gateway ($GATEWAY_URL, $GATE_WHY) to check $2; stored in b6p unchecked, run b6p auth status --check later"; fi
+}
+
+token_step() {
+  # b6p's own store is the only place the token is kept. First choice: b6p's browser sign-in, where
+  # no token passes through this script. Second: a pasted token, checked before it is stored, so a
+  # refused one never replaces the one already there.
+  local item='platform token' stored='' choice='' try state='no token stored' code token lines
+  local again='run this script again, or run b6p auth login in your own terminal'
+  say '[platform token]' step
+  [ -f "$HOME/.b6p/secrets.enc" ] && stored=1
+  if [ -n "$DRY_RUN" ]; then
+    if [ -n "$stored" ]; then result "$item" ok 'b6p login file present; gateway not checked (dry run)'
+    else result "$item" 'would install' 'no b6p login file; would offer the browser sign-in (b6p auth login), or ask for a token and store it with b6p auth set'; fi
+    return
+  fi
+  type -P b6p >/dev/null || { result "$item" 'needs you' 'b6p is not installed (see the b6p item); run this script again once it is'; return; }
+  if [ -n "$stored" ]; then
+    b6p_check
+    case "$CHECK" in
+      ok) result "$item" ok 'b6p holds a token the gateway accepts'; return ;;
+      unknown) result "$item" 'needs you' "b6p holds a token, but it could not be checked ($CHECK_WHY); run b6p auth status --check later"; return ;;
+      none) say '    b6p has a login file but no token in it (signed out or cleared).'; stored='' ;;
+      refused)
+        say "    b6p's token was refused ($CHECK_WHY): it is expired, revoked, or lacks the mcp scope. A new one is needed." warn
+        state='the gateway refused the stored token' ;;
+    esac
+  fi
+  if is_token "$OLD_TOKEN"; then
+    gateway_check "$OLD_TOKEN"
+    if [ "$GATE" = ok ] || { [ "$GATE" = unknown ] && [ -z "$stored" ]; }; then store_and_report "$OLD_TOKEN" 'the token from B6PT_TOKEN'; return; fi
+    if [ "$GATE" = refused ]; then say "    the B6PT_TOKEN variable holds a token the gateway refuses ($GATE_WHY)." warn; fi
+  fi
+  has_tty || { result "$item" 'needs you' "$state, and there is no terminal to answer in; $again"; return; }
+
+  for try in 1 2 3; do
+    show_turn token 'BlueStep sign-in' \
+      'b6p signs you in to BlueStep through your browser. There is no token to create.' \
+      '  - Press Enter to sign in through the browser (the usual way).' \
+      '  - No browser on this computer? Type T and press Enter: the next question takes a' \
+      '    platform token you created.' \
+      '  - Type S and press Enter to skip this for now.'
+    choice=skip
+    ask 'Press Enter for the browser sign-in (or type T or S)' || break
+    case "$ANSWER" in '') choice=browser; break ;; [Tt]) choice=token; break ;; [Ss]) break ;; esac
+    add_secret "$ANSWER"; ANSWER=''
+    say '    Type only T or S here, or press Enter alone. A token goes in the next question (type T), where it stays hidden.' warn
+  done
+  if [ "$choice" = skip ]; then
+    echo_turn 'BlueStep sign-in: skipped (run this script again to add it)'
+    result "$item" 'needs you' "$state (sign-in skipped); $again"; return
+  fi
+  if [ "$choice" = browser ]; then
+    lines=('b6p signs you in now. Do this, in order:')
+    [ -n "$stored" ] && lines[1]='  0. If it first asks whether to sign in again or to replace the token it holds, choose Yes.'
+    show_turn token 'BlueStep sign-in' "${lines[@]}" \
+      '  1. It shows a one-time code and says "Press Enter": press Enter HERE (in this window).' \
+      '  2. A browser opens: enter the code there and allow the sign-in.' \
+      '  3. Come back to this window. If it asks "Set up git to use this token", choose Yes.' \
+      'If the browser cannot open, b6p prints the address: open it on any device and enter the code.'
+    echo
+    log 'running: b6p auth login'
+    b6p auth login </dev/tty; code=$?
+    log "b6p auth login: exit $code"
+    b6p_check
+    if [ "$CHECK" = ok ]; then
+      echo_turn 'BlueStep: signed in'
+      result "$item" installed 'signed in through the browser (b6p auth login); b6p holds a token the gateway accepts'; return
+    fi
+    if [ $code = 0 ] && [ "$CHECK" = unknown ]; then
+      echo_turn 'BlueStep: signed in (not checked yet)'
+      result "$item" 'needs you' "b6p auth login finished, but the token could not be checked ($CHECK_WHY); run b6p auth status --check later"; return
+    fi
+    echo_turn 'BlueStep: not signed in'
+    say "    The browser sign-in did not leave b6p with a token the gateway accepts (exit $code; check: $CHECK_WHY)." warn
+    say '    Next: paste a platform token instead, or press Enter there to skip and run this script again later.' warn
+  fi
+
+  for try in 1 2 3; do
+    # No token prefix with a character right behind it in these lines: redact would hide it.
+    show_turn token "Platform token$([ $try -gt 1 ] && echo " (try $try of 3)")" \
+      'Paste your BlueStep platform token (it starts with b6p_g_ or b6p_t_ and has no spaces).' \
+      'No token yet? This page says how to create one (pick the "b6p CLI" scopes):' \
+      "  $TOKEN_DOCS_URL" \
+      'What you paste does NOT show on screen. That is normal: paste it once (Cmd+V) and' \
+      'press Enter. Enter alone skips this for now.'
+    ask_secret 'Paste the token, then press Enter'
+    token="$ANSWER"; ANSWER=''
+    if [ -z "$token" ]; then
+      echo_turn 'platform token: skipped (run this script again to add it)'
+      result "$item" 'needs you' "$state (no token entered); $again"; return
+    fi
+    if ! is_token "$token"; then
+      say "    That does not look like a platform token: it starts with b6p_g_ or b6p_t_ and has no spaces (try $try of 3)." warn; continue
+    fi
+    echo_turn 'platform token: received (hidden); checking it next'
+    gateway_check "$token"
+    if [ "$GATE" != refused ]; then store_and_report "$token" 'the token you pasted'; return; fi
+    say "    The gateway refused that token ($GATE_WHY). Check that you copied all of it, or create a new one with the b6p CLI scope preset (it includes mcp)." warn
+    state='the gateway refused the token you pasted'
+  done
+  result "$item" 'needs you' "$state; nothing was saved; create a new one and run this script again"
+}
+
+cursor_token_step() {
+  # Cursor cannot ask b6p for the token, so it still reads B6PT_TOKEN, which this script never writes.
+  local item='cursor: gateway token' steps="set it yourself: bootstrap/README.md, section 'Cursor', then quit and reopen Cursor"
+  [ -n "$APP_CURSOR" ] || return 0
+  if [ -z "$OLD_TOKEN" ]; then
+    result "$item" 'needs you' "Cursor reads the platform token from the B6PT_TOKEN variable, which is not set and which this script does not write; $steps"; return
+  fi
+  if [ -n "$DRY_RUN" ]; then result "$item" ok 'B6PT_TOKEN is set for Cursor; gateway not checked (dry run)'; return; fi
+  GATE=refused; GATE_WHY='not a platform token'
+  if is_token "$OLD_TOKEN"; then gateway_check "$OLD_TOKEN"; fi
+  case "$GATE" in
+    ok) result "$item" ok 'B6PT_TOKEN is set for Cursor and the gateway accepts it' ;;
+    refused) result "$item" 'needs you' "the B6PT_TOKEN variable Cursor reads holds a token the gateway refuses ($GATE_WHY); put a token you created there instead (the browser sign-in's token stays inside b6p): $steps" ;;
+    *) result "$item" 'needs you' "could not reach the gateway ($GATE_WHY) to check the B6PT_TOKEN variable Cursor reads; run this script again later" ;;
+  esac
+}
+
+signin_steps() {
+  if [ -n "$SKIP_TOKEN" ]; then
+    say '[github login, platform token] skipped (--skip-token)' step
+    result 'github login' skipped '--skip-token'
+    result 'platform token' skipped '--skip-token'
+    return
+  fi
+  if [ -n "$SKIP_GITHUB" ]; then
+    say '[github login] skipped (--skip-github)' step
+    result 'github login' skipped '--skip-github; the public plugins install without it. To sign in later: run this script again without --skip-github'
+  else
+    github_step
+  fi
+  skip_turn github
+  # An app opened from the Dock reads launchctl's variables, not the shell's.
+  OLD_TOKEN="${B6PT_TOKEN:-$(launchctl getenv B6PT_TOKEN 2>/dev/null)}"
+  add_secret "$OLD_TOKEN"
+  token_step
+  skip_turn token
+  cursor_token_step
+}
+
+plan_turns() {
+  # The YOUR TURN blocks this run expects to show, from cheap read-only checks, so each block can say
+  # "n of N". A step that turns out not to need its question takes it off again.
+  PLANNED=' '
+  if [ -n "$DRY_RUN" ] || ! has_tty; then return; fi
+  if [ -z "$SKIP_GIT_AUTHOR" ]; then
+    find_tool git
+    if [ -n "$FOUND" ] && { [ -z "$(git_global user.name)" ] || [ -z "$(git_global user.email)" ]; }; then plan_turn git-author; fi
+  fi
+  if [ -z "$SKIP_TOKEN" ]; then
+    if [ -z "$SKIP_GITHUB" ] && type -P gh >/dev/null && ! gh_signed_in; then plan_turn github; fi
+    if [ ! -f "$HOME/.b6p/secrets.enc" ]; then plan_turn token; fi
+  fi
+  plan_turn next
+}
+
 # ------------------------------------------------------------------ report
 
 report() {
@@ -608,8 +1031,26 @@ report() {
 }
 
 show_next() {
+  # show_next HOW-MANY-ITEMS-NEED-A-LOOK
+  local lines
+  PLANNED=' '
+  lines=('The tools are set up. To start using them:'
+    '  1. Quit the app fully with Cmd+Q; closing the window is not enough.'
+    '     (Claude, Cursor or Codex: whichever you use.)'
+    '  2. Open the app again.'
+    '  3. Open your project folder in it.'
+    '  4. Type /b6p-setup and press Enter.')
+  [ "$1" -gt 0 ] && lines[${#lines[@]}]='First, look at the items above marked failed or needs you: their detail says what to do.'
+  show_turn next 'Restart the app' "${lines[@]}"
+  if [ -t 1 ]; then printf '\a'; fi
   echo
-  echo 'The tools are set up. To start using them, quit the app fully, open it again, and run /b6p-setup.'
+}
+
+clean_up() {
+  # On every way out, Ctrl+C included: no sign-in left waiting, the keyboard as it was, no temp files.
+  [ -n "$CHILD" ] && kill_tree "$CHILD"
+  [ -n "$TTY_STATE" ] && stty "$TTY_STATE" </dev/tty 2>/dev/null
+  rm -rf "$WORK"
 }
 
 # ------------------------------------------------------------------ main
@@ -644,7 +1085,8 @@ main() {
   fi
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/bluestep-bootstrap.XXXXXX")" || { echo 'Could not make a temporary folder.' >&2; return 1; }
   chmod 700 "$WORK"
-  trap 'rm -rf "$WORK"' EXIT
+  if has_tty; then TTY_STATE="$(stty -g </dev/tty 2>/dev/null)"; fi
+  trap clean_up EXIT
   trap 'exit 130' INT TERM
   if mkdir -p "$log_dir" 2>/dev/null; then
     LOG_FILE="$log_dir/$(date '+%Y%m%d-%H%M%S').log"
@@ -666,6 +1108,10 @@ main() {
   if ! load_versions; then say "Stopped: $FAIL" error; return 1; fi
 
   tools_step
+  plan_turns
+  git_author_step
+  skip_turn git-author
+  signin_steps
   report; code=$?
   return $code
 }

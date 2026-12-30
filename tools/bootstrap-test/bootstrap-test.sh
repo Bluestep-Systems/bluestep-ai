@@ -100,6 +100,26 @@ new_home() {
 run() { OUT="$(/bin/bash "$SCRIPT" "$@" 2>&1 </dev/null)"; CODE=$?; }
 tools_only() { run --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author "$@"; }
 
+drive() {
+  # drive 'text=>keys' ... -- [options]: the "curl | bash" form in a terminal, with someone answering.
+  local steps=()
+  while [ "$1" != -- ]; do steps[${#steps[@]}]="$1"; shift; done; shift
+  OUT="$(/usr/bin/python3 "$here/mac/tty-drive.py" "${steps[@]}" -- /bin/sh -c 's="$1"; shift; cat "$s" | /bin/bash -s -- "$@"' sh "$SCRIPT" --versions-file "$C/v.json" "$@" 2>&1)"; CODE=$?
+}
+have_tools() {
+  # Good copies of everything on the PATH, so a case about the later steps installs nothing.
+  printf '#!/bin/sh\n[ "$1" = --version ] && { echo v26.15.1; exit 0; }\nexec /usr/local/bin/node "$@"\n' | exe "$C/bin/node"
+  printf '#!/bin/sh\nexport GIT_EXEC_PATH=%s GIT_TEMPLATE_DIR=%s\nexec %s "$@"\n' "$FX/g/libexec/git-core" "$FX/g/share/git-core/templates" "$FX/g/bin/git" | exe "$C/bin/git"
+  exe "$C/bin/gh" < "$here/mac/fake-gh"; sed 's/FAKE_VERSION/1.14.0/' "$here/mac/fake-b6p" | exe "$C/bin/b6p"
+  printf '#!/bin/sh\necho 0.8.2\n' | exe "$C/bin/b6p-legacy"
+}
+have_author() { printf 'user.name=Jane Doe\nuser.email=jane@example.com\n' > "$H/.gitconfig-fake"; }
+no_token_anywhere() {
+  # no_token_anywhere TOKEN: not on screen, not in the log, not in any program's arguments.
+  hasnt "$1"
+  if grep -rqF -- "$1" "$H/.bluestep/bootstrap" "$STUB_LOG"; then fail "the token is in a log or an argument"; else pass 'the token is in no log and no argument'; fi
+}
+
 pass() { echo "ok   $CASE: $1"; }
 fail() { printf 'FAIL %s: %s\n' "$CASE" "$1"; printf '%s\n' "$OUT" | tail -n 45 | sed 's/^/     /'; echo "$CASE" >> "$WORK_ROOT/failed"; }
 code_is() { if [ "$CODE" = "$1" ]; then pass "exit $1"; else fail "exit $CODE, wanted $1"; fi; }
@@ -204,6 +224,89 @@ case_bash_user() {
   ok_if 'the block went to ~/.profile' grep -q '>>> BlueStep' "$H/.profile"; ok_if 'no ~/.bash_profile was made' [ ! -e "$H/.bash_profile" ]
 }
 case_from_tag() { run --skip-token --skip-plugins --skip-git-author --dry-run; has '/bootstrap-v'; has '/tool-versions.json'; code_is 0; }
+
+# ---------------------------------------------------------------- sign-ins
+
+case_signin_all() {
+  have_tools
+  drive 'Your full name=>Jane Doe' 'Your work email=>not-an-email' 'Your work email=>jane@example.com' 'Press Enter to sign in (=>' \
+    'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'
+  has 'YOUR TURN (1 of 4) - Your name'; has 'YOUR TURN (2 of 4) - GitHub'; has 'YOUR TURN (3 of 4) - BlueStep'; has 'YOUR TURN (4 of 4) - Restart the app'
+  has 'git author: installed - pushes will carry Jane Doe <jane@example.com>'
+  has 'github login: installed'; has 'platform token: installed - signed in through the browser'
+  no_log 'STDIN WAS OPEN'; no_log 'NO KEYBOARD'
+  ok_if 'the browser was opened on GitHub' grep -q '^open https://github.com/login/device' "$STUB_LOG"
+  ok_if 'git uses the gh login' grep -q '^gh auth setup-git' "$STUB_LOG"
+  # Again: nothing to ask.
+  drive -- --skip-plugins; code_is 0; has 'git author: ok'; has 'github login: ok'; has 'platform token: ok'; has 'YOUR TURN (1 of 1) - Restart'
+}
+case_signin_skips() {
+  have_tools
+  drive 'Your full name=>' 'Press Enter to sign in (=>x' 'Press Enter to sign in (=>s' 'Press Enter for the browser=>S' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has 'git author: skipped'; has 'github login: skipped - you skipped it'
+  has 'platform token: needs you - no token stored (sign-in skipped)'; no_log '^gh auth login --hostname'
+}
+case_github_esc() {
+  have_tools; have_author; export FAKE_GH=hang
+  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e\c' 'Press Enter for the browser=>s' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has 'github login: skipped - you stopped the sign-in'; has 'platform token: needs you'
+  if pgrep -f '^sleep 60' >/dev/null; then fail 'gh was left waiting'; else pass 'nothing is left waiting'; fi
+}
+case_github_arrow_key() {
+  have_tools; have_author; export FAKE_GH_SECONDS=6
+  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e[A\c' 'Press Enter for the browser=>s' -- --skip-plugins
+  code_is 0; has 'github login: installed'
+}
+case_paste_token() {
+  have_tools; have_author; touch "$H/.fake-gh-in"
+  drive 'Press Enter for the browser=>t' 'Paste the token, then=>hello-there' 'Paste the token, then=>b6p_g_refused1' 'Paste the token, then=>b6p_g_good12345' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has 'does not look like a platform token'; has 'The gateway refused that token (HTTP 401)'
+  has 'platform token: installed - the gateway accepted the token you pasted; stored in b6p'
+  no_token_anywhere good12345; no_token_anywhere refused1; no_token_anywhere hello-there
+  ok_if 'b6p has it' [ "$(cat "$H/.b6p/token")" = good ]
+}
+case_token_in_wrong_place() {
+  # Typed at the plain question it does show on screen, but it is never used, logged or passed on.
+  have_tools; have_author; touch "$H/.fake-gh-in"
+  drive 'Press Enter for the browser=>b6p_g_good777' 'Press Enter for the browser=>s' -- --skip-plugins
+  code_is 0; has 'Type only T or S here'
+  if grep -rqF good777 "$H/.bluestep/bootstrap" "$STUB_LOG"; then fail 'it was logged'; else pass 'it was not logged'; fi
+}
+case_browser_did_not_finish() {
+  have_tools; have_author; touch "$H/.fake-gh-in"; export FAKE_LOGIN=none
+  drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' 'Paste the token, then=>' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has 'BlueStep: not signed in'; has 'platform token: needs you - no token stored (no token entered)'
+}
+case_gateway_down() {
+  have_tools; have_author; touch "$H/.fake-gh-in"; export FAKE_GATEWAY=000
+  drive 'Press Enter for the browser=>t' 'Paste the token, then=>b6p_g_far999' -- --skip-plugins
+  code_is 0; has 'platform token: needs you - could not reach the gateway'; has 'stored in b6p unchecked'; no_token_anywhere far999
+}
+case_stored_tokens() {
+  have_tools; have_author; touch "$H/.fake-gh-in"; mkdir -p "$H/.b6p"; : > "$H/.b6p/secrets.enc"
+  echo good > "$H/.b6p/token"; drive -- --skip-plugins; has 'platform token: ok'
+  echo far > "$H/.b6p/token"; drive -- --skip-plugins; has 'platform token: needs you - b6p holds a token, but it could not be checked'
+  echo bad > "$H/.b6p/token"; drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --skip-plugins
+  has 'was refused (token-invalid)'; has 'platform token: installed'
+  rm "$H/.b6p/token"; drive 'Press Enter for the browser=>s' -- --skip-plugins; has 'no token in it'; code_is 0
+}
+case_old_variable() {
+  have_tools; have_author; touch "$H/.fake-gh-in"; export B6PT_TOKEN=b6p_g_good555
+  mkdir -p "$H/Applications/Cursor.app"
+  drive -- --skip-plugins; code_is 0; has 'platform token: installed - the gateway accepted the token from B6PT_TOKEN'
+  has 'cursor: gateway token: ok'; no_token_anywhere good555
+  export B6PT_TOKEN=''; drive -- --skip-plugins; has 'cursor: gateway token: needs you - Cursor reads the platform token'
+}
+case_no_terminal() {
+  have_tools; run --versions-file "$C/v.json" --skip-plugins; code_is 0
+  has 'git author: skipped - no one to ask'; has 'github login: needs you - not signed in, and there is no terminal'
+  has 'platform token: needs you - no token stored, and there is no terminal'
+}
+case_signin_dry_run() {
+  have_tools; run --versions-file "$C/v.json" --skip-plugins --dry-run; code_is 0
+  has 'git author: would install'; has 'github login: would install'; has 'platform token: would install'; no_log 'auth login'; no_log 'auth set'
+}
 
 # ---------------------------------------------------------------- run
 
