@@ -546,7 +546,8 @@ the field and everything it did on the legacy page are gone. Three shapes:
   built-in save leaves those values empty and skips those rules.
 
 **How to tell.** Probe, run by the agent from a tab (never component code): read the form's fields
-over `/gql`, `relateForm(id) { fields { __typename id label fieldControlType } }` (or with the
+over `/gql`, `relateForm(id: "<form id>", fieldCount: 500) { hasMoreFields fields { __typename id label fieldControlType } }`
+(without `fieldCount` it answers only the first 25 fields; G-179 has the next pages; or with the
 gateway's `describe_form`). Any
 `RelateMergeReportField` or `RelateStaticContentField` that is not hidden is one to open: open the
 same test entry on the legacy page and in BlueStep One side by side, and compare what each shows

@@ -14,7 +14,8 @@ A component's types are seven `.d.ts` files the running tenant generates and ser
   `node "${CLAUDE_PLUGIN_ROOT}/tools/fetch-types.mjs" --out <shared types folder>`. The host comes
   from `one.host` in `.claude/bluestep-one.json`. One shared folder beside the component repos serves them all.
 - **Every file is checked** by the script: it opens with a `/**` comment carrying `GENERATED`, and
-  has a top-level `export`. A wrong path answers **200 with the app's `index.html`**, and because
+  has a top-level `export`. A missing `/one/<name>.d.ts` answers 404 on a current host, but any other
+  wrong path, and an older host, answers **200 with the app's `index.html`**, and because
   `skipLibCheck` is on, that would turn into silent `any`. Never grep the body for `<html`: the ui
   types mention `HTMLElement`.
 - **A type error that says the host lost a member means your copy is stale.** Re-download before

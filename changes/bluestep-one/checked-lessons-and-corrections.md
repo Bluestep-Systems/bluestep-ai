@@ -10,8 +10,10 @@ section: Changed
   `imports` and `libraries` in `component.json`; a write can fail at once while offline with
   `whenOffline: "reject"`, and a
   screen can decide a version conflict itself with `onConflict: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
-  list and its options carry `sortOrder` (G-259, G-328); and going back to the built-in entry screen
-  keeps the settings the form owns. New: how to prove what a save stored (P-30), testing as a staff
+  list and its options carry `sortOrder` (G-259, G-328); going back to the built-in entry screen
+  keeps the settings the form owns; `save`, `create` and `submit` return the formulas' messages with
+  `warnings: true` (P-76); and the merge-report field check reads all of a form's fields, not the
+  first 25. New: how to prove what a save stored (P-30), testing as a staff
   user (G-193), Social Security Numbers (R-9), complete form fixtures (G-179), colour variables that
   are missing on the live page (G-152), dates in `RecordListPlaceholder` mock data (G-72), reserved
   file names on Windows (G-232), and more steps in the type, publish, live and design checks. If a
