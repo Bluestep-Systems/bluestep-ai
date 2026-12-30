@@ -92,6 +92,13 @@ mutation itself when the user asks for it. Start the script with the same senten
 Claude Code the plugin's `tab-guard` hook stops any script that holds a mutation and asks again,
 showing the script, so the comment is what the user reads there.
 
+**A save made by pressing the page's own button is a write too**, and it needs the same yes in chat
+first: the page sends the mutation, so the script shows none. Start that script with the same kind
+of comment ("// Saves: …"). The `tab-guard` hook asks when a script opens with a comment that says it
+saves, submits, signs or deletes, or clicks a control named Save, Submit, Sign or Delete. It does
+not see a click made with the browser's `computer` tool, nor a control with another name: there the
+yes in chat is the only check, so never tell the user that a card or a prompt will come.
+
 Write the mutation out in full in the script; never build it from pieces at run time, and never
 pass it through a page that runs code from its address, so what the user approved is what runs.
 

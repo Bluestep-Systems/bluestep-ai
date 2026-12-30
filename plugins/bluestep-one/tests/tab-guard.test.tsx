@@ -101,10 +101,10 @@ function world(
     const { Text } = $.ui.resolve(e)
     return <Text>app</Text>
   })
-  // The settings hooks: tab-guard.mjs and bluestep-tools' tab-guard.sh ask on every mutation, unless the mod left a ticket for this exact
+  // The settings hooks: tab-guard.mjs and bluestep-tools' tab-guard.sh ask on every change, unless the mod left a ticket for this exact
   // call. In a test nobody answers that ask, so the call ends there; `asks` records that it was put.
   on('classic.PreToolUse', (_, e) => {
-    if (!/mutation/.test(JSON.stringify(e))) return {}
+    if (!/mutation|\.click\(/.test(JSON.stringify(e))) return {}
     const ticket = `/tmp/someone/${TICKET_FOLDER}/${e.tool_use_id}`
     // The kit hands this hook the call as tool.call has it ({ tool, text, ... }), not the
     // tool_name / tool_input a settings hook reads on stdin; take either.
@@ -377,6 +377,24 @@ test('outside a project the mod shows no card, and the settings hook asks as bef
   expect(w.opened).toEqual([])
   expect(w.written.size).toBe(0)
   expect(w.asks).toEqual([ASK])
+})
+
+test('a script that presses the page\'s Save gets a card that shows the script; with no comment it goes back to Claude', async ($, on) => {
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }] })
+  const press = "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Save').click();"
+  expect((await $.tool.call({ tool: JS, text: press } as never)).deny).toBe(UNSAID)
+  expect(w.opened).toEqual([])
+  const call = $.tool.call({ tool: JS, text: SAID + press } as never)
+  await w.paneOpen
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^Saves a test row on the test record$/ })).toBeDefined()
+  await ui.press({ key: 'details' })
+  expect(await ui.findAll({ type: 'Code' })).toHaveLength(1)
+  await ui.press({ key: 'proceed' })
+  await call
+  expect(w.asks).toEqual([])
+  expect(w.ran).toEqual([JS])
+  await ui.unmount()
 })
 
 test('a changing script with no opening comment goes back to Claude, with no card and no ticket', async ($, on) => {

@@ -1,6 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { classify, fetchOrigins, mutationTexts } from "../lib/tab-script.mjs";
+
+// The same cases run against bluestep-tools' tab-guard.sh in tools/test-hooks.sh: keep them alike.
+const CLICK_SAVES = [
+  "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Save').click();",
+  'document.querySelector("[data-testid=save-button]")?.click()',
+  "const saveButton = document.querySelector('.primary');\nsaveButton.click();",
+  "[...document.querySelectorAll('button')].find(b => /^sign$/i.test(b.innerText)).click()",
+  "btn('Delete').dispatchEvent(new MouseEvent('click', { bubbles: true }))",
+  "document.querySelector('form').requestSubmit(document.querySelector('#submit'))",
+  "// Saves: a new entry on the test record\npressIt()",
+  "/* Deletes the test row */ go()",
+];
+const CLICK_READS = [
+  "document.querySelector('#row-1').click()",
+  "[...document.querySelectorAll('button')].find(b => b.innerText === 'Sign in').click()",
+  "seen.delete(id); delete window.uxc; tab.click()",
+  "document.body.innerText.includes('Saved') && next.click()",
+  "field('Signature').click()",
+  "[...document.querySelectorAll('button')].map(b => b.innerText === 'Save')",
+  "// Reads the open entry\ndocument.title",
+];
+
+test("classify: a script that saves by pressing the page's own control is a click", () => {
+  for (const script of CLICK_SAVES) assert.equal(classify(script), "click", script);
+  for (const script of CLICK_READS) assert.equal(classify(script), "none", script);
+  assert.equal(classify("save.click(); q('mutation { a }')"), "other");
+});
+
+test("the UX probe is a read", () => {
+  const probe = readFileSync(new URL("../../tools/ux-probe.js", import.meta.url), "utf8");
+  assert.equal(classify(probe), "none");
+});
 
 test("mutationTexts gives each mutation to its closing brace, quotes put back", () => {
   const script = 'const query = "mutation { saveRow(input: { name: \\"ZZ Test\\" }) { id } }"; fetch("/gql")';

@@ -2,11 +2,12 @@
 // (one file, lib/tab-script.mjs), plus what a settings hook cannot do. It ships in the plugin with
 // that hook and loads wherever mods are on.
 //
-// - tool.call on the browser script tools: a script with no mutation goes on untouched. Any other
-//   mutation in a script that does not open with a comment saying what it saves goes back to
+// - tool.call on the browser script tools: a script that changes nothing goes on untouched. One
+//   that changes data, by a mutation or by pressing the page's own Save, Submit, Sign or Delete
+//   control, and does not open with a comment saying what it saves goes back to
 //   Claude (UNSAID), with no card: a card that cannot say what it saves leaves the user to read
 //   GraphQL. A component's build or publish is no exception: those run through `b6p component`,
-//   so one sent from a tab is held like any other. A held mutation gets a pane (or, where no pane is placed, the band above the prompt) shows
+//   so one sent from a tab is held like any other. A held script gets a pane (or, where no pane is placed, the band above the prompt) shows
 //   what the script says it does, the site the tab is on, and Proceed / Cancel. In a session the
 //   app is not showing, the pane waits and is drawn when the user opens it. Where the session is
 //   also drawn somewhere the card does not reach (Remote Control from a phone or tablet, VS Code),
@@ -42,6 +43,8 @@ export const ASK_TEXT = 'This script would change data in BlueStep.'
 export const UNSAID =
   'Nothing ran. This script changes data in BlueStep, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again.'
 export const NOTIFY_TITLE = 'BlueStep One · Tab guard: a change is waiting for you'
+// How much of a script that saves by a click the card shows under Show details.
+const CLICK_MAX = 1500
 const HOLD_LIMIT_MS = 10 * 60 * 1000
 // The surfaces that draw the card. Any other attached surface (`mobile` under Remote Control,
 // `vscode`, a name unknown at compile time) may be where the user is answering, and it would never
@@ -175,7 +178,7 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
   const config = await loadConfig($)
   if (!config) return 'pass'
   const scripts = scriptsOf(tool, input) as string[]
-  const changing = scripts.filter((s) => (classify(s) as 'none' | 'other') !== 'none')
+  const changing = scripts.filter((s) => (classify(s) as 'none' | 'other' | 'click') !== 'none')
   if (changing.length === 0) return 'pass'
   const summaries = changing.map((s) => summaryOf(s) as string | undefined)
   // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
@@ -195,6 +198,8 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
     showDetails: false,
     mutations: scripts.flatMap((s) => mutationTexts(s) as string[]),
     values: scripts.flatMap((s) => variableTexts(s) as string[]),
+    // A script that saves by a click holds no mutation to show, so the card shows the script.
+    clicks: changing.filter((s) => classify(s) === 'click').map((s) => (s.length > CLICK_MAX ? s.slice(0, CLICK_MAX) + ' …' : s)),
     target: await targetOf($, server, input, scripts),
     where: 'pane',
   }
@@ -380,6 +385,13 @@ function drawCard(t: Table, card: TabGuardHeld, surface: string, toggleDetails: 
         ? card.mutations.map((m, i) => (
             <Box key={`m${i}`} marginTop={1}>
               <Code source={m} language="graphql" />
+            </Box>
+          ))
+        : null}
+      {card.showDetails
+        ? card.clicks.map((c, i) => (
+            <Box key={`c${i}`} marginTop={1}>
+              <Code source={c} language="js" />
             </Box>
           ))
         : null}

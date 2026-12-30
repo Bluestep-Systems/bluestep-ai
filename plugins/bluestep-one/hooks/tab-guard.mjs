@@ -1,15 +1,16 @@
 // PreToolUse on the browser script tools (the desktop app's built-in browser pane and Claude in
 // Chrome: javascript_tool, and browser_batch items that run one). Since release 26.10.21.02 the
 // gateway has no GraphQL tools, so GraphQL goes to /gql from a signed-in tab, and this hook guards
-// the mutations a tab would send:
-// - a script that holds no GraphQL mutation goes on as usual (reads, DOM checks);
-// - any mutation is put to the user ("ask"), in plain words: a tab may be signed in to any org,
+// the changes a script would make from a tab:
+// - a script that holds no GraphQL mutation and presses no Save, Submit, Sign or Delete control
+//   goes on as usual (reads, DOM checks, opening a page);
+// - any mutation, and any script that saves by pressing the page's own control, is put to the user ("ask"), in plain words: a tab may be signed in to any org,
 //   and the hook cannot see which, so only the user can tell a test save on a test org from a write
 //   to a real one. A component's build or publish is no exception: those run through
 //   `b6p component`, so one sent from a tab is asked like any other.
-// The check reads the script's text, so a mutation built at run time is not seen: it is a safety
-// net, not a wall. Does nothing outside a project (lib/config.mjs finds it); a project whose config
-// cannot be read is still a project, so every mutation is asked. The script
+// The check reads the script's text, so a mutation built at run time is not seen, nor a click made
+// with the browser's `computer` tool, which names no control: it is a safety net, not a wall. Does nothing outside a project (lib/config.mjs finds it); a project whose config
+// cannot be read is still a project, so every change is asked. The script
 // reading is in lib/tab-script.mjs, shared with the tab-guard mod (register.tsx): with mods on, the
 // mod holds the call first and shows a fuller card. When the user presses Proceed there, the mod
 // leaves a ticket for this exact call and this hook does not ask again. No ticket (mods off, no card, a failed mod) and this hook asks as it always did, so a
@@ -66,7 +67,7 @@ try {
   if (loaded.status !== "none" && input) {
     const scripts = scriptsOf(String(input.tool_name ?? ""), input.tool_input);
     const verdicts = scripts.map((s) => classify(s));
-    if (verdicts.includes("other") && !hasTicket(input, scripts)) {
+    if (verdicts.some((v) => v !== "none") && !hasTicket(input, scripts)) {
       // Short on purpose: the app's card shows about two lines of it. No org or record names: the
       // user need not know them. The mod's card title is this text's first sentence (ASK_TEXT in
       // register.tsx): keep them alike.

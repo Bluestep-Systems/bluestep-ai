@@ -30,10 +30,29 @@ export function scriptsOf(toolName, toolInput) {
   return [];
 }
 
-// "none" (no mutation) or "other" (any mutation). A component's build or publish is one like any
-// other: those run through `b6p component`, never from a tab.
+// A save made by pressing the page's own control: the page sends the mutation, so the script holds
+// none. Two signs, both read from the text: an opening comment that says the script saves, submits,
+// signs or deletes; or a click or submit in a script that names a Save, Submit, Sign or Delete
+// control. A camelCase name counts (saveButton); "Saved", "Signature", "Sign in" and code such as
+// `map.delete(` or `delete x` do not. Like MUTATION, a stray match only costs one question. Keep
+// these four in step with bluestep-tools' hooks/tab-guard.sh, which has them as grep patterns.
+const SIGN_IN = /[Ss]igns?[ _-]([Ii]n|[Oo]ut|[Uu]p)(?![A-Za-z])/g;
+const SAYS_SAVES = /^(saves?|submits?|signs?|deletes?)(?![a-z])/i;
+const PRESSES = /\.(click|submit|requestSubmit)(\?\.)?\s*\(|Event\(\s*["'`](click|submit)/;
+const SAVE_CONTROL =
+  /(^|[^A-Za-z]|\\[nrt])((save|submit|SAVE|SUBMIT|DELETE|SIGN)(?![a-z])|(delete|sign)(?![a-z (]))|(Save|Submit|Delete|Sign)(?![a-z])/;
+
+function pressesSave(script) {
+  const text = script.replace(SIGN_IN, "");
+  return SAYS_SAVES.test(summaryOf(text) ?? "") || (PRESSES.test(text) && SAVE_CONTROL.test(text));
+}
+
+// "none" (a read), "other" (any mutation) or "click" (no mutation, but it saves through the page's
+// own control). A component's build or publish is a mutation like any other: those run through
+// `b6p component`, never from a tab.
 export function classify(script) {
-  return script.search(MUTATION) === -1 ? "none" : "other";
+  if (script.search(MUTATION) !== -1) return "other";
+  return pressesSave(script) ? "click" : "none";
 }
 
 // Each mutation's text, from its keyword to the brace that closes its selection (or `max`
