@@ -1,0 +1,6 @@
+#!/bin/sh
+# /usr/bin/git. With FAKE_XCODE set it is Apple's working Git; without, the stub that opens the
+# installer window, which the bootstrap must never run: it leaves a mark the tests look for.
+if [ -n "${FAKE_XCODE:-}" ]; then exec "$FAKE_XCODE/usr/bin/git" "$@"; fi
+echo "STUB GIT WAS RUN: $*" >> "${STUB_LOG:-/tmp/stub.log}"
+echo 'xcode-select: note: No developer tools were found, requesting install.' >&2; exit 1

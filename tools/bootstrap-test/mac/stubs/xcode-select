@@ -1,0 +1,5 @@
+#!/bin/sh
+# xcode-select -p: prints the tools folder, or exits 2 when there is none (measured on a runner).
+[ "${1:-}" = -p ] || { echo "xcode-select stand-in: unexpected $*" >&2; exit 1; }
+if [ -n "${FAKE_XCODE:-}" ]; then echo "$FAKE_XCODE"; exit 0; fi
+echo 'xcode-select: error: Unable to get active developer directory.' >&2; exit 2
