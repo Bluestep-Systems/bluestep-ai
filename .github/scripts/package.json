@@ -1,0 +1,8 @@
+{
+  "name": "bluestep-ai-ci-scripts",
+  "private": true,
+  "description": "Pinned dependencies of the CI scripts in this folder (package-lock.json pins what they depend on too). Nothing here ships in a plugin.",
+  "dependencies": {
+    "js-yaml": "4.3.2"
+  }
+}

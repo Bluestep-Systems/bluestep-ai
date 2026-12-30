@@ -27,6 +27,7 @@
 # In the repo itself
 /.claude-plugin/                 @fchazarreta-bs @bblack-bluestep @Caffeine-01
 /.github/workflows/              @fchazarreta-bs @bblack-bluestep @Caffeine-01
+/.github/scripts/                @fchazarreta-bs @bblack-bluestep @Caffeine-01
 /tools/                          @fchazarreta-bs @bblack-bluestep @Caffeine-01
 /bootstrap/                      @fchazarreta-bs @bblack-bluestep @Caffeine-01
 /.claude/                        @fchazarreta-bs @bblack-bluestep @Caffeine-01

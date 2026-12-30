@@ -2,10 +2,10 @@
 # bluestep-ai CI
 # ============================================================================
 # Purpose: Validate the plugins on pull requests and pushes to the default
-#          branch. bluestep-ai has no dependencies and no build/test suite,
-#          so nothing is installed: the validate job checks the plugin
-#          manifests and the marketplace on every Node in the matrix. No
-#          secrets.
+#          branch. What ships has no dependencies and no build; only the
+#          frontmatter job installs one, a pinned YAML parser. The validate
+#          job checks the plugin manifests and the marketplace on every Node
+#          in the matrix. No secrets.
 #          The cross-tool-drift job regenerates the committed Cursor/Codex
 #          output and fails if it doesn't match what's checked in.
 #          The tool-versions job checks the bootstrap's versions file.
@@ -13,6 +13,8 @@
 #          stream; bootstrap-smoke runs the scripts on GitHub's Windows and
 #          macOS runners when a PR touches them or the versions file.
 #          The node-tests job runs the plugins' own Node tests (node --test).
+#          The frontmatter job parses every agent, skill and command; the
+#          content job warns on added lines that look like private details.
 # ============================================================================
 
 name: CI
@@ -396,7 +398,64 @@ jobs:
           node-version: '22'
 
       - name: Run plugin Node tests
-        run: node --test "plugins/*/hooks/**/*.test.mjs" "plugins/*/tools/**/*.test.mjs" "tools/release/*.test.mjs"
+        run: node --test "plugins/*/hooks/**/*.test.mjs" "plugins/*/tools/**/*.test.mjs" "tools/release/*.test.mjs" ".github/scripts/check-content.test.mjs"
+
+  # The frontmatter of every agent, skill and command parses with a strict YAML
+  # parser, a skill's name is its folder, and its description is within the
+  # Agent Skills limit. validate-strict is not enough: Claude Code recovers from
+  # some frontmatter that is not YAML, and whether it recovers depends on line
+  # endings, so it can pass here on a file that loads broken on Windows. js-yaml
+  # and what it depends on are pinned by .github/scripts/package-lock.json.
+  frontmatter:
+    name: Frontmatter check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install js-yaml (pinned by the lockfile)
+        run: npm ci --ignore-scripts --prefix .github/scripts
+
+      # Here and not in node-tests: this test needs js-yaml.
+      - name: Test the check
+        run: node --test .github/scripts/check-frontmatter.test.mjs
+
+      - name: Check agent, skill and command frontmatter
+        run: node .github/scripts/check-frontmatter.cjs
+
+  # Warns, and stays green, when a line the PR adds looks like something this
+  # public repo must not hold: an organization or record id, a customer site, an
+  # email, a path on someone's machine. It prints the file, the line and the
+  # kind, never the text, because this log is public. It cannot find names of
+  # customers or people; that is on the reviewer's checklist (CONTRIBUTING.md).
+  content:
+    name: Content check
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # need base + head to find the lines the PR adds
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Look for private details in the added lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/check-content.mjs --base "$BASE_SHA" --head "$HEAD_SHA"
 
   # Release-notes gate, one stream per plugin: a PR that changes
   # plugins/<name>/** (except that plugin's CHANGELOG.md) must carry a change

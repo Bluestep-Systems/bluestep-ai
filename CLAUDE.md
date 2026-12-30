@@ -108,16 +108,16 @@ conversationally.
 
 ## Editing the plugins
 
-- Skills are `plugins/<name>/skills/<skill>/SKILL.md`, verbatim markdown, bundled resources
-  referenced via `${CLAUDE_PLUGIN_ROOT}`. Subagents are `plugins/<name>/agents/<agent>.md` with
-  `name`/`description`/`tools` frontmatter and an optional generic `model` alias.
-- Platform facts go in the public BlueStep Docs, not the plugin.
+The rules for any plugin, skill, subagent or hook are in the BlueStep Docs:
+[Write your own plugin](https://gateway.bluestep.net/support/docs/building/ai-dev-kit/write-your-own-plugin).
+Read it before you write or change one. Below is only what is particular to this repo.
+
+- Skills are verbatim markdown. A subagent's optional `model` is a generic alias, never a dated id.
+- For platform facts, which go in the Docs,
   `plugins/bluestep-tools/skills/bluestep-reference/` says where to read them and keeps only what
   the Docs lack; a file added there needs its line in part 6 of its `SKILL.md`. **Every committed reference file is
   category-level only** — no literal customer names, org subdomains, file IDs, employee names,
   domain/sector terms, or business figures. → `content-sanitization-for-public-tooling.md`
-- Skills and agents point at the BlueStep Docs (or the reference's remaining files) rather than
-  restating platform rules.
 - After any change under `plugins/**` or the emitter, **run `npm run gen`** and commit the
   regenerated output. It runs natively from PowerShell or Git Bash on this checkout (LF via
   `.gitattributes`); no WSL.
@@ -134,7 +134,9 @@ conversationally.
 `npm run test:hooks` (the hook harness) and `npm run gen:check` (generator self-test and lint;
 it prints its `FAIL` lines on stderr, so never judge it with stderr dropped: keep `2>&1` and check
 the exit code) run by hand and in CI's `cross-tool-drift` job, next to the drift diff; the `node-tests` job runs
-the `*.test.mjs` files under `plugins/*/hooks/` and `plugins/*/tools/`. By hand: add the in-repo marketplace, install the plugins into a scratch
+the `*.test.mjs` files under `plugins/*/hooks/` and `plugins/*/tools/`. `.github/scripts/` holds two more
+checks: `check-frontmatter.cjs` (the same file in bluestep-ai-internal; change both) and
+`check-content.mjs`, which only warns. By hand: add the in-repo marketplace, install the plugins into a scratch
 project, and confirm the skills appear, the Edit/Write guardrail hooks fire, and
 `bluestep-reference` sends the agent to the Docs; then `/b6p-setup` in a scratch dir writes the root
 files and a plugin-enabling `.claude/settings.json` with no hooks block.
