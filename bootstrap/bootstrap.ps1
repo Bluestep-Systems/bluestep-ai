@@ -1385,7 +1385,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             if ($answer -eq '') { Write-TurnEcho 'BlueStep sign-in: through the browser'; return 'browser' }
             if ($answer -ieq 't') { Write-TurnEcho 'BlueStep sign-in: a platform token, asked for next'; return 'token' }
             if ($answer -ieq 's') { Write-TurnEcho 'BlueStep sign-in: skipped (run this script again to add it)'; return 'skip' }
-            Register-Secret $answer
+            # Something this long is a token pasted in the wrong place. A short word is not: hiding
+            # "skip" would hide it in every line after this one.
+            if ($answer.Length -ge 12) { Register-Secret $answer }
             $answer = $null
             Say '    Type only T or S here, or press Enter alone. A token goes in the next question (type T), where it stays hidden.' 'warn'
         }
@@ -2560,7 +2562,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 if ($lacks) { $plan.Add('phi-guard') }
             }
             $ot = Get-JsonProp $versions.plugins 'one-tools'
-            if ($staff -and -not $OneTools -and $claudeHere -and $ot -and $ot.id -and -not ($cst -and $cst.Installed[[string]$ot.id])) { $plan.Add('one-tools') }
+            # Asked only with a GitHub sign-in, so not when that step is skipped and there is none.
+            $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $ghPossible = -not ($SkipGitHub -or $SkipToken) -or ($gh -and (Get-GhStatus $gh.Source).LoggedIn)
+            if ($staff -and $ghPossible -and -not $OneTools -and $claudeHere -and $ot -and $ot.id -and -not ($cst -and $cst.Installed[[string]$ot.id])) { $plan.Add('one-tools') }
             # Asked only when one-tools is not chosen; a yes to one-tools drops it again (Skip-Turn).
             $bo = Get-JsonProp $versions.plugins 'bluestep-one'
             $otHave = [bool]($ot -and $ot.id -and $cst -and $cst.Installed[[string]$ot.id])

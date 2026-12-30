@@ -22,7 +22,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "::error title=macOS bootstrap::$1"; failed=1; }
 
 prepare() {
-  local d repo
+  local d repo found
   repo="$(cd "$(dirname "$0")/../.." && pwd)"
   # The password is random and never used: the runner's admin switches to this user with sudo.
   sudo sysadminctl -addUser $USER_NAME -fullName 'BS Test' -password "$(openssl rand -hex 16)" -shell /bin/zsh >/dev/null 2>&1
@@ -33,6 +33,13 @@ prepare() {
     if [ -e "$d" ]; then sudo mv "$d" "$d.hidden"; fi
   done
   sudo rm -f /var/db/xcode_select_link
+  # The runner's Homebrew tools reach every login shell through /etc/paths and /etc/paths.d.
+  sudo rm -f /etc/paths.d/*omebrew*
+  for d in node npm npx git gh b6p claude; do
+    if [ -e "/usr/local/bin/$d" ] || [ -L "/usr/local/bin/$d" ]; then sudo mv "/usr/local/bin/$d" "/usr/local/bin/$d.hidden"; fi
+  done
+  found="$(as_user /bin/zsh -l -c 'whence -p node npm gh b6p claude; whence -p git | grep -vx /usr/bin/git')"
+  if [ -n "$found" ]; then bad "a new Terminal still finds the runner's own tools: $(echo $found)"; exit 1; fi
   mkdir -p "$SHARE/tools"
   cp -R "$repo/bootstrap" "$SHARE/"
   cp -R "$repo/tools/bootstrap-test" "$SHARE/tools/"
@@ -40,11 +47,12 @@ prepare() {
   chmod -R a+rX "$SHARE"
 }
 
-run_as_user() {
+# as_user CMD...: as the test user, with the environment a new Mac gives.
+as_user() {
   local home
   home="$(dscl . -read /Users/$USER_NAME NFSHomeDirectory | awk '{ print $2 }')"
   cd / && sudo -u $USER_NAME env -i HOME="$home" USER=$USER_NAME LOGNAME=$USER_NAME SHELL=/bin/zsh TERM=dumb LANG=en_US.UTF-8 \
-    PATH=/usr/bin:/bin:/usr/sbin:/sbin GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted /bin/bash "$SHARE/tools/bootstrap-test/macos-smoke.sh" user
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted "$@"
 }
 
 bootstrap() {
@@ -120,4 +128,4 @@ user() {
   exit $failed
 }
 
-case "${1:-}" in prepare) prepare ;; run) run_as_user ;; user) user ;; *) echo 'usage: macos-smoke.sh prepare|run|user'; exit 2 ;; esac
+case "${1:-}" in prepare) prepare ;; run) as_user /bin/bash "$SHARE/tools/bootstrap-test/macos-smoke.sh" user ;; user) user ;; *) echo 'usage: macos-smoke.sh prepare|run|user'; exit 2 ;; esac

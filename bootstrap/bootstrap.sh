@@ -48,7 +48,7 @@ OPT_PHI_GUARD='' OPT_ONE_TOOLS='' OPT_BLUESTEP_ONE='' NO_OPT_INS='' STAFF=''
 LOG_FILE='' WORK='' VF='' PAIR=''
 R_ITEM=(); R_STATUS=(); R_DETAIL=()
 SECRETS=()
-PLANNED=' ' TURN_USED=0 TURN_LAST='' OLD_TOKEN='' GITHUB_IN='' CHILD='' TTY_STATE=''
+PLANNED=' ' TURN_USED=0 TURN_LAST='' OLD_TOKEN='' GITHUB_IN='' TTY_STATE=''
 HELPER='' HELPER_WHY='' LACKS=' ' FLAGS=' ' PHI_LACKS='' PHI_YES='' PHI_HOW='' ONE_YES='' CHOICES=()
 APP_CLAUDE_CLI='' APP_CLAUDE='' APP_CURSOR='' APP_CODEX=''
 C_RED='' C_GREEN='' C_YELLOW='' C_CYAN='' C_DIM='' C_TURN='' C_OFF=''
@@ -209,9 +209,14 @@ test_copy() {
 
 profile_file() {
   # The file a new Terminal window of this user's shell reads at login.
+  local f
   case "${SHELL:-/bin/zsh}" in
     */bash)
-      if [ -e "$HOME/.bash_profile" ] || [ ! -e "$HOME/.profile" ]; then echo "$HOME/.bash_profile"; else echo "$HOME/.profile"; fi ;;
+      # bash reads the first of these that exists, so a new one would hide the user's own.
+      for f in .bash_profile .bash_login .profile; do
+        if [ -e "$HOME/$f" ]; then echo "$HOME/$f"; return; fi
+      done
+      echo "$HOME/.bash_profile" ;;
     *) echo "${ZDOTDIR:-$HOME}/.zprofile" ;;
   esac
 }
@@ -396,6 +401,10 @@ install_files() {
     # "npm install -g" goes to ~/.local, not into this folder, which the next update replaces.
     printf '%s\n' 'prefix=${HOME}/.local' > "$root/lib/node_modules/npm/npmrc"
   fi
+  # It must run here before it replaces a copy that works (security software can block a program).
+  if ! test_copy "$root/${EXE_IN#/}"; then
+    BLOCKED=1; FAIL="$tool $version does not run on this Mac ($T_NOTE)"; rm -rf "$dl" "$stage"; return 1
+  fi
   swap_in "$root" "$TOOLS/$tool" || rc=1
   rm -rf "$dl" "$stage"
   return $rc
@@ -530,10 +539,12 @@ tool_step() {
     if [ -n "$update_from" ]; then result "$tool" 'would update' "$update_from -> $pinned"; else result "$tool" 'would install' "$pinned ($why)"; fi
     return
   fi
-  SWAP_FAILED=''; FAIL=''
+  SWAP_FAILED=''; BLOCKED=''; FAIL=''
   if ! install_files "$tool" "$key" "$pinned"; then
     if [ -n "$update_from" ] && [ -n "$SWAP_FAILED" ]; then
       result "$tool" 'needs you' "$update_from is still there and works, but it could not be replaced with $pinned ($FAIL). Quit Claude, Cursor and Codex fully and run this script again"
+    elif [ -n "$BLOCKED" ]; then
+      result "$tool" 'needs IT' "$FAIL; ${update_from:+$update_from is still there and works; }ask IT whether programs may run from $TOOLS"
     else
       result "$tool" failed "$FAIL"
     fi
@@ -546,7 +557,12 @@ tool_step() {
 tools_step() {
   local t d
   if [ -z "$DRY_RUN" ]; then
-    for d in "$TOOLS"/*.old-* "$TOOLS"/.download.* "$TOOLS"/.staging.*; do [ -e "$d" ] && rm -rf "$d"; done
+    # What a run that was cut short left. An old copy with no new one in its place goes back.
+    for d in "$TOOLS"/*.old-*; do
+      [ -e "$d" ] || continue
+      if [ -e "${d%.old-*}" ]; then rm -rf "$d"; else mv "$d" "${d%.old-*}"; fi
+    done
+    for d in "$TOOLS"/.download.* "$TOOLS"/.staging.*; do [ -e "$d" ] && rm -rf "$d"; done
   fi
   # Node first: the plugins' guardrail hooks and the plugin step need it.
   for t in node git gh b6p b6p-legacy claude; do
@@ -775,10 +791,10 @@ github_step() {
   echo
   log "running: gh ${args[*]} (stdin closed)"
   gh "${args[@]}" </dev/null &
-  pid=$!; CHILD=$pid
+  pid=$!
   sleep 2   # so the code shows before the browser covers this window
   if kill -0 "$pid" 2>/dev/null; then open "$url" >/dev/null 2>&1 || log 'could not open the browser' warn; fi
-  wait_or_esc "$pid"; code=$?; CHILD=''
+  wait_or_esc "$pid"; code=$?
   log "gh auth login: exit $code${STOPPED:+ (stopped: Esc pressed)}"
   if ! gh_signed_in; then
     if [ -n "$STOPPED" ]; then
@@ -901,7 +917,10 @@ token_step() {
     choice=skip
     ask 'Press Enter for the browser sign-in (or type T or S)' || break
     case "$ANSWER" in '') choice=browser; break ;; [Tt]) choice=token; break ;; [Ss]) break ;; esac
-    add_secret "$ANSWER"; ANSWER=''
+    # Something this long is a token pasted in the wrong place. A short word is not: hiding "skip"
+    # would hide it in every line after this one.
+    [ "${#ANSWER}" -ge 12 ] && add_secret "$ANSWER"
+    ANSWER=''
     say '    Type only T or S here, or press Enter alone. A token goes in the next question (type T), where it stays hidden.' warn
   done
   if [ "$choice" = skip ]; then
@@ -993,12 +1012,16 @@ signin_steps() {
     github_step
   fi
   skip_turn github
-  # An app opened from the Dock reads launchctl's variables, not the shell's.
-  OLD_TOKEN="${B6PT_TOKEN:-$(launchctl getenv B6PT_TOKEN 2>/dev/null)}"
+  OLD_TOKEN="$(old_variable)"
   add_secret "$OLD_TOKEN"
   token_step
   skip_turn token
   cursor_token_step
+}
+
+old_variable() {
+  # An app opened from the Dock reads launchctl's variables, not the shell's.
+  printf '%s' "${B6PT_TOKEN:-$(launchctl getenv B6PT_TOKEN 2>/dev/null)}"
 }
 
 plan_turns() {
@@ -1012,7 +1035,7 @@ plan_turns() {
   fi
   if [ -z "$SKIP_TOKEN" ]; then
     if [ -n "$STAFF" ] && [ -z "$SKIP_GITHUB" ] && type -P gh >/dev/null && ! gh_signed_in; then plan_turn github; fi
-    if [ ! -f "$HOME/.b6p/secrets.enc" ]; then plan_turn token; fi
+    if [ ! -f "$HOME/.b6p/secrets.enc" ] && [ -z "$(old_variable)" ]; then plan_turn token; fi
   fi
   plan_opt_ins
   plan_turn next
@@ -1101,7 +1124,9 @@ plan_opt_ins() {
   if [ -n "$APP_CURSOR" ] && ! cursor_has phi-guard; then PHI_LACKS=1; fi
   if [ -n "$DRY_RUN$NO_OPT_INS" ] || ! has_tty; then return; fi
   if [ -n "$PHI_LACKS" ] && [ -z "$OPT_PHI_GUARD" ]; then plan_turn phi-guard; fi
-  if [ -n "$STAFF" ] && [ -z "$OPT_ONE_TOOLS" ] && has_word "$LACKS" one-tools; then plan_turn one-tools; fi
+  # one-tools is asked only with a GitHub sign-in, so not when that step is skipped and there is none.
+  if [ -n "$STAFF" ] && [ -z "$OPT_ONE_TOOLS" ] && has_word "$LACKS" one-tools &&
+    { [ -z "$SKIP_GITHUB$SKIP_TOKEN" ] || gh_signed_in; }; then plan_turn one-tools; fi
   if [ -z "$OPT_ONE_TOOLS$OPT_BLUESTEP_ONE" ] && has_word "$LACKS" bluestep-one; then plan_turn bluestep-one; fi
 }
 
@@ -1312,7 +1337,9 @@ show_next() {
 
 clean_up() {
   # On every way out, Ctrl+C included: no sign-in left waiting, the keyboard as it was, no temp files.
-  [ -n "$CHILD" ] && kill_tree "$CHILD"
+  # Programs in the background ignore Ctrl+C, so each one is ended here.
+  local c
+  for c in $(pgrep -P $$ 2>/dev/null); do kill_tree "$c"; done
   [ -n "$TTY_STATE" ] && stty "$TTY_STATE" </dev/tty 2>/dev/null
   rm -rf "$WORK"
 }

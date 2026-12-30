@@ -194,6 +194,35 @@ EOF
   tools_only; code_is 0; has 'node: needs you - 24.1.0 is still there and works'
   ok_if 'the old Node still runs' [ "$("$H/.bluestep/bin/node" --version)" = v24.1.0 ]
 }
+case_blocked_update() {
+  # The new Node does not start: the one that works must still be there.
+  cp "$FX/v-old.json" "$C/v.json"; tools_only
+  mkdir -p "$C/n/node-v26.15.1-darwin-arm64/bin"; printf '#!/bin/sh\necho killed >&2; exit 137\n' | exe "$C/n/node-v26.15.1-darwin-arm64/bin/node"
+  mkdir "$C/www"; cp "$FX/www/"* "$C/www/"; tar -czf "$C/www/node-26.15.1.tar.gz" -C "$C/n" .
+  export WWW="$C/www"
+  sed "s/$(shasum -a 256 "$FX/www/node-26.15.1.tar.gz" | cut -d' ' -f1)/$(shasum -a 256 "$C/www/node-26.15.1.tar.gz" | cut -d' ' -f1)/" "$FX/v-new.json" > "$C/v.json"
+  tools_only; has 'node: needs IT - node 26.15.1 does not run on this Mac'; has '24.1.0 is still there and works'
+  ok_if 'the old Node still runs' [ "$("$H/.bluestep/bin/node" --version)" = v24.1.0 ]
+}
+case_cut_short_swap() {
+  # A run that died between the two moves left the only good copy aside, and now there is no network.
+  tools_only; mv "$H/.bluestep/tools/node" "$H/.bluestep/tools/node.old-20260101000000"; export WWW="$C/none"
+  tools_only; code_is 0; has 'node: ok - 26.15.1'
+}
+case_interrupted() {
+  # Ctrl+C (TERM here: bash ignores INT for a program started with &) leaves no download running.
+  exe "$C/bin/curl" <<'EOF'
+#!/bin/sh
+case "$*" in *node-*) echo $$ > "$STUB_LOG.pid"; exec sleep 120 ;; esac
+exec "$(dirname "$WWW")/stubs/curl" "$@"
+EOF
+  /bin/bash "$SCRIPT" --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author > "$C/out" 2>&1 </dev/null &
+  local pid=$! i=0
+  while [ ! -s "$STUB_LOG.pid" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  kill -TERM $pid; wait $pid; CODE=$?; OUT="$(cat "$C/out")"; sleep 0.3
+  code_is 130; ok_if 'the download was running' [ -s "$STUB_LOG.pid" ]
+  if kill -0 "$(cat "$STUB_LOG.pid")" 2>/dev/null; then fail 'the download still runs'; else pass 'the download was stopped'; fi
+}
 case_keeps_good_tools() {
   printf '#!/bin/sh\necho v24.9.0\n' | exe "$C/bin/node"; tools_only; code_is 0
   has "node: ok - 24.9.0 at $C/bin/node"; ok_if 'it is not shadowed by a link' [ ! -e "$H/.bluestep/bin/node" ]
@@ -222,6 +251,10 @@ case_read_only_profile() {
 case_bash_user() {
   export SHELL=/bin/bash; echo '# mine' > "$H/.profile"; tools_only; code_is 0; has 'node: installed'
   ok_if 'the block went to ~/.profile' grep -q '>>> BlueStep' "$H/.profile"; ok_if 'no ~/.bash_profile was made' [ ! -e "$H/.bash_profile" ]
+}
+case_bash_login_user() {
+  export SHELL=/bin/bash; echo '# mine' > "$H/.bash_login"; echo '# other' > "$H/.profile"; tools_only; code_is 0
+  ok_if 'the block went to ~/.bash_login' grep -q '>>> BlueStep' "$H/.bash_login"; ok_if 'no ~/.bash_profile was made' [ ! -e "$H/.bash_profile" ]
 }
 case_from_tag() { run --skip-token --skip-plugins --skip-git-author --dry-run; has '/bootstrap-v'; has '/tool-versions.json'; code_is 0; }
 
@@ -255,6 +288,11 @@ case_signin_skips() {
   drive 'Your full name=>' 'Press Enter to sign in (=>x' 'Press Enter to sign in (=>s' 'Press Enter for the browser=>S' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'; has 'git author: skipped'; has 'github login: skipped - you skipped it'
   has 'platform token: needs you - no token stored (sign-in skipped)'; no_log '^gh auth login --hostname'
+}
+case_mistyped_word() {
+  have_tools; have_author; touch "$H/.fake-gh-in"
+  drive 'Press Enter for the browser=>skip' 'Press Enter for the browser=>s' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has '(sign-in skipped)'; hasnt '[redacted]'
 }
 case_github_esc() {
   have_tools; have_author; export FAKE_GH=hang
@@ -304,6 +342,7 @@ case_old_variable() {
   have_tools; have_author; touch "$H/.fake-gh-in"; export B6PT_TOKEN=b6p_g_good555
   mkdir -p "$H/Applications/Cursor.app"
   drive -- --internal --skip-plugins; code_is 0; has 'platform token: installed - the gateway accepted the token from B6PT_TOKEN'
+  has 'YOUR TURN (1 of 1) - Restart'
   has 'cursor: gateway token: ok'; no_token_anywhere good555
   export B6PT_TOKEN=''; drive -- --internal --skip-plugins; has 'cursor: gateway token: needs you - Cursor reads the platform token'
 }

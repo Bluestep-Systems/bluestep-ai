@@ -144,7 +144,7 @@ form, use this shape instead (a plain `| iex` cannot take options):
 | Option | What it does |
 | --- | --- |
 | `-DryRun` | Only looks and tells you what it would do. Downloads nothing, asks nothing, changes nothing (it writes only its log file). |
-| `-Internal` | For BlueStep staff: also installs the GitHub CLI (`gh`), signs you in to GitHub in your browser, and asks about `one-tools`. Without it the script never mentions GitHub. |
+| `-Internal` | For BlueStep staff: also installs the GitHub CLI (`gh`), signs you in to GitHub in your browser, and asks about `one-tools`. Without it there is no GitHub sign-in. |
 | `-SkipToken` | Skips the BlueStep sign-in (the platform token), and with `-Internal` the GitHub one too. |
 | `-SkipGitHub` | With `-Internal`: skips only the GitHub sign-in; `one-tools` is then not offered. Without `-Internal` there is nothing to skip. |
 | `-SkipGitAuthor` | Does not ask for your name and work email. The script also skips that question by itself when no one can answer it (for example in an automated run). |
