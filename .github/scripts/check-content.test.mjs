@@ -59,7 +59,7 @@ test('one line can hold several kinds, each named once', () => {
 test('a very long line does not hang it', () => {
   const start = Date.now();
   for (const c of ['a', '.', '/', '1', 'a.', 'a@', 'U1', '\\']) kindsIn(c.repeat(1_000_000 / c.length));
-  for (const head of ['/home/a', 'C:\\Users\\a', 'C--Users-a']) kindsIn(`${head}${'.'.repeat(1_000_000)}b`);
+  for (const head of ['/home/', 'C:\\Users\\', 'C--Users-']) kindsIn(`${head}a${'.'.repeat(1_000_000)}b`);
   assert.ok(Date.now() - start < 5000);
 });
 
