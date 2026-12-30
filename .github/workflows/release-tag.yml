@@ -365,21 +365,27 @@ jobs:
             if [ -n "${h_sh:-}" ]; then
               cat <<NOTES
 
-          ## macOS and Linux (bash)
+          ## Mac (Terminal)
 
-          One-liner:
+          One-liner. It has no version in it: it runs the newest published bootstrap, which is this one until a newer Release exists:
 
           \`\`\`bash
-          curl -fsSL $url_sh | bash
+          curl -fsSL $BS_RAW/main/bootstrap/install.sh | bash
           \`\`\`
 
           With options:
 
           \`\`\`bash
-          curl -fsSL $url_sh | bash -s -- --dry-run
+          curl -fsSL $BS_RAW/main/bootstrap/install.sh | bash -s -- --dry-run
           \`\`\`
 
-          Download, check the hash, read, run:
+          To run exactly this version, also when a newer one is out:
+
+          \`\`\`bash
+          curl -fsSL $url_sh | bash
+          \`\`\`
+
+          Download, check the hash, read, run (this version):
 
           \`\`\`bash
           curl -fsSLo bootstrap.sh $url_sh
@@ -410,6 +416,9 @@ jobs:
               # ci.yml blocks this on the PR; checked again so a mismatch is never tagged.
               fail_plugin "$BS_PS1" "bootstrap: \$ScriptVersion in $BS_PS1 differs from $BS_FILE ($BS_VERSION) — cannot tag"
               SUMMARY+="bootstrap $BS_VERSION: FAIL \$ScriptVersion mismatch"$'\n'
+            elif ! git cat-file blob "HEAD:$BS_SH" | grep -Fx "SCRIPT_VERSION='$BS_VERSION'" >/dev/null; then
+              fail_plugin "$BS_SH" "bootstrap: SCRIPT_VERSION in $BS_SH differs from $BS_FILE ($BS_VERSION) — cannot tag"
+              SUMMARY+="bootstrap $BS_VERSION: FAIL SCRIPT_VERSION mismatch"$'\n'
             else
               BS_TAG="bootstrap-v$BS_VERSION"
             fi
