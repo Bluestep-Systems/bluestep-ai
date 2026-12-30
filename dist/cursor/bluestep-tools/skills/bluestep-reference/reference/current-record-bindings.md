@@ -50,8 +50,22 @@ Setting the Primary Form with the tools:
   [mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md) for the order to use.
 - **Merge reports** — `primaryFormId` is FORMULA-only; a merge report's Primary Form has to
   be set in the platform UI, or over GraphQL (`primaryForm` — see "Merge Report settings" in
-  [mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md)), before its
-  `[current entry]` binding exists. Same sequencing trap, one script type later.
+  [mcp-platform-authoring.md](../conventions/mcp-platform-authoring.md)). Then `script_forms` ADD
+  with the form's own id and no `groupId` gives the `[current entry]` binding. It took the `FID` id
+  and the numeric id, alone and in one call with other forms (run 2026-12-30 on new test reports).
+  Before the ADD:
+  - **The report must reach the form.** Add its record type, and when the form belongs only to a
+    category, require that category with `set_category_requirement`. Without them the Primary Form is
+    still accepted, and the ADD answers `formsAdded: 0` with no error and adds nothing.
+    `list_applicable_forms` with the script's id lists the forms it can reach. Once the scope is
+    right, send the same ADD again.
+  - **Leave `writable` out.** With `writable: true` the whole call fails with "An unexpected server
+    error occurred" and adds none of its forms (seen with `useForEditing` on). The organization
+    log has the reason: "Merge-Report formulas may not modify Relate data."
+
+  Read `get_script_declarations` after it: the form is there as `FormEntry_CurrentRecord_<formulaId>`.
+  If it is missing though the answer counted it (reported 2026-12 from one live report, not seen in
+  the run above), hand the step to the user: add the form on the report's setup page.
 
 `list_views` surfaces only the `[all entries]` EntityList. Tool output alone never reveals
 that `[current entry]` exists for a given component — check the component's Primary Form
