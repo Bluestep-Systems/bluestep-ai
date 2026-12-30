@@ -111,7 +111,9 @@ conversationally.
 
 The rules for any plugin, skill, subagent or hook are in the BlueStep Docs:
 [Write your own plugin](https://gateway.bluestep.net/support/docs/building/ai-dev-kit/write-your-own-plugin).
-Read it before you write or change one. Below is only what is particular to this repo.
+Read it before you write or change one. An agent reads it as plain text at
+<https://gateway.bluestep.net/support/docs/building/ai-dev-kit/write-your-own-plugin.md>;
+the page itself needs a browser. Below is only what is particular to this repo.
 
 - Skills are verbatim markdown. Every subagent lists its `tools`; its optional `model` is a generic alias, never a dated id.
 - For platform facts, which go in the Docs,
