@@ -1,0 +1,29 @@
+#!/bin/sh
+# b6p, for bootstrap-test.sh. $HOME/.b6p/token holds "good" (the gateway takes it) or "bad".
+# FAKE_LOGIN: what the browser sign-in leaves there (good by default, "none" = it did not finish).
+echo "b6p $*" >> "$STUB_LOG"
+store="$HOME/.b6p/token"
+case "$*" in
+  --version) echo 'FAKE_VERSION' ;;
+  'auth login --help') echo 'Usage: b6p auth login [options]' ;;
+  '--json auth status --check')
+    case "$(cat "$store" 2>/dev/null)" in
+      good) printf '{\n "check": { "reason": null, "missingScope": null, "scopes": { "mcp": true, "kb:read": null } }\n}\n' ;;
+      bad) printf '{ "check": { "reason": "token-invalid", "missingScope": null, "scopes": { "mcp": false } } }\n'; exit 1 ;;
+      far) printf '{ "check": { "reason": "unreachable", "scopes": { "mcp": null }, "error": "ENOTFOUND" } }\n'; exit 1 ;;
+      *) printf '{ "check": { "reason": "token-missing", "scopes": { "mcp": null } } }\n'; echo 'ERROR: No access token stored' >&2; exit 1 ;;
+    esac ;;
+  'auth login')
+    printf 'Your code is BBBB-2222. Press Enter to open the browser: '
+    # Its question must reach the person: under "curl | bash" stdin would be the script.
+    read -r line || { echo 'NO KEYBOARD' >> "$STUB_LOG"; exit 1; }
+    mkdir -p "$HOME/.b6p"
+    [ "${FAKE_LOGIN:-good}" = none ] && exit 1
+    echo "${FAKE_LOGIN:-good}" > "$store"; : > "$HOME/.b6p/secrets.enc" ;;
+  'auth clear') rm -f "$store" ;;
+  'auth set')
+    read -r token || exit 1
+    mkdir -p "$HOME/.b6p"
+    case "$token" in b6p_g_good*) echo good ;; *) echo bad ;; esac > "$store"; : > "$HOME/.b6p/secrets.enc" ;;
+  *) echo "fake b6p: unexpected $*" >&2; exit 1 ;;
+esac

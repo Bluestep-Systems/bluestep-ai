@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/local/bin/node
 // plutil -extract <key.path> raw -o - <file.json>: one value; keys of an object, one per line;
 // the count of an array; exit 1 when there is no such key.
 const a = process.argv.slice(2);

@@ -1,0 +1,226 @@
+#!/bin/bash
+# Tests bootstrap/bootstrap.sh in the Docker bench (mac/run-local.sh): made-up tools, a curl that
+# serves them from a folder, and a home folder per case. It proves the script's choices, not macOS
+# itself; the real installs are macos-smoke.sh on GitHub's Mac runners.
+#   bootstrap-test.sh [case name ...]      no name = every case
+[ -d /opt/mac-stubs ] || { echo 'Run this through tools/bootstrap-test/mac/run-local.sh.'; exit 2; }
+here="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="$(cd "$here/../.." && pwd)/bootstrap/bootstrap.sh"
+WORK_ROOT="$(mktemp -d)"
+trap 'rm -rf "$WORK_ROOT"' EXIT
+FX="$WORK_ROOT/fixtures"
+
+# ---------------------------------------------------------------- made-up tools
+
+exe() { cat > "$1"; chmod 755 "$1"; }
+
+make_fixtures() {
+  local v d
+  mkdir -p "$FX/www" "$FX/stubs"
+  for v in 24.1.0 26.15.1; do
+    d="$FX/n/node-v$v-darwin-arm64"; mkdir -p "$d/bin" "$d/lib/node_modules/npm"
+    exe "$d/bin/node" <<EOF
+#!/bin/sh
+[ "\$1" = --version ] && { echo v$v; exit 0; }
+exec /usr/local/bin/node "\$@"
+EOF
+    printf '#!/bin/sh\necho 11.0.0\n' | exe "$d/bin/npm"
+    tar -czf "$FX/www/node-$v.tar.gz" -C "$FX/n" "node-v$v-darwin-arm64"
+  done
+  d="$FX/g"; mkdir -p "$d/bin" "$d/libexec/git-core" "$d/share/git-core/templates" "$d/etc"
+  # The made-up portable Git needs the wrapper's variables for anything but --version, like the real one.
+  exe "$d/bin/git" <<'EOF'
+#!/bin/sh
+[ "$1" = --version ] && { echo 'git version 2.56.1'; exit 0; }
+[ -d "$GIT_EXEC_PATH" ] && [ -d "$GIT_TEMPLATE_DIR" ] || { echo "git: 'remote-https' is not a git command" >&2; exit 128; }
+if [ "$1 $2" = 'config --global' ]; then
+  f="$HOME/.gitconfig-fake"; touch "$f"
+  if [ $# = 3 ]; then grep "^$3=" "$f" | tail -n 1 | cut -d= -f2- | grep .; exit $?; fi
+  printf '%s=%s\n' "$3" "$4" >> "$f"; exit 0
+fi
+echo "system=$GIT_CONFIG_SYSTEM"
+EOF
+  tar -czf "$FX/www/git-2.56.1.tar.gz" -C "$d" .
+  d="$FX/h/gh_2.103.3_macOS_arm64"; mkdir -p "$d/bin"
+  exe "$d/bin/gh" < "$here/mac/fake-gh"
+  (cd "$FX/h" && zip -qr "$FX/www/gh-2.103.3.zip" .)
+  for v in 1.9.0 1.14.0; do sed "s/FAKE_VERSION/$v/" "$here/mac/fake-b6p" > "$FX/www/b6p-$v"; done
+  printf '#!/bin/sh\necho 0.8.2\n' > "$FX/www/b6p-legacy-0.8.2"
+  exe "$FX/www/claude-2.1.318" <<EOF
+#!/bin/sh
+[ "\$1" = install ] || { echo '2.1.318 (Claude Code)'; exit 0; }
+mkdir -p "\$HOME/.local/bin"
+cp "$here/mac/fake-claude" "\$HOME/.local/bin/claude"; chmod 755 "\$HOME/.local/bin/claude"
+EOF
+  exe "$FX/stubs/curl" <<'EOF'
+#!/bin/sh
+# curl, from a folder. It logs its arguments: the tests look there for a leaked token.
+echo "curl $*" >> "$STUB_LOG"
+out='' url='' cfg=''
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; -K) cfg="$(cat)"; shift ;; https://*) url="$1" ;; esac
+  shift
+done
+case "$url" in
+  https://gateway.bluestep.net/*)
+    case "$cfg" in *"Bearer b6p_g_good"*) printf 200 ;; *) printf "${FAKE_GATEWAY:-401}" ;; esac; exit 0 ;;
+  https://raw.githubusercontent.com/*/claude-plugins.mjs) f="$PLUGINS_FILE" ;;
+  https://raw.githubusercontent.com/*/tool-versions.json) f="$VERSIONS" ;;
+  *) f="$WWW/${url##*/}" ;;
+esac
+[ -f "$f" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+cp "$f" "$out"
+EOF
+}
+
+asset() { printf '{ "url": "https://fake.test/%s", "sha256": "%s" }' "$1" "$(shasum -a 256 "$FX/www/$1" | cut -d' ' -f1)"; }
+
+versions_file() {
+  # versions_file NODE B6P -> a tool-versions.json that pins these; the rest is fixed.
+  local a
+  printf '{ "schema": 1, "tools": {'
+  a="$(asset "node-$1.tar.gz")"; printf '"node": { "min": "24.0.0", "pinned": "%s", "assets": { "macos-arm64": %s, "macos-x64": %s } },' "$1" "$a" "$a"
+  a="$(asset git-2.56.1.tar.gz)"; printf '"git-portable": { "min": "2.40.0", "pinned": "2.56.1", "assets": { "macos-arm64": %s, "macos-x64": %s } },' "$a" "$a"
+  a="$(asset gh-2.103.3.zip)"; printf '"gh": { "min": "2.40.0", "pinned": "2.103.3", "assets": { "macos-arm64": %s, "macos-x64": %s } },' "$a" "$a"
+  a="$(asset "b6p-$2")"; printf '"b6p": { "min": "1.8.1", "pinned": "%s", "assets": { "macos-arm64": %s, "macos-x64": %s } },' "$2" "$a" "$a"
+  printf '"b6p-legacy": { "min": "0.8.2", "pinned": "0.8.2", "assets": { "macos-arm64": %s } },' "$(asset b6p-legacy-0.8.2)"
+  a="$(asset claude-2.1.318)"; printf '"claude": { "min": "2.1.316", "pinned": "2.1.318", "assets": { "macos-arm64": %s, "macos-x64": %s } }' "$a" "$a"
+  printf '}, "plugins": { "bluestep-tools": { "id": "bluestep-tools@bluestep", "min": "0.52.0" }, "bluestep-one": { "id": "bluestep-one@bluestep", "requires": ["bluestep-tools"] }, "one-tools": { "id": "one-tools@bluestep-internal", "min": "0.13.0", "requires": ["bluestep-one"], "marketplace": { "name": "bluestep-internal", "source": "https://github.com/Bluestep-Systems/bluestep-ai-internal.git" }, "accessRepo": "Bluestep-Systems/bluestep-ai-internal" } } }\n'
+}
+
+# ---------------------------------------------------------------- a case
+
+new_home() {
+  H="$C/home"; mkdir -p "$H" "$C/bin"
+  export HOME="$H" SHELL=/bin/zsh USER=mac STUB_LOG="$C/stub.log" WWW="$FX/www" VERSIONS="$C/v.json" PLUGINS_FILE="${SCRIPT%/*}/claude-plugins.mjs"
+  : > "$STUB_LOG"
+  cp "$FX/v-new.json" "$C/v.json"
+  export PATH="$C/bin:$FX/stubs:/opt/mac-stubs:/usr/bin:/bin:/usr/sbin:/sbin"
+}
+run() { OUT="$(/bin/bash "$SCRIPT" "$@" 2>&1 </dev/null)"; CODE=$?; }
+tools_only() { run --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author "$@"; }
+
+pass() { echo "ok   $CASE: $1"; }
+fail() { printf 'FAIL %s: %s\n' "$CASE" "$1"; printf '%s\n' "$OUT" | tail -n 45 | sed 's/^/     /'; echo "$CASE" >> "$WORK_ROOT/failed"; }
+code_is() { if [ "$CODE" = "$1" ]; then pass "exit $1"; else fail "exit $CODE, wanted $1"; fi; }
+has() { case "$OUT" in *"$1"*) pass "says: $1" ;; *) fail "does not say: $1" ;; esac; }
+hasnt() { case "$OUT" in *"$1"*) fail "says: $1" ;; *) pass "does not say: $1" ;; esac; }
+ok_if() { local what="$1"; shift; if "$@"; then pass "$what"; else fail "$what"; fi; }
+no_log() { if grep -q "$1" "$STUB_LOG"; then fail "ran: $(grep "$1" "$STUB_LOG" | head -n 1)"; else pass "never ran: $1"; fi; }
+snapshot() { (cd "$H" && find . -path ./.bluestep/bootstrap -prune -o -type f -exec shasum {} + | sort; cd "$H" && find . -type l -exec readlink {} + | sort) | shasum; }
+
+# ---------------------------------------------------------------- base and tools
+
+case_refuses() {
+  FAKE_OS=Linux run; code_is 1; has 'This script is for macOS'
+  FAKE_MACOS=14.7 run; code_is 1; has 'needs macOS 15 or newer'
+  run --no-such-option; code_is 2; has 'Unknown option: --no-such-option'
+  printf '#!/bin/sh\necho 0\n' | exe "$C/bin/id"
+  run; code_is 1; has 'Do not run this with sudo'; rm "$C/bin/id"
+  ok_if 'nothing was written' [ ! -e "$H/.bluestep" ]
+}
+case_parses() {
+  OUT="$(/bin/bash -n "$SCRIPT" 2>&1)"; CODE=$?; code_is 0
+  ok_if 'pure ASCII' [ "$(LC_ALL=C tr -d '\000-\177' < "$SCRIPT" | wc -c)" -eq 0 ]
+  OUT="$(sed '$d' "$SCRIPT" | /bin/bash 2>&1)"; ok_if 'a cut-off download runs nothing' [ -z "$OUT" ]
+}
+case_dry_run() {
+  tools_only --dry-run; code_is 0
+  has 'would download https://fake.test/node-26.15.1.tar.gz'; has 'Dry run: nothing was changed'
+  no_log '^curl'; no_log 'STUB GIT WAS RUN'
+  ok_if 'only the log was written' [ "$(cd "$H" && find . -type f | grep -vc bootstrap/)" -eq 0 ]
+}
+case_new_mac() {
+  mkdir -p "$H/Applications/Claude.app"; printf 'export A=1' > "$H/.zprofile"
+  run --versions-file "$C/v.json" --skip-token --no-opt-ins --skip-git-author; code_is 0
+  has 'node: installed - 26.15.1'; has 'git: installed - 2.56.1'; has 'gh: installed - 2.103.3'; has 'b6p: installed - 1.14.0'
+  has 'b6p-legacy: installed - 0.8.2'; has 'claude: installed - 2.1.318'
+  no_log 'STUB GIT WAS RUN'
+  ok_if 'the profile keeps its own line' grep -qx 'export A=1' "$H/.zprofile"
+  ok_if 'one PATH block' [ "$(grep -c '>>> BlueStep' "$H/.zprofile")" -eq 1 ]
+  ok_if 'npm installs outside the Node folder' grep -q 'prefix=${HOME}/.local' "$H/.bluestep/tools/node/lib/node_modules/npm/npmrc"
+  ok_if 'npm is linked' [ -x "$H/.bluestep/bin/npm" ]
+  ok_if 'the Git wrapper works, with its own system config' [ "$("$H/.bluestep/bin/git" x)" = "system=$H/.bluestep/tools/git/etc/gitconfig" ]
+  ok_if 'the Git wrapper respects GIT_CONFIG_SYSTEM' [ "$(GIT_CONFIG_SYSTEM=/mine "$H/.bluestep/bin/git" x)" = 'system=/mine' ]
+  ok_if 'no download folder is left' [ -z "$(ls -d "$H"/.bluestep/tools/.[ds]* 2>/dev/null)" ]
+  # Again, in the same Terminal window: nothing is downloaded or changed.
+  : > "$STUB_LOG"; local before; before="$(snapshot)"
+  tools_only; code_is 0; has 'node: ok'; has 'git: ok'; has 'b6p-legacy: ok'; no_log '^curl'
+  ok_if 'a second run changes no file' [ "$(snapshot)" = "$before" ]
+}
+case_intel() { FAKE_ARCH=x86_64 tools_only; code_is 0; has 'platform: macos-x64'; has 'b6p-legacy: skipped'; has 'b6p: installed'; }
+case_rosetta() { FAKE_ARCH=x86_64 FAKE_CHIP_ARM64=1 tools_only --dry-run; has 'platform: macos-arm64'; }
+case_bad_hash() {
+  sed 's/\(b6p-1.14.0", "sha256": "\)[0-9a-f]*/\10000/g' "$FX/v-new.json" > "$C/v.json"
+  tools_only; code_is 1; has 'b6p: failed - SHA-256 mismatch'; has 'node: installed'
+  ok_if 'nothing was installed from it' [ ! -e "$H/.bluestep/tools/b6p" ]
+}
+case_no_download() {
+  sed 's#fake.test/gh-2.103.3.zip#fake.test/gone.zip#g' "$FX/v-new.json" > "$C/v.json"
+  tools_only; code_is 1; has 'gh: failed - download failed: https://fake.test/gone.zip'; has 'b6p: installed'
+}
+case_update_ours() {
+  cp "$FX/v-old.json" "$C/v.json"; tools_only; has 'node: installed - 24.1.0'
+  cp "$FX/v-new.json" "$C/v.json"; tools_only; code_is 0; has 'node: updated - 26.15.1'; has '24.1.0 -> 26.15.1'; has 'b6p: updated - 1.14.0'; has 'gh: ok'
+  ok_if 'no old folder is left' [ -z "$(ls -d "$H"/.bluestep/tools/*.old-* 2>/dev/null)" ]
+}
+case_failed_swap() {
+  cp "$FX/v-old.json" "$C/v.json"; tools_only; cp "$FX/v-new.json" "$C/v.json"
+  exe "$C/bin/mv" <<'EOF'
+#!/bin/sh
+case "$1 $2" in */.staging.*/tools/node) echo 'mv: busy' >&2; exit 1 ;; esac
+exec /bin/mv "$@"
+EOF
+  tools_only; code_is 0; has 'node: needs you - 24.1.0 is still there and works'
+  ok_if 'the old Node still runs' [ "$("$H/.bluestep/bin/node" --version)" = v24.1.0 ]
+}
+case_keeps_good_tools() {
+  printf '#!/bin/sh\necho v24.9.0\n' | exe "$C/bin/node"; tools_only; code_is 0
+  has "node: ok - 24.9.0 at $C/bin/node"; ok_if 'it is not shadowed by a link' [ ! -e "$H/.bluestep/bin/node" ]
+}
+case_shadowed() {
+  # An old Node that .zshrc puts in front (nvm does this) still wins in a new Terminal window.
+  printf '#!/bin/sh\necho v18.0.0\n' | exe "$C/bin/node"; echo "export PATH=\"$C/bin:\$PATH\"" > "$H/.zshrc"
+  tools_only; code_is 0; has 'node: needs you - 26.15.1 installed at'; has "a new Terminal window finds $C/bin/node (18.0.0) first"
+}
+case_own_file_in_bin() {
+  mkdir -p "$H/.bluestep/bin"; printf '#!/bin/sh\necho 1.0.0\n' | exe "$H/.bluestep/bin/b6p"
+  tools_only; code_is 0; has 'b6p: needs you'; has 'delete it and run this script again'
+  ok_if "the user's file is untouched" [ "$("$H/.bluestep/bin/b6p")" = 1.0.0 ]
+}
+case_own_good_file_in_bin() {
+  mkdir -p "$H/.bluestep/bin"; printf '#!/bin/sh\necho 1.12.0\n' | exe "$H/.bluestep/bin/b6p"
+  tools_only; code_is 0; case "$OUT" in *'b6p: installed - 1.12.0'*|*'b6p: ok - 1.12.0'*) pass 'the good copy is kept' ;; *) fail 'the good copy is kept' ;; esac
+}
+case_apple_git() {
+  mkdir -p "$C/clt/usr/bin"; printf '#!/bin/sh\necho "git version 2.50.1 (Apple Git-155)"\n' | exe "$C/clt/usr/bin/git"
+  export FAKE_XCODE="$C/clt"; tools_only; code_is 0; has 'git: ok - 2.50.1 at /usr/bin/git'; ok_if 'no portable Git' [ ! -e "$H/.bluestep/tools/git" ]
+}
+case_read_only_profile() {
+  echo '# mine' > "$H/.zprofile"; chmod 444 "$H/.zprofile"; tools_only; code_is 0; has 'could not be changed; add this line to it'
+}
+case_bash_user() {
+  export SHELL=/bin/bash; echo '# mine' > "$H/.profile"; tools_only; code_is 0; has 'node: installed'
+  ok_if 'the block went to ~/.profile' grep -q '>>> BlueStep' "$H/.profile"; ok_if 'no ~/.bash_profile was made' [ ! -e "$H/.bash_profile" ]
+}
+case_from_tag() { run --skip-token --skip-plugins --skip-git-author --dry-run; has '/bootstrap-v'; has '/tool-versions.json'; code_is 0; }
+
+# ---------------------------------------------------------------- run
+
+make_fixtures
+versions_file 26.15.1 1.14.0 > "$FX/v-new.json"
+versions_file 24.1.0 1.9.0 > "$FX/v-old.json"
+[ $# -gt 0 ] || set -- $(sed -n 's/^case_\([a-z_0-9]*\)() .*/\1/p' "$0")
+started=0
+for c in "$@"; do
+  ( CASE="$c"; C="$WORK_ROOT/$c"; mkdir -p "$C"; new_home; "case_$c" ) > "$WORK_ROOT/$c.out" 2>&1 &
+  started=$((started + 1)); [ $((started % 8)) -eq 0 ] && wait
+done
+wait
+for c in "$@"; do
+  # A case that stopped early printed nothing; count it as failed too.
+  grep -qE '^(ok|FAIL)' "$WORK_ROOT/$c.out" || { echo "FAIL $c: printed no check"; echo "$c" >> "$WORK_ROOT/failed"; }
+  cat "$WORK_ROOT/$c.out"
+done
+if [ -s "$WORK_ROOT/failed" ]; then echo "failed: $(sort -u "$WORK_ROOT/failed" | tr '\n' ' ')"; exit 1; fi
+echo "all $# bootstrap cases passed under bash $BASH_VERSION"
