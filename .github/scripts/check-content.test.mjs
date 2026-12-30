@@ -25,11 +25,11 @@ const person = 'jo' + 'roe';
 const cases = [
   [ORG, [tenant, `/x/${tenant}/Comp/draft`, `${tenant}_backup`, `"${tenant}"`, `%2F${tenant}%2F`, `"\\n${tenant}"`]],
   [RECORD, [record, `script ${record},`, `id_${record}`, `900___1 and ${record}`]],
-  [SITE, [site, `https://${site}/b/x`, site.toUpperCase(), `https://task.${site}`, `gateway.bluestep.net and ${site}`, `${site}-hosted`]],
-  [EMAIL, [email, `<${email}>`, `mailto:${email}.`, ['jo', 'bluestep.net'].join('@'), ['git', 'acmeclinic.com'].join('@')]],
+  [SITE, [site, `https://${site}/b/x`, site.toUpperCase(), `https://task.${site}`, `gateway.bluestep.net and ${site}`, `${site}-hosted`, `-${site}`, `<stage>-x.${site}`]],
+  [EMAIL, [email, `<${email}>`, `mailto:${email}.`, ['jo', 'bluestep.net'].join('@'), ['git', 'acmeclinic.com'].join('@'), `${email}.png`]],
   [PATH, [
     `C:\\Users\\${person}\\code`, `C:\\\\Users\\\\${person}`, `c:/users/${person}`, `/c/Users/${person}/x`,
-    `/mnt/c/Users/${person}`, `/cygdrive/c/Users/${person}`, `~/.claude/projects/C--Users-${person}-code`, `/home/${person}`, `"/home/${person}/x"`, `file:///home/${person}`,
+    `/mnt/c/Users/${person}`, `/c/users/${person}`, `/d/Users/${person}`, `/mnt/c/users/${person}`, `/cygdrive/c/Users/${person}`, `~/.claude/projects/C--Users-${person}-code`, `/home/${person}`, `"/home/${person}/x"`, `file:///home/${person}`,
     `/Users/${person}/x`, `\\\\wsl.localhost\\ubuntu\\home\\${person}`, `\\\\wsl$\\ubuntu\\home\\${person}`,
   ]],
 ];
@@ -44,7 +44,7 @@ const clean = {
   [RECORD]: ['530024___41', '900___77', '530024___123', '<class>___<number>', '1000001__FID_probe'],
   [SITE]: ['https://gateway.bluestep.net/support', 'files.bluestep.net', '<org>.bluestep.net', '*.bluestep.net', '${org}.bluestep.net', '<org>-dev.bluestep.net', 'U123456.bluestep.net', 'bluestep.net'],
   [EMAIL]: ['name@example.com', 'a@mail.example.org', 'dev@site.test', 'alpha@someclinic-invented.org', 'git@github.com:o/r.git', 'ssh://git@git.site.io/o/r', 'a git@github.com remote', 'logo@2x.png', 'noreply@anthropic.com', 'actions/checkout@v4', 'pkg@1.2.3', 'bluestep-tools@bluestep'],
-  [PATH]: ['C:\\Users\\…', 'C:\\Users\\...', 'C:\\Users\\<you>\\x', 'C:\\Users\\%USERNAME%', '/home/$USER', '/home/runner/work', 'C:\\Users\\dev\\proj', 'https://site.example/home/page', '$DT/home/docs-copy', '~/home/x', 'api.github.com/users/x', 'GET /b/users/list', 'under /home/user.', 'C:\\Users\\dev.', '/home/you…', '/home/ubuntu'],
+  [PATH]: ['C:\\Users\\…', 'C:\\Users\\...', 'C:\\Users\\<you>\\x', 'C:\\Users\\%USERNAME%', '/home/$USER', '/home/runner/work', 'C:\\Users\\dev\\proj', 'https://site.example/home/page', '$DT/home/docs-copy', '~/home/x', 'api.github.com/users/x', 'GET /b/users/list', '/b/Users/list', 'https://api.site.io/v/Users/list', 'C--Users-dev-proj', 'under /home/user.', 'C:\\Users\\dev.', '/home/you…', '/home/ubuntu'],
 };
 for (const [kind, texts] of Object.entries(clean)) {
   test(`passes: not ${kind}`, () => {
@@ -59,12 +59,16 @@ test('one line can hold several kinds, each named once', () => {
 test('a very long line does not hang it', () => {
   const start = Date.now();
   for (const c of ['a', '.', '/', '1', 'a.', 'a@', 'U1', '\\']) kindsIn(c.repeat(1_000_000 / c.length));
+  for (const head of ['/home/a', 'C:\\Users\\a', 'C--Users-a']) kindsIn(`${head}${'.'.repeat(1_000_000)}b`);
   assert.ok(Date.now() - start < 5000);
 });
 
 test('maskName hides what looks private in a file name, and nothing else', () => {
   assert.equal(maskName(`docs/${tenant}/U123456/a.md`), 'docs/***/U123456/a.md');
   assert.equal(maskName('docs/a.md'), 'docs/a.md');
+  assert.equal(maskName(`${['jo.roe', site].join('@')}/x`), '***/x');
+  assert.equal(maskName('a/C--Users-' + 'jo-roe-code/x'), 'a/***/x');
+  assert.equal(maskName(`${tenant}-${tenant}`), '***-***');
 });
 
 test('binaryFiles reads plain and renamed entries', () => {
@@ -127,6 +131,17 @@ test('on a real diff: warns on added lines only, exits 0, never prints the text'
     assert.match(run.stdout, /^::warning file=docs\/\*\*\*\/a\.md,line=1::.*an email address/m);
     assert.match(run.stdout, /^::warning file=utf16\.md,line=1::.*not checked/m);
     for (const secret of [tenant, email, old]) assert.ok(!(run.stdout + run.stderr).includes(secret));
+
+    assert.match(run.stdout, /1 file\(s\) not read/);
+
+    // A rename is a new name; a deleted file is nothing to check.
+    git('mv', 'ok.md', `${tenant}.md`);
+    git('rm', '-q', 'utf16.md');
+    commit();
+    const renamed = check('--base', 'HEAD~1').stdout;
+    assert.match(renamed, /^::warning file=\*\*\*\.md,line=1::.*the file's name/m);
+    assert.doesNotMatch(renamed, /utf16/);
+    git('checkout', '-q', '--detach', 'HEAD~1');
 
     // main moves on and drops a line the branch still has: not the PR's doing.
     const branch = git('rev-parse', 'HEAD');

@@ -2,7 +2,7 @@
 // Warns when a line that a pull request adds looks like something this public
 // repo must not hold: an organization or record id, a customer's site, an email
 // address, or a path on someone's machine. It checks the names of added files
-// too, and names each added file it cannot read as text.
+// too, and names each file, images aside, that git cannot read as text.
 //
 // It is a hint for the author and the reviewer, so a match never fails the job.
 // It exits 1 only when it could not do its work (bad arguments, git failed).
@@ -27,7 +27,8 @@ const SITES = new Set([
 // Reserved for examples (RFC 2606), plus the made-up domain the hook tests use.
 const EMAIL_DOMAIN = /(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost)$|-invented\.org$/i;
 const EMAILS = new Set(['noreply@anthropic.com']);
-const IMAGE = /\.(?:png|svg|jpe?g|gif|webp|ico)$/i; // logo@2x.png
+const RETINA = /^\dx\.(?:png|svg|jpe?g|gif|webp)$/i; // logo@2x.png
+const IMAGE = /\.(?:png|jpe?g|gif|webp|ico)$/i; // not svg: that is text
 const USERS = new Set([
   'user', 'username', 'you', 'your-name', 'yourname', 'name', 'me', 'someone', 'dev', 'u', 'f', 'x',
   'runner', 'runneradmin', 'node', 'ubuntu', 'vscode', 'public', 'default', 'administrator', 'your-user',
@@ -51,22 +52,22 @@ const PATTERNS = [
   {
     kind: 'a bluestep.net site that is not a shared one',
     re: /(?<![a-z0-9.-])([a-z0-9.-]+)\.bluestep\.net(?![a-z0-9])/gi,
-    // A leading hyphen is what is left of a placeholder: <org>-dev.
-    ok: (m) => m[1].startsWith('-') || SITES.has(m[1].toLowerCase()) || TENANTS.has(m[1].toUpperCase()),
+    // <org>-dev and ${org}-dev are placeholders too.
+    ok: (m) => (/^-[^.]*$/.test(m[1]) && /[>}]/.test(m.input[m.index - 1] ?? '')) || SITES.has(m[1].toLowerCase()) || TENANTS.has(m[1].toUpperCase()),
   },
   {
     kind: 'an email address',
     re: /(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![A-Za-z0-9-])/g,
     // git@host:repo and git@host/repo are remotes, not people.
-    ok: (m) => (m[1] === 'git' && (/^git(hub|lab)\.com$/i.test(m[2]) || /[:/]/.test(m.input[m.index + m[0].length] ?? ''))) || EMAILS.has(m[0].toLowerCase()) || EMAIL_DOMAIN.test(m[2]) || IMAGE.test(m[2]),
+    ok: (m) => (m[1] === 'git' && (/^git(hub|lab)\.com$/i.test(m[2]) || /[:/]/.test(m.input[m.index + m[0].length] ?? ''))) || EMAILS.has(m[0].toLowerCase()) || EMAIL_DOMAIN.test(m[2]) || RETINA.test(m[2]),
   },
   ...[
     // C:\Users\name, C:/users/name, "C:\\Users\\name"
     new RegExp(String.raw`(?<![\p{L}\p{N}])[a-z]:[\\/]+users[\\/]+${NAME}`, 'giu'),
-    // /c/Users/name, /mnt/c/Users/name; capital U only, because /b/users/… is a BlueStep route
-    new RegExp(String.raw`\/[A-Za-z]\/Users\/+${NAME}`, 'gu'),
+    // /c/Users/name, /mnt/c/Users/name, /cygdrive/c/Users/name; not /b/users/…, a BlueStep route
+    new RegExp(String.raw`(?:(?<![\p{L}\p{N}_.~)}-])|(?<=\/(?:mnt|cygdrive)))\/(?!b\/)[a-z]\/users\/+${NAME}`, 'giu'),
     // C--Users-name-…, the folder Claude Code keeps for a project
-    /(?<![\p{L}\p{N}])[A-Za-z]--Users-([\p{L}\p{N}_]+)/gu,
+    new RegExp(String.raw`(?<![\p{L}\p{N}])[a-z]--Users-${NAME}`, 'giu'),
     // /home/name and macOS's /Users/name, but not a web address that has them in its path
     new RegExp(String.raw`(?<![\p{L}\p{N}_.~)}\\/-])\/+(?:home|Users)\/+${NAME}`, 'gu'),
     // \\wsl.localhost\distro\home\name, \\wsl$\distro\home\name
@@ -74,7 +75,10 @@ const PATTERNS = [
   ].map((re) => ({
     kind: "a path on someone's machine",
     re,
-    ok: (m) => USERS.has(m[1].toLowerCase().replace(/[.!…]+$/, '')), // the end of a sentence
+    ok: (m) => {
+      const name = m[1].toLowerCase().replace(/(?<![.!…])[.!…]+$/, ''); // the end of a sentence
+      return USERS.has(name) || (/^[a-z]--/i.test(m[0]) && USERS.has(name.split('-')[0]));
+    },
   })),
 ];
 
@@ -91,16 +95,18 @@ export function kindsIn(line) {
 
 /** A file's name as the log may show it: what looks private becomes ***. */
 export function maskName(name) {
-  return PATTERNS.reduce((s, { re, ok }) => {
-    let out = '';
-    let end = 0;
-    for (const m of s.matchAll(re)) {
-      if (ok(m)) continue;
-      out += `${s.slice(end, m.index)}***`;
-      end = m.index + m[0].length;
-    }
-    return out + s.slice(end);
-  }, name);
+  const ranges = [];
+  for (const { re, ok } of PATTERNS) {
+    for (const m of name.matchAll(re)) if (!ok(m)) ranges.push([m.index, m.index + m[0].length]);
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  let out = '';
+  let end = 0;
+  for (const [from, to] of ranges) {
+    if (from >= end) out += `${name.slice(end, from)}***`; // else it overlaps the one before
+    end = Math.max(end, to);
+  }
+  return out + name.slice(end);
 }
 
 /**
