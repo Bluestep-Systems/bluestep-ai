@@ -18,6 +18,14 @@
         "windows-x64": { "url": "https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/Git-2.56.0.4-64-bit.exe", "sha256": "4961a4a8cc778d8b6e00a5819e5fe4d078b754555aff7aedc2d77a5d74c2de80", "args": ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/ALLOWDOWNGRADE=1", "/o:PathOption=Cmd"] }
       }
     },
+    "git-portable": {
+      "min": "2.40.0",
+      "pinned": "2.56.1",
+      "assets": {
+        "macos-arm64": { "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz", "sha256": "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a" },
+        "macos-x64": { "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz", "sha256": "4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4" }
+      }
+    },
     "gh": {
       "min": "2.40.0",
       "pinned": "2.103.3",
