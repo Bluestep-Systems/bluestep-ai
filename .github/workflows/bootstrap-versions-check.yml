@@ -183,6 +183,22 @@ jobs:
               },
             },
             {
+              // The Git the macOS bootstrap installs. Tags are v<git version>-<build>; only the
+              // Git version is compared, so a rebuild of the same version is not reported.
+              tool: 'git-portable', label: 'GitHub release desktop/dugite-native', source: 'https://api.github.com/repos/desktop/dugite-native/releases/latest',
+              pinned: tools['git-portable'].pinned,
+              async run() {
+                const rel = await get(this.source, { github: true });
+                const m = /^v(\d+\.\d+\.\d+)(-\d+)?$/.exec(rel.tag_name);
+                if (!m) throw new Error(`unexpected tag ${rel.tag_name}`);
+                return {
+                  latest: m[1], tag: rel.tag_name, releaseUrl: rel.html_url,
+                  hashFrom: [`the \`.sha256\` file next to each asset (also the asset digest in the GitHub API): ${rel.html_url}`],
+                  hashes: digests(rel, [/-macOS-arm64\.tar\.gz$/, /-macOS-x64\.tar\.gz$/]),
+                };
+              },
+            },
+            {
               tool: 'gh', label: 'GitHub release cli/cli', source: 'https://api.github.com/repos/cli/cli/releases/latest',
               pinned: tools.gh.pinned,
               async run() {
