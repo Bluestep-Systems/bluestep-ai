@@ -22,7 +22,8 @@ resolved or a failed call tells the screen all it needs. What the host contract 
   code, never by its text (R-18).
 - **A failure that is not a refusal is not always a request that never arrived**: a save set
   aside for a version clash, and one the person discarded from the pending-changes indicator,
-  also reject with a plain error. Read the entry again before offering the save again.
+  also reject with a plain error. Read the entry again before offering the save again, and do not
+  offer it while the app holds the write after a version clash (P-62).
 - **An awaited write does not fail for being offline**: it waits and goes out when the connection
   is back. To be told at once instead, pass `whenOffline: "reject"`: when the app knows it is
   offline, the call rejects with an error `host.writeFailureOf(e)` reads as `"offline"`, and nothing
