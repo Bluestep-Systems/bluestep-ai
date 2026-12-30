@@ -6,8 +6,8 @@ description: "On-demand reference for building BlueStep One custom components â€
 # BlueStep One reference
 
 Read only the file the task needs. Entries carry ids (`G-`, `R-`, `P-`) in their headings, and
-other entries cite them by id; an id is the same in every file. In the `build/` files an id in
-brackets marks the line it belongs to. Some entries carry no id; cite one by its heading.
+other entries cite them by id; an id is the same in every file. In the `build/` files, the
+build skill and the templates, an id in brackets marks the line it belongs to. Some entries carry no id; cite one by its heading.
 
 ## Host recipes
 

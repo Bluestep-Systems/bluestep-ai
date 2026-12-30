@@ -27,7 +27,10 @@ extension, after `register("./stubs/loader.mjs")`, loads under `node --test` and
 Two components can share code through `component.json`: `imports` names another published component
 of the site and uses a module it exposes, and `libraries` names a general git repo of the site whose
 source is compiled in (that build needs the **GIT_GENERAL** endorsement). Either way, a component
-picks up a change to the shared code only when it is built and published again. This check is for
+picks up a change to the shared code only when it is built and published again. Shared code follows
+R-16 too, and the direct-call check of the component does not read it: run that check on the repo
+that holds it. `src/data/required.ts` stays a copy (*Required-fields check*). The type check knows
+only the seven type files, so an import of shared code needs a declaration of its own in `src`. This check is for
 files copied by hand: a copy gets no fix from its source until someone carries it over. `node "${CLAUDE_PLUGIN_ROOT}/tools/copies.mjs" <repo>` reads the table under a
 heading starting *Copied* in the repo's README and, for each copy, says whether the source changed
 since the copy's commit. Exit 0 when every source is unchanged, 1 when one changed or could not be

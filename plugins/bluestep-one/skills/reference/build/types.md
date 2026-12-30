@@ -26,7 +26,8 @@ A component's types are seven `.d.ts` files the running tenant generates and ser
   with your copy (a hash or a diff).
 - **The app and the server are released separately** (G-70), so a new host member and the server
   feature behind it can reach a site on different days. Before you build on a new member, check that
-  it is in the type file your site serves. The `Last-Modified` header of
+  it is in the type file your site serves, and try the call on a test org: the type file does not
+  show whether the server has its half. The `Last-Modified` header of
   `https://<one.host>/one/component-host.d.ts` says how new the BlueStep One side is.
 
 ## A new component repo

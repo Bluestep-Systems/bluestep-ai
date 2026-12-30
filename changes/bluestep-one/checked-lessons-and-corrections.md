@@ -8,7 +8,8 @@ section: Changed
   lock or by a filled signature (P-76); a Manage report skips the viewer's rights only with
   `legacyPermissions` on or when it runs as a super user (G-239); components can share code through
   `imports` and `libraries` in `component.json`; a write can fail at once while offline with
-  `whenOffline: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
+  `whenOffline: "reject"`, and a
+  screen can decide a version conflict itself with `onConflict: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
   list and its options carry `sortOrder` (G-259, G-328); and going back to the built-in entry screen
   keeps the settings the form owns. New: how to prove what a save stored (P-30), testing as a staff
   user (G-193), Social Security Numbers (R-9), complete form fixtures (G-179), colour variables that

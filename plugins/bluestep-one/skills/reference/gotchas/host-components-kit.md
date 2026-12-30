@@ -15,7 +15,8 @@ resolved or a failed call tells the screen all it needs. What the host contract 
 - **Without `expectedVersion` the save is last-writer-wins**, with no warning to either person.
   With it (the `rowVersion` of the entry as read with `{ fresh: true }`, G-177), a save on an
   entry someone else wrote since is not applied: the app offers the person the clash, and the
-  call rejects with a plain error, not a refusal.
+  call rejects with a plain error, not a refusal. With `onConflict: "reject"` as well, the write is
+  dropped instead, and `host.writeFailureOf(e)` reads the error as `"conflict"` (P-62).
 - **A refused save rejects the call**: `host.isRefused(e)` is true, with `e.code` (`PRECONDITION`,
   `FORBIDDEN` and the rest) and the server's words in `e.reasons`. Classify a refusal by its
   code, never by its text (R-18).
@@ -26,8 +27,8 @@ resolved or a failed call tells the screen all it needs. What the host contract 
   is back. To be told at once instead, pass `whenOffline: "reject"`: when the app knows it is
   offline, the call rejects with an error `host.writeFailureOf(e)` reads as `"offline"`, and nothing
   is sent later. The app checks once, when you call, so a connection it has not noticed dropping
-  still waits. An older host ignores the option: check `typeof host.writeFailureOf === "function"`
-  before you rely on it.
+  still waits. An older host ignores both options: check `typeof host.writeFailureOf === "function"`
+  before you rely on them.
 - **A link goes out with the save**: a relationship field's value is a list of the items
   `host.formEntries.relationshipChoices` answered (always a list, even for a field that takes one
   link), and an empty list clears the field.
