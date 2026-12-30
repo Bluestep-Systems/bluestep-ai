@@ -530,27 +530,28 @@ For a permission/security query the column set is fixed and one column wide:
 The declaration read-back of step 6 has a twin for **query / view creation**, and it is **equally
 mandatory**: a create call's success response is not proof the object is complete. After creating a
 query or view — on any path (`view`, `create_mefr`, `createRelateQuery`) — **read the object back**
-and check each row below. `get_view` does not return a query's categories or the unit it runs in,
-so those two rows are checked with a GraphQL read of the query's `remoteObject` instead, by the route
-in [GraphQL reads and writes](#graphql-reads-and-writes). If that read cannot run, report those two
-rows as **not checked** — never as passed.
+and check each row below. `get_view` does not return a query's categories or the unit it runs in.
+Read the categories with `inspector`, and the unit with a GraphQL read of the query's `remoteObject`,
+by the route in [GraphQL reads and writes](#graphql-reads-and-writes). GraphQL is also the fallback for
+the categories, on an org that does not serve `inspector`. If a row's read cannot run, report that row
+as **not checked** — never as passed.
 
 | Check | Expect | Read with | Why it can go wrong silently |
 | --- | --- | --- | --- |
 | `displayFields` | non-empty — and for a MEFR, that the **seeded column is the intended field** | `get_view` | `create_mefr` always seeds one column, so its check is *which* field got seeded |
 | `recordTypes` | expected type(s) | `get_view` | categories are categories **of** a base record type; without it the filter has nothing to hang on |
 | `searchComponents` | non-empty, **unless** the query is meant to filter by category only | `get_view` | empty criteria and no category filter **fails open** — the query matches **every** record of its record type. A category-only query (record type + must-have category, no criteria) is correct with none |
-| `mustHaveCategories` / `mustNotHaveCategories` | expected sets | GraphQL: `remoteObject(id) { ... on RelateQuery { mustHaveCategories { displayName } mustNotHaveCategories { displayName } } }` | accepted on create, **stored neither** (verified 2026-10); `get_view` shows neither a stored filter nor a dropped one |
+| `mustHaveCategories` / `mustNotHaveCategories` / `oneOfCategories` | expected sets | `inspector` with the query's id as `graphableId`: each category is a `uses` entry whose `description` is "Must have category", "Must not have category" or "Requires any of categories" (the one-of kind). If `counts.withheld` is not 0, a missing category may only be hidden from you. Fallback, for the first two kinds, GraphQL: `remoteObject(id) { ... on RelateQuery { mustHaveCategories { displayName } mustNotHaveCategories { displayName } } }` | the first two were accepted on create and **stored neither** (verified 2026-10); `get_view` shows no category, stored or dropped |
 | run unit | for a lookup, a fixed unit that holds every record the code must find | GraphQL: `unitKey` on the same `RelateQuery` | a view with a unit pinned runs there whatever unit is passed; with none it runs in the unit you pass (the Docs, "Views and queries"). Symptom: a record silently missing from a builder or endpoint |
 
 Repairing dropped categories: a follow-up `updateRelateQuery` **also** drops them **unless
 `recordTypes` is sent in the same mutation** — the repair call must carry the record types alongside
-the categories, not the categories alone. Confirm the repair with the `mustHaveCategories` read
-above. (verified 2026-10)
+the categories, not the categories alone. Confirm the repair with the category read above.
+(verified 2026-10)
 
 To pin a view's run unit, pass the `unit` argument of the gateway `view` tool, and send `recordTypes`
 and `mustHaveCategories` again in the same call, or the categories can drop (reported 2026-09 from
-production, not re-run here). Then repeat the `unitKey` and `mustHaveCategories` reads above.
+production, not re-run here). Then repeat the `unitKey` and category reads above.
 
 A criterion **with a blank value** is not the same as an empty criteria set: it is applied. `<>` blank
 means "is not empty" and `=` blank means "is empty", so a leftover blank criterion silently hides every

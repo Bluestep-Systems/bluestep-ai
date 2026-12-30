@@ -1,5 +1,5 @@
 ---
-description: "What the BlueStep Docs do not have yet about a merge report's logs: a report embedded as a pagelet has been reported to write no Out or Error lines, the Out Log and Error Log links carry an id that is not the plain script id, and whether read_log needs ORG_LOGS for one script's log is not settled; not run"
+description: "What the BlueStep Docs do not have yet about a merge report's logs: a report embedded as a pagelet has been reported to write no Out or Error lines, and the Out Log and Error Log links carry an id that is not the plain script id; not run"
 ---
 
 # A merge report's logs — what the Docs do not have yet
@@ -16,7 +16,3 @@ Everything below is as reported, not re-run here.
   setup page open a viewer that names the server it reads and lists the servers to switch between.
   The links' `id` is reported not to be the plain script id, so use the links rather than building
   the address.
-- **`ORG_LOGS` for one script's log is not settled.** The Docs say two things: "Fix a script with
-  your agent" (How-to guides) says every log read is refused without the `ORG_LOGS` endorsement;
-  "Platform tools over MCP" names it for `scope: ORGANIZATION` only. Nobody has called `read_log`
-  with `scope: SCRIPT` from an account without it.
