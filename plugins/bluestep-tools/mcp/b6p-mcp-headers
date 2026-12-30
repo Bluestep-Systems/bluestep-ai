@@ -73,6 +73,7 @@ for d in $SAFE_PATH; do try "$d/b6p"; done
 IFS=$old_ifs
 case $HOME in
   /*)
+    try "$HOME/.bluestep/bin/b6p"   # where the Mac setup puts it
     try "$HOME/.local/bin/b6p"
     try "$HOME/.npm-global/bin/b6p"
     try "$HOME/.volta/bin/b6p"

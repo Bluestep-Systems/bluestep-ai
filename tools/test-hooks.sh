@@ -280,6 +280,9 @@ lc "the trusted b6p wins over planted ones earlier on PATH" 0 "path args:auth mc
 mkdir -p "$LH/home/.local/bin"; stub "$LH/home/.local/bin/b6p" local
 lc "not on PATH but in ~/.local/bin (a GUI app's PATH): found" 0 "local args:auth mcp-headers|stdin:" "$TOOLS"
 rm -rf "$LH/home/.local"
+mkdir -p "$LH/home/.bluestep/bin"; stub "$LH/home/.bluestep/bin/b6p" setup
+lc "not on PATH but in ~/.bluestep/bin (the Mac setup's folder): found" 0 "setup args:auth mcp-headers|stdin:" "$TOOLS"
+rm -rf "$LH/home/.bluestep"
 stub "$LH/sys/b6p" sys
 lc "an install folder (the fixture stands in for /usr/local/bin): found" 0 "sys args:auth mcp-headers|stdin:" "$TOOLS"
 rm -f "$LH/sys/b6p"
