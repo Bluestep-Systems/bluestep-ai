@@ -45,8 +45,15 @@ These must be green before a merge, and the branch must be up to date with `main
 - Plugin change notes check
 - Claude plugin validate --strict
 
-Two more are not required: Bootstrap changes, which runs on every pull request, and Bootstrap
-smoke, which runs when a pull request touches the bootstrap.
+Four more are not required:
+
+- Bootstrap changes, which runs on every pull request.
+- Bootstrap smoke, which runs when a pull request touches the bootstrap.
+- Frontmatter check: every agent, skill and command has valid YAML settings, a skill's `name` is its
+  folder, and its `description` is 1,024 characters or less.
+- Content check: warns when an added line or file name looks like an organization or record id, a site address,
+  an email or a path on someone's computer. It never fails for that, and it gives the file and line
+  without the text, because the log is public. Look at each warning; replace what is real.
 
 <!-- shared:start -->
 ## Review
@@ -97,9 +104,10 @@ For every pull request:
       fragments.
 - [ ] The checks are green.
 - [ ] Nothing in it breaks this repo's content rules (see [Content rules](#content-rules)).
-<!-- authoring-standard: when the standard is published, replace the next item with a link to it -->
-- [ ] New or changed skills, agents and manifests follow the conventions in this repo's README and
-      its rules file (`CLAUDE.md` or `AGENTS.md`).
+- [ ] New or changed skills, agents, hooks and manifests follow
+      [Write your own plugin](https://gateway.bluestep.net/support/docs/building/ai-dev-kit/write-your-own-plugin):
+      every **must** holds, and a **should** that is not followed has a reason. This repo's own rules
+      are in its rules file (`CLAUDE.md` or `AGENTS.md`).
 
 For a change that executes, also:
 
@@ -137,6 +145,6 @@ the technique, drop where it came from. The rule and its reasons are in
 
 `main` is protected by a ruleset: a pull request needs one approval from a code owner
 ([`.github/CODEOWNERS`](.github/CODEOWNERS)), the checks above, and a branch that is up to date.
-GitHub does not count the second approval, and it does not ask for a new approval after a push.
-Repo admins can bypass the ruleset, and the reviewers are admins. The reviewers hold those rules
-themselves.
+A push after an approval cancels it, so the pull request needs a new one. GitHub does not count the
+second approval. Repo admins can bypass the ruleset, and the reviewers are admins. The reviewers
+hold those rules themselves.
