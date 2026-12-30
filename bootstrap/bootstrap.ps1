@@ -10,7 +10,7 @@
        %USERPROFILE%\.bluestep\bootstrap\.
     2. Loads tool-versions.json (pinned versions, download URLs, SHA-256) from this script's own
        release tag, or from -Ref / -VersionsFile.
-    3. For node, git, gh, b6p, b6p-legacy and the Claude Code CLI: a copy that works and is at or above the
+    3. For node, git, gh (only with -Internal), b6p, b6p-legacy and the Claude Code CLI: a copy that works and is at or above the
        minimum is left alone (never downgraded), except the script's own copy of node, gh or b6p
        under %LOCALAPPDATA%\BlueStep\tools\, which is brought up to the pinned version when it is
        older ("updated"). A missing, old or broken one is downloaded at the
@@ -21,7 +21,8 @@
    3b. Git author: b6p 1.0 saves every push as a git commit under a name and email. When
        "git config --global" has no user.name or user.email, asks for your name and work email
        once and sets them there. Enter on an empty line skips it; nothing is ever guessed.
-    4. GitHub login: when gh is not signed in, asks first: Enter signs in, S skips (no GitHub
+    4. GitHub login, only with -Internal: everything outside BlueStep's staff tools is public and
+       installs without a GitHub account. When gh is not signed in, asks first: Enter signs in, S skips (no GitHub
        account, or no way to sign in now). The sign-in runs "gh auth login --web" with gh's
        keyboard closed: gh prints a one-time code, this script opens the browser, and Esc in
        this window stops the wait. Then "gh auth setup-git", so git can read private repos. A skipped
@@ -47,7 +48,7 @@
          left exactly as it is, and the plugins install against it. A marketplace is never
          removed (that uninstalls its plugins and deletes their saved data). Then installs
          bluestep-tools and core-tools at user scope when they are not installed yet, and the
-         opt-ins you choose: phi-guard, one-tools (private: the GitHub login must be able to
+         opt-ins you choose: phi-guard, one-tools (only with -Internal; private: the GitHub login must be able to
          read its repo first; if not, you are told whom to ask and the rest goes on; with no
          GitHub sign-in at all it is not offered), and
          bluestep-one (asked only when one-tools is not chosen: one-tools needs it, so it then
@@ -88,12 +89,19 @@
   Git ref (branch, tag or commit) of Bluestep-Systems/bluestep-ai to load tool-versions.json from,
   instead of this script's release tag. Ignored when -VersionsFile is given.
 
+.PARAMETER Internal
+  For BlueStep staff. Also installs gh, offers the GitHub login (step 4), and asks about
+  one-tools, which lives in a private repo. Without it none of the three is mentioned, since
+  everything else is public. An installed one-tools, or this script's own copy of gh, is still
+  kept up to date without it.
+
 .PARAMETER SkipToken
   Skip the GitHub login and platform token steps (steps 4-5). Both are reported as skipped.
 
 .PARAMETER SkipGitHub
-  Skip only the GitHub login (step 4), for a user with no GitHub account. The BlueStep sign-in
-  and the public plugins still run; one-tools (a private repo) is not offered.
+  With -Internal: skip only the GitHub login (step 4). The BlueStep sign-in and the public
+  plugins still run; one-tools (a private repo) is not offered. Without -Internal it changes
+  nothing: there is no GitHub login to skip.
 
 .PARAMETER SkipGitAuthor
   Skip the git author step (step 3b): your name and work email are not asked for. Reported as
@@ -107,7 +115,7 @@
   Install the phi-guard opt-in plugin (Claude Code, Codex; Cursor gets the click) without asking.
 
 .PARAMETER OneTools
-  Install the one-tools opt-in plugin (Claude Code only) without asking. Needs read access to its
+  Install the one-tools opt-in plugin (Claude Code only) without asking. Implies -Internal. Needs read access to its
   private repo with your GitHub login.
 
 .PARAMETER BluestepOne
@@ -149,7 +157,8 @@ param(
     [switch]$PhiGuard,
     [switch]$OneTools,
     [switch]$BluestepOne,
-    [switch]$NoOptIns
+    [switch]$NoOptIns,
+    [switch]$Internal
 )
 
 function Invoke-BlueStepBootstrap {
@@ -164,11 +173,12 @@ function Invoke-BlueStepBootstrap {
         [switch]$PhiGuard,
         [switch]$OneTools,
         [switch]$BluestepOne,
-        [switch]$NoOptIns
+        [switch]$NoOptIns,
+        [switch]$Internal
     )
 
     # Keep in step with bootstrap/version.json (the script cannot read that file under iex).
-    $ScriptVersion = '1.6.0'
+    $ScriptVersion = '1.7.0'
     $TokenDocsUrl = 'https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
     $RepoSlug = 'Bluestep-Systems/bluestep-ai'
     $VersionsPathInRepo = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
@@ -180,6 +190,9 @@ function Invoke-BlueStepBootstrap {
 
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
+
+    # Only one-tools needs a GitHub account (its repo is private), so only staff are asked for one.
+    $staff = [bool]($Internal -or $OneTools)
 
     # ---------------------------------------------------------------- run state
 
@@ -1372,7 +1385,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             if ($answer -eq '') { Write-TurnEcho 'BlueStep sign-in: through the browser'; return 'browser' }
             if ($answer -ieq 't') { Write-TurnEcho 'BlueStep sign-in: a platform token, asked for next'; return 'token' }
             if ($answer -ieq 's') { Write-TurnEcho 'BlueStep sign-in: skipped (run this script again to add it)'; return 'skip' }
-            Register-Secret $answer
+            # Something this long is a token pasted in the wrong place. A short word is not: hiding
+            # "skip" would hide it in every line after this one.
+            if ($answer.Length -ge 12) { Register-Secret $answer }
             $answer = $null
             Say '    Type only T or S here, or press Enter alone. A token goes in the next question (type T), where it stays hidden.' 'warn'
         }
@@ -2314,6 +2329,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 Add-Result $otItem 'needs you' "$($other -join ', ') is installed from another marketplace; switch to $otId as its README says (do not keep both)"
                 $runFlags.OneTools = $true
                 $otWants = $true
+            } elseif (-not $staff) {
+                # Not staff: one-tools is not for them, so it is neither asked about nor reported.
+                Write-Log 'one-tools: not offered (no -Internal)'
             } elseif (-not $DryRun -and -not $OneTools -and -not $NoOptIns -and $ot.accessRepo -and -not (Test-GitHubSignedIn)) {
                 # A private repo: without a GitHub sign-in the install cannot work, so the
                 # question is not asked. -OneTools still tries and says what is missing.
@@ -2526,7 +2544,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         }
         if (-not $SkipToken) {
             $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $SkipGitHub -and $gh -and -not (Get-GhStatus $gh.Source).LoggedIn -and (Test-ConsoleInteractive)) { $plan.Add('github') }
+            if ($staff -and -not $SkipGitHub -and $gh -and -not (Get-GhStatus $gh.Source).LoggedIn -and (Test-ConsoleInteractive)) { $plan.Add('github') }
             if (-not (Get-B6pStoreState).Exists -and -not (Get-UserTokenValue) -and -not $env:B6PT_TOKEN) { $plan.Add('token') }
         }
         if (-not $SkipPlugins -and -not $NoOptIns) {
@@ -2544,7 +2562,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 if ($lacks) { $plan.Add('phi-guard') }
             }
             $ot = Get-JsonProp $versions.plugins 'one-tools'
-            if (-not $OneTools -and $claudeHere -and $ot -and $ot.id -and -not ($cst -and $cst.Installed[[string]$ot.id])) { $plan.Add('one-tools') }
+            # Asked only with a GitHub sign-in, so not when that step is skipped and there is none.
+            $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $ghPossible = -not ($SkipGitHub -or $SkipToken) -or ($gh -and (Get-GhStatus $gh.Source).LoggedIn)
+            if ($staff -and $ghPossible -and -not $OneTools -and $claudeHere -and $ot -and $ot.id -and -not ($cst -and $cst.Installed[[string]$ot.id])) { $plan.Add('one-tools') }
             # Asked only when one-tools is not chosen; a yes to one-tools drops it again (Skip-Turn).
             $bo = Get-JsonProp $versions.plugins 'bluestep-one'
             $otHave = [bool]($ot -and $ot.id -and $cst -and $cst.Installed[[string]$ot.id])
@@ -2670,6 +2691,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         # Step 3: tools, in order. Node first: the guardrail hooks need a JSON parser.
         Remove-StaleToolFolders
         foreach ($tool in @('node', 'git', 'gh', 'b6p', 'b6p-legacy', 'claude')) {
+            if ($tool -eq 'gh' -and -not $staff -and -not (Test-Path -LiteralPath (Join-Path $toolsRoot 'gh'))) { continue }
             $spec = $versions.tools.PSObject.Properties[$tool]
             if (-not $spec) { Add-Result $tool 'failed' 'missing from tool-versions.json'; continue }
             if ($tool -eq 'claude') {
@@ -2693,11 +2715,13 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         try { Invoke-GitAuthorStep } catch { Add-Result 'git author' 'failed' $_.Exception.Message }
         Skip-Turn 'git-author'
         if ($SkipToken) {
-            Say '[github login, platform token] skipped (-SkipToken)' 'step'
-            Add-Result 'github login' 'skipped' '-SkipToken'
+            Say "[$(if ($staff) { 'github login, ' })platform token] skipped (-SkipToken)" 'step'
+            if ($staff) { Add-Result 'github login' 'skipped' '-SkipToken' }
             Add-Result 'platform token' 'skipped' '-SkipToken'
         } else {
-            if ($SkipGitHub) {
+            if (-not $staff) {
+                Write-Log 'github login: not offered (no -Internal)'
+            } elseif ($SkipGitHub) {
                 Say '[github login] skipped (-SkipGitHub)' 'step'
                 Add-Result 'github login' 'skipped' (Get-GitHubSkipDetail '-SkipGitHub' 'run this script again without -SkipGitHub')
             } else {

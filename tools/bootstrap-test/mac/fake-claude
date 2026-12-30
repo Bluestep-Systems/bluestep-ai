@@ -1,0 +1,45 @@
+#!/usr/local/bin/node
+// The Claude Code CLI, for bootstrap-test.sh and claude-plugins.test.mjs. It keeps its state where
+// the real one does (CLAUDE_CONFIG_DIR or ~/.claude), as small JSON files, and logs every call.
+// FAKE_SERVES: JSON, plugin id -> the version its marketplace serves (0.66.0 when not named).
+// FAKE_FAIL: a regular expression; a call that matches it exits 1.
+const fs = require('fs');
+const path = require('path');
+const dir = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME, '.claude');
+const plugins = path.join(dir, 'plugins');
+const args = process.argv.slice(2);
+const line = args.join(' ');
+if (process.env.STUB_LOG) fs.appendFileSync(process.env.STUB_LOG, `claude ${line}\n`);
+const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
+const F = { known: path.join(plugins, 'known_marketplaces.json'), installed: path.join(plugins, 'installed_plugins.json'), settings: path.join(dir, 'settings.json') };
+if (process.env.FAKE_FAIL && new RegExp(process.env.FAKE_FAIL).test(line)) { console.error(`made-up failure: ${line}`); process.exit(1); }
+
+const serves = JSON.parse(process.env.FAKE_SERVES || '{}');
+const known = read(F.known, {});
+const inst = read(F.installed, { plugins: {} });
+const settings = read(F.settings, {});
+const enabled = (id) => settings.enabledPlugins?.[id] !== false;
+const setEnabled = (id, on) => { settings.enabledPlugins = { ...settings.enabledPlugins, [id]: on }; write(F.settings, settings); };
+const id = args[2];
+
+if (line === '--version') console.log('2.1.318 (Claude Code)');
+else if (line === 'plugin marketplace list --json') console.log(JSON.stringify(Object.entries(known).map(([name, m]) => ({ name, ...m.source }))));
+else if (line === 'plugin list --json') {
+  console.log('A line before the JSON');
+  console.log(JSON.stringify(Object.entries(inst.plugins).flatMap(([k, es]) => es.map((e) => ({ id: k, version: e.version, scope: e.scope, enabled: enabled(k) })))));
+} else if (line.startsWith('plugin marketplace add ')) {
+  const src = args[3];
+  const name = /internal/.test(src) ? 'bluestep-internal' : 'bluestep';
+  const source = /^https:/.test(src) ? { source: 'git', url: src } : { source: 'github', repo: src };
+  known[name] = { source }; write(F.known, known);
+  settings.extraKnownMarketplaces = { ...settings.extraKnownMarketplaces, [name]: { source } }; write(F.settings, settings);
+} else if (/^plugin (install|update) /.test(line)) {
+  const mk = id.split('@')[1];
+  if (!known[mk]) { console.error(`Plugin not found in marketplace "${mk}"`); process.exit(1); }
+  // Like the real one: installing an installed plugin keeps its version and turns it back on.
+  if (args[1] === 'update' || !inst.plugins[id]) inst.plugins[id] = [{ scope: 'user', version: serves[id] || '0.66.0' }];
+  write(F.installed, inst);
+  if (args[1] === 'install') setEnabled(id, true);
+} else if (line.startsWith('plugin disable ')) setEnabled(id, false);
+else { console.error(`fake claude: unexpected ${line}`); process.exit(1); }

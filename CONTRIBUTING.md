@@ -29,9 +29,9 @@ reviews it, and how it reaches the people who use the plugins.
 A change that touches no plugin (docs, CI, this file) needs no fragment.
 
 **The bootstrap scripts are the exception to "no version bump".** A change under `bootstrap/`
-(other than `bootstrap/install.ps1`) or to `tool-versions.json` must bump `bootstrap/version.json`
-and `$ScriptVersion` in `bootstrap/bootstrap.ps1`; the Bootstrap version check fails without it.
-A change to `bootstrap/install.ps1` is live for every new user as soon as it merges.
+(other than the launchers, `install.ps1` and `install.sh`) or to `tool-versions.json` must bump `bootstrap/version.json`
+and the same version in `bootstrap/bootstrap.ps1` and `bootstrap/bootstrap.sh`; the Bootstrap version check fails without it.
+A change to a launcher is live for every new user as soon as it merges.
 
 ## Checks
 

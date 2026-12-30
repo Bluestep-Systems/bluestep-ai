@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "${1:-}" = getenv ] || { echo "launchctl stand-in: unexpected $*" >&2; exit 1; }
+[ "${2:-}" = B6PT_TOKEN ] && printf '%s' "${FAKE_GUI_TOKEN:-}"
+exit 0

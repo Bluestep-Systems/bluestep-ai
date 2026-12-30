@@ -1,0 +1,14 @@
+#!/usr/local/bin/node
+// plutil -extract <key.path> raw -o - <file.json>: one value; keys of an object, one per line;
+// the count of an array; exit 1 when there is no such key.
+const a = process.argv.slice(2);
+if (a.length !== 6 || a[0] !== '-extract' || a[2] !== 'raw' || a[3] !== '-o' || a[4] !== '-') {
+  console.error('plutil stand-in: unexpected ' + a.join(' ')); process.exit(1);
+}
+let v;
+try { v = JSON.parse(require('fs').readFileSync(a[5], 'utf8')); } catch (e) { console.log(a[5] + ': ' + e.message); process.exit(1); }
+for (const k of a[1].split('.')) v = v === null || v === undefined ? undefined : v[k];
+if (v === undefined || v === null) { console.log(a[5] + ': Could not extract value, error: No value at that key path or invalid key path: ' + a[1]); process.exit(1); }
+if (Array.isArray(v)) console.log(v.length);
+else if (typeof v === 'object') console.log(Object.keys(v).sort().join('\n'));
+else console.log(String(v));

@@ -133,7 +133,7 @@ jobs:
 
           const FILE = 'plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json';
           const PUSH = 'plugins/bluestep-tools/skills/b6p-push/SKILL.md';
-          const TOOLS = ['node', 'git', 'gh', 'b6p', 'b6p-legacy', 'claude'];
+          const TOOLS = ['node', 'git', 'git-portable', 'gh', 'b6p', 'b6p-legacy', 'claude'];
           const PLATFORMS = ['windows-x64', 'macos-arm64', 'macos-x64', 'linux-x64'];
           const VERSION = /^\d+(\.\d+){2,3}$/;
           const SHA256 = /^[0-9a-f]{64}$/;
@@ -379,7 +379,8 @@ jobs:
   # Node tests of the plugins' hooks and tools (bluestep-one's today): every
   # *.test.mjs under plugins/*/hooks/ and plugins/*/tools/. node --test takes
   # glob arguments from Node 21, so this job pins 22. Also runs
-  # tools/release/*.test.mjs (the release tool's tests). Dependency-free, so no
+  # tools/release/*.test.mjs (the release tool's tests) and the Mac bootstrap's
+  # plugin rules (tools/bootstrap-test/claude-plugins.test.mjs). Dependency-free, so no
   # npm ci.
   node-tests:
     name: Plugin Node tests
@@ -396,7 +397,7 @@ jobs:
           node-version: '22'
 
       - name: Run plugin Node tests
-        run: node --test "plugins/*/hooks/**/*.test.mjs" "plugins/*/tools/**/*.test.mjs" "tools/release/*.test.mjs"
+        run: node --test "plugins/*/hooks/**/*.test.mjs" "plugins/*/tools/**/*.test.mjs" "tools/release/*.test.mjs" "tools/bootstrap-test/*.test.mjs"
 
   # Release-notes gate, one stream per plugin: a PR that changes
   # plugins/<name>/** (except that plugin's CHANGELOG.md) must carry a change
@@ -461,9 +462,10 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Script version in bootstrap.ps1 matches bootstrap/version.json
+      - name: Script versions match bootstrap/version.json
         run: |
           node --input-type=module <<'EOF'
+          import { createHash } from 'node:crypto';
           import { existsSync, readFileSync } from 'node:fs';
 
           const VFILE = 'bootstrap/version.json';
@@ -489,7 +491,14 @@ jobs:
             if (hits.length !== 1) problems.push([PS1, `expected one "$ScriptVersion = '<v>'" line, found ${hits.length}`]);
             else if (hits[0] !== version) problems.push([PS1, `$ScriptVersion is '${hits[0]}' but ${VFILE} says '${version}' — make them equal`]);
           }
-          // bootstrap.sh (tasks 8-9) gets the same check here once it carries its own version literal.
+          // The Mac script carries the same version, and the SHA-256 of the Node part it downloads.
+          const SH = 'bootstrap/bootstrap.sh';
+          const HELPER = 'bootstrap/claude-plugins.mjs';
+          const sh = readFileSync(SH, 'utf8');
+          const literal = (name) => [...sh.matchAll(new RegExp(`^${name}='([^']*)'$`, 'gm'))].map((m) => m[1]).join(' and ');
+          if (literal('SCRIPT_VERSION') !== version) problems.push([SH, `SCRIPT_VERSION is '${literal('SCRIPT_VERSION')}' but ${VFILE} says '${version}' — make them equal`]);
+          const hash = createHash('sha256').update(readFileSync(HELPER)).digest('hex');
+          if (literal('HELPER_SHA256') !== hash) problems.push([SH, `HELPER_SHA256 is not the SHA-256 of ${HELPER} (${hash})`]);
 
           // The command people paste runs the launcher (bootstrap/install.ps1) and names no
           // version; bootstrap 1.5.1 shipped while two pages still said bootstrap-v1.5.0. So:
@@ -502,19 +511,19 @@ jobs:
             readFileSync(page, 'utf8').split(/\r?\n/).forEach((line, i) => {
               const tagged = /bootstrap-v(\d+\.\d+\.\d+)/.exec(line);
               if (!tagged) return;
-              if (/\|\s*iex\b|scriptblock\]::Create/.test(line)) {
-                problems.push([page, `line ${i + 1}: runs bootstrap-v${tagged[1]} directly; the pasted command must be the launcher (main/bootstrap/install.ps1), with no version`]);
+              if (/\|\s*(iex|bash)\b|scriptblock\]::Create/.test(line)) {
+                problems.push([page, `line ${i + 1}: runs bootstrap-v${tagged[1]} directly; the pasted command must be the launcher (main/bootstrap/install.ps1 or install.sh), with no version`]);
               } else if (tagged[1] !== version) {
                 problems.push([page, `line ${i + 1}: names bootstrap-v${tagged[1]} but ${VFILE} says ${version}`]);
               }
             });
           }
-          if (!existsSync('bootstrap/install.ps1')) problems.push(['bootstrap/install.ps1', 'missing: the documented one-line command runs it']);
+          for (const f of ['bootstrap/install.ps1', 'bootstrap/install.sh']) if (!existsSync(f)) problems.push([f, 'missing: the documented one-line command runs it']);
           if (problems.length) {
             for (const [file, msg] of problems) console.log(`::error file=${file}::${msg}`);
             process.exit(1);
           }
-          console.log(`bootstrap ${version}: ${PS1} $ScriptVersion matches ${VFILE}. OK`);
+          console.log(`bootstrap ${version}: ${PS1} and ${SH} match ${VFILE}, and ${SH} names the SHA-256 of ${HELPER}. OK`);
           EOF
         shell: bash
 
@@ -535,9 +544,9 @@ jobs:
           CHANGED="$(git diff --name-only --no-renames "$MB" "$HEAD_SHA")"
           REASONS=""
           # grep without -q reads all of its input (no SIGPIPE under pipefail).
-          # bootstrap/install.ps1 is the launcher: it is served from main, belongs to no
-          # bootstrap-v tag, and a fix to it must not cut a bootstrap release.
-          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' | grep -v -Fx 'bootstrap/install.ps1' >/dev/null; then
+          # install.ps1 and install.sh are the launchers: they are served from main, belong to no
+          # bootstrap-v tag, and a fix to one must not cut a bootstrap release.
+          if printf '%s\n' "$CHANGED" | grep '^bootstrap/' | grep -v -Fx -e 'bootstrap/install.ps1' -e 'bootstrap/install.sh' >/dev/null; then
             REASONS="bootstrap/**"
           fi
           if printf '%s\n' "$CHANGED" | grep -Fx "$TV" >/dev/null; then
@@ -598,7 +607,7 @@ jobs:
           FAILED=0
           STATUS="OK"
           if [ -n "$REASONS" ] && [ "$IS_NEW" = 0 ] && [ "$HEAD_VER" = "$BASE_VER" ]; then
-            echo "::error file=$VFILE::$REASONS changed but the bootstrap version is still $HEAD_VER. Bump $VFILE (and \$ScriptVersion in bootstrap/bootstrap.ps1) so the change ships under a new bootstrap-v tag."
+            echo "::error file=$VFILE::$REASONS changed but the bootstrap version is still $HEAD_VER. Bump $VFILE (and \$ScriptVersion in bootstrap/bootstrap.ps1, SCRIPT_VERSION in bootstrap/bootstrap.sh) so the change ships under a new bootstrap-v tag."
             FAILED=1
             STATUS="FAIL bump required"
           fi
@@ -667,16 +676,14 @@ jobs:
   # then a second run that must change nothing. The runners have admin rights,
   # so the no-admin claim is checked only by the manual runs (spec tasks 7, 10).
   #
-  # Runner images (assumption, true of windows-latest and macos-latest as of
-  # 2026-11): Git, Node and gh are already installed system-wide, on the
-  # machine PATH (Windows) or under Homebrew (macOS). Left alone, the script
+  # Runner images (assumption, true of windows-latest as of 2026-11): Git, Node
+  # and gh are already installed system-wide, on the machine PATH. Left alone, the script
   # keeps them ("ok": working and above the minimum) and installs nothing, and
   # after an install a new shell would still find the system copy first
   # ("needs you: shadowed"), which is the right answer on such a machine. The
-  # Windows leg therefore drops the PATH entries that hold those tools from
+  # job therefore drops the PATH entries that hold those tools from
   # the registry PATH before the runs (see that step); a copy it misses is
-  # reported as a warning, not a failure. The macOS leg does not hide them and
-  # only reports what a new login shell resolves.
+  # reported as a warning, not a failure. The Mac has its own job below.
   bootstrap-smoke:
     name: Bootstrap smoke (${{ matrix.os }})
     needs: bootstrap-changes
@@ -686,7 +693,7 @@ jobs:
     strategy:
       fail-fast: false  # one OS failing still shows the other
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     env:
       VERSIONS_FILE: plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json
     steps:
@@ -695,19 +702,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: macOS leg waits for bootstrap.sh
-        if: runner.os == 'macOS' && hashFiles('bootstrap/bootstrap.sh') == ''
-        run: |
-          echo "::notice title=bootstrap-smoke (macOS)::bootstrap/bootstrap.sh does not exist yet (spec tasks 8-9), so the macOS leg has nothing to run: skipped."
-        shell: bash
-
-      # ------------------------------------------------------------ Windows
-
       # Cheap checks first. The parser is Windows PowerShell 5.1's, the
       # stricter of the two hosts; ASCII because 5.1 reads a BOM-less file as
       # ANSI, so any byte above 0x7F changes meaning there.
       - name: Parse check and ASCII scan (Windows PowerShell 5.1)
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           $failed = 0
@@ -742,7 +740,6 @@ jobs:
       # form, GitHub unreachable, a script that names another version. The test starts
       # Windows PowerShell 5.1 and PowerShell 7 itself.
       - name: Launcher test (Windows PowerShell 5.1 and PowerShell 7)
-        if: runner.os == 'Windows'
         run: |
           & (Join-Path $env:GITHUB_WORKSPACE 'tools\bootstrap-test\launcher-test.ps1')
           exit $LASTEXITCODE
@@ -757,7 +754,6 @@ jobs:
       # so later steps and the post-job cleanup still find the system Git.
       # Nothing is uninstalled, and the runner VM is discarded after the job.
       - name: Put the runner's Git, Node and gh out of reach
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           $helper = Join-Path $env:RUNNER_TEMP 'bs-ci.ps1'
@@ -795,6 +791,9 @@ jobs:
               $saved = $env:Path
               $env:Path = Get-BsNewShellPath
               try {
+                  # -Internal, so gh is covered too; the plain run is checked in the dry-run step.
+                  if ($ScriptArgs -notcontains '-Plain') { $ScriptArgs += '-Internal' }
+                  $ScriptArgs = @($ScriptArgs | Where-Object { $_ -ne '-Plain' })
                   & $Shell -NoProfile -ExecutionPolicy Bypass -File $BsScript @ScriptArgs -VersionsFile $BsVersionsFile | Out-Host
                   $code = $LASTEXITCODE
               } finally {
@@ -885,7 +884,6 @@ jobs:
         shell: pwsh
 
       - name: Dry run under Windows PowerShell 5.1 and PowerShell 7
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           . (Join-Path $env:RUNNER_TEMP 'bs-ci.ps1')
@@ -907,13 +905,18 @@ jobs:
               $dl = @(Select-String -LiteralPath $r.Log -Pattern '\]\s+downloading\s')
               if ($dl.Count) { Write-Host "::error::the dry run under $shell logged a download: $($dl[0].Line)"; $failed = 1 }
           }
+          # Without -Internal: no gh, no GitHub sign-in, no word about one-tools.
+          $r = Invoke-BsRun $BsPs51 @('-DryRun', '-Plain')
+          $res = Get-BsResults $r.Log
+          if ($r.Code -ne 0) { Write-Host "::error::the plain dry run exited $($r.Code)"; $failed = 1 }
+          foreach ($item in 'gh', 'github login') { if ($res[$item]) { Write-Host "::error::the plain dry run reports '$item' ($($res[$item].Status)); it is for -Internal only"; $failed = 1 } }
+          if (-not $res['platform token']) { Write-Host '::error::the plain dry run has no platform token line'; $failed = 1 }
           if ((Get-BsRegPath 'User') -ne $userBefore) { Write-Host '::error::a dry run changed the user PATH'; $failed = 1 }
           if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'BlueStep\tools')) { Write-Host '::error::a dry run created %LOCALAPPDATA%\BlueStep\tools'; $failed = 1 }
           exit $failed
         shell: pwsh
 
       - name: Real run, no token, no plugins (Windows PowerShell 5.1)
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           . (Join-Path $env:RUNNER_TEMP 'bs-ci.ps1')
@@ -931,7 +934,6 @@ jobs:
       # answer. The runner's input is redirected, so the first run must report it
       # as skipped (or ok, when the runner's git already has both) and never wait.
       - name: Git author step skips itself without a console
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           . (Join-Path $env:RUNNER_TEMP 'bs-ci.ps1')
@@ -947,7 +949,6 @@ jobs:
       # the new shell resolves is reported, and a different one is a warning
       # (a runner copy this job did not hide), not a failure.
       - name: Each tool at its pinned version, as a new shell sees it
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           . (Join-Path $env:RUNNER_TEMP 'bs-ci.ps1')
@@ -999,7 +1000,6 @@ jobs:
 
       # Under PowerShell 7 this time, so a real run goes through both hosts.
       - name: Second run changes nothing (PowerShell 7)
-        if: runner.os == 'Windows'
         run: |
           $ErrorActionPreference = 'Stop'
           . (Join-Path $env:RUNNER_TEMP 'bs-ci.ps1')
@@ -1053,66 +1053,46 @@ jobs:
           exit $failed
         shell: pwsh
 
-      # ------------------------------------------------------------ macOS
-      # Assumes bootstrap.sh mirrors the .ps1's options and log words
-      # (--dry-run, --versions-file, --skip-token, --skip-plugins; a log under
-      # ~/.bluestep/bootstrap/ whose download lines say "downloading"). Spec
-      # tasks 8-9 must keep these steps in step with the script, and may
-      # tighten the version report into an assertion.
+  # The Mac scripts for real, on Apple silicon and Intel, as a new standard user on a Mac with no
+  # Xcode (tools/bootstrap-test/macos-smoke.sh makes both). It installs every tool and the public
+  # plugins in that throwaway user's folder, runs again, and wants nothing changed. No sign-in.
+  # macos-15-intel is GitHub's last Intel image; Mac runners can wait in a queue for a while.
+  bootstrap-smoke-mac:
+    name: Bootstrap smoke (${{ matrix.os }})
+    needs: bootstrap-changes
+    if: needs.bootstrap-changes.outputs.changed == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Syntax check and ASCII scan (bash)
-        if: runner.os == 'macOS' && hashFiles('bootstrap/bootstrap.sh') != ''
-        run: |
-          set -euo pipefail
-          bash -n bootstrap/bootstrap.sh
-          if perl -ne 'if (/[^\x00-\x7F]/) { print "::error file=bootstrap/bootstrap.sh,line=" . $. . "::non-ASCII byte(s) on this line\n"; $bad = 1 } END { exit($bad ? 1 : 0) }' bootstrap/bootstrap.sh; then
-            echo "bootstrap/bootstrap.sh: bash -n clean, pure ASCII. OK"
-          else
-            exit 1
-          fi
-        shell: bash
+      - name: Add a standard user and move Apple's developer tools aside
+        run: /bin/bash tools/bootstrap-test/macos-smoke.sh prepare
 
-      - name: Dry run, real run, second run (bash)
-        if: runner.os == 'macOS' && hashFiles('bootstrap/bootstrap.sh') != ''
-        run: |
-          set -euo pipefail
-          VF="$GITHUB_WORKSPACE/$VERSIONS_FILE"
-          LOGDIR="$HOME/.bluestep/bootstrap"
-          profiles() {
-            for f in "$HOME/.zprofile" "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
-              if [ -f "$f" ]; then shasum -a 256 "$f"; fi
-            done
-          }
-          newest_log() { ls -t "$LOGDIR"/*.log 2>/dev/null | head -n 1 || true; }
+      - name: Dry run, real run, second run, staff run
+        run: /bin/bash tools/bootstrap-test/macos-smoke.sh run
 
-          echo "::group::bootstrap.sh --dry-run"
-          bash bootstrap/bootstrap.sh --dry-run --versions-file "$VF"
-          echo "::endgroup::"
+  # The same scripts' choices (what to keep, what to ask, what to say), with bash 3.2 and made-up
+  # tools in Docker: every question answered in a terminal, a wrong hash, a failed swap, a token that
+  # must show up nowhere. The first answer on a change, and the one a Windows or Linux machine can run.
+  bootstrap-mac-tests:
+    name: Bootstrap Mac script tests
+    needs: bootstrap-changes
+    if: needs.bootstrap-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-          echo "::group::bootstrap.sh --skip-token --skip-plugins (run 1)"
-          bash bootstrap/bootstrap.sh --skip-token --skip-plugins --versions-file "$VF"
-          echo "::endgroup::"
-
-          echo "A new login shell resolves:"
-          zsh -l -c 'for t in node git gh b6p; do printf "  %s: %s %s\n" "$t" "$(command -v "$t" || echo none)" "$("$t" --version 2>&1 | head -n 1)"; done'
-
-          BEFORE="$(profiles)"
-          LOG1="$(newest_log)"
-          echo "::group::bootstrap.sh --skip-token --skip-plugins (run 2)"
-          bash bootstrap/bootstrap.sh --skip-token --skip-plugins --versions-file "$VF"
-          echo "::endgroup::"
-          LOG2="$(newest_log)"
-          FAILED=0
-          if [ -z "$LOG2" ] || [ "$LOG2" = "$LOG1" ]; then
-            echo "::error::the second run wrote no new log under $LOGDIR"
-            FAILED=1
-          elif grep -i 'downloading' "$LOG2"; then
-            echo "::error::the second run downloaded something (lines above)"
-            FAILED=1
-          fi
-          if [ "$(profiles)" != "$BEFORE" ]; then
-            echo "::error::the second run changed a shell profile"
-            FAILED=1
-          fi
-          exit "$FAILED"
-        shell: bash
+      - name: Run the tests in the bench
+        run: bash tools/bootstrap-test/mac/run-local.sh

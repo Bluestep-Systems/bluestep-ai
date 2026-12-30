@@ -6,8 +6,9 @@
 token is stored in `b6p` only and the `B6PT_TOKEN` variable is no longer written; 1.5.0,
 2026-12-08: decision 13, the browser sign-in comes first and the pasted token second; 1.6.0,
 2026-12-17: decisions 14 to 16, a GitHub sign-in the user can skip, the script's own tools
-follow the pin, and a launcher so the one-liner carries no version). The macOS and Linux script (`bootstrap/bootstrap.sh`) is planned and not written yet; the
-macOS and Linux parts below are the plan for it.
+follow the pin, and a launcher so the one-liner carries no version; 1.7.0, 2026-12-30: decisions 17
+to 20, the Mac script and GitHub for staff only). There is no Linux script. Where the macOS plan in
+decisions 1 to 9 differs from decisions 18 to 20, those win.
 
 **Date:** 2026-11-05
 
@@ -304,11 +305,35 @@ IT"; 1 when an item failed or the run stopped early.
     move it changes what everyone runs with no review, and a pull-back is one more forced move.
     The "download, check the hash, read, run" form keeps a pinned tag, because a hash means
     something only for one exact file.
+17. **GitHub is for staff only: `-Internal` / `--internal` (1.7.0, amends 14).** Colleagues asked
+    why the script wants a GitHub account at all. It does not need one: this repo and the `b6p`
+    repos are public, and no public plugin uses `gh`. Only `one-tools` is in a private repo. So the
+    normal line installs no `gh`, shows no GitHub sign-in and does not mention `one-tools`; the same
+    line with `-Internal` does all three, the way decision 14 describes. `-OneTools` implies it.
+    What is already on the machine is still looked after: a `gh` this script installed follows the
+    pin, and an installed `one-tools` is still updated. The staff line belongs in the private
+    repo's README; here it is only an option. **Rejected: two scripts**, the same thousand lines
+    twice.
+18. **The Mac script is bash 3.2, and the plugin step is Node (1.7.0).** `bootstrap.sh` runs in the
+    `/bin/bash` every Mac has. The plugin rules of decisions 9 to 11 read and write nested JSON,
+    which bash cannot do safely, and Node is installed by then: `claude-plugins.mjs` holds them,
+    fetched from the script's own tag and checked against a SHA-256 in the script. It reads questions
+    from `/dev/tty`, because `curl | bash` uses the normal input for the script itself. Tools go in
+    `~/.bluestep/tools`, with links in `~/.bluestep/bin` and one line in the shell profile.
+19. **Git on a Mac is a portable copy, never Apple's installer (1.7.0).** A new Mac has only a
+    `/usr/bin/git` stub that opens a window for a long download, and that install can ask for an
+    admin. When no Git works, the script installs `dugite-native`, the build GitHub Desktop ships,
+    pinned and hashed as `git-portable`. It runs through a small wrapper that sets
+    `GIT_EXEC_PATH`, `GIT_TEMPLATE_DIR` and `GIT_CONFIG_SYSTEM`, as GitHub Desktop does.
+20. **On a Mac the token lives only in `b6p` (1.7.0).** The earlier plan (Keychain plus
+    `launchctl setenv`) is dropped: since decision 4 was amended, `b6p` keeps the token and gives it
+    to the gateway. An app opened from the Dock does not read the shell profile, so
+    `b6p-mcp-headers` also looks in `~/.bluestep/bin`.
 
 ## Consequences
 
-**Good.** One command, at most two answers that are the user's (the GitHub sign-in and the
-BlueStep sign-in, or the token) plus the opt-in choices, and no admin password. Measured on a clean Windows 11 account without
+**Good.** One command, one answer that is the user's (the BlueStep sign-in, or the token; staff also
+sign in to GitHub) plus the opt-in choices, and no admin password. Measured on a clean Windows 11 account without
 admin rights (`.claude/specs/machine-bootstrap/tasks.md`, task 7): about seven and a half minutes,
 three of them the GitHub sign-in; no UAC prompt; every tool at its pinned version; the token in no
 process command line, log or history; after a full app restart, all plugins loaded and `/b6p-setup`
@@ -321,16 +346,18 @@ version is a value in one file, checked by CI and watched weekly.
   suite. The `bootstrap-smoke` CI job runs it on `windows-latest`: a dry run under Windows
   PowerShell 5.1 and PowerShell 7, a real run with `-SkipToken -SkipPlugins`, a check that each
   tool resolves at its pinned version, then a second run that must change nothing. GitHub's
-  runners have admin, so the no-admin claim is checked only by hand, per release.
+  runners have admin, so the no-admin claim is checked only by hand, per release. The Mac script has
+  both: tests in Docker with bash 3.2 and made-up tools (`tools/bootstrap-test/mac/run-local.sh`),
+  and `macos-smoke.sh` on GitHub's Apple silicon and Intel Macs, as a new user without admin and
+  with Apple's developer tools moved aside.
 - **Whoever can move a `bootstrap-v*` tag changes what helpers run.** The published hash lets a
   careful user notice; the tag ruleset below is the control.
 - **Pins go stale.** The weekly issue is the control; a bump is one change to the versions file
   plus a re-test.
 - **The token is plaintext at rest on Windows** (the user registry), as it was with `setx`. What
-  changes is that it is never on a command line. On macOS the plan has the short `launchctl setenv`
-  exposure named above.
+  changes is that it is never on a command line.
 - **The skills still hand over per-item commands** for a machine where the script is not
-  available (macOS and Linux today) or for a user who prefers them.
+  available (Linux today) or for a user who prefers them.
 - **The script now writes one key of the user's `settings.json`** (decision 11) and rewrites the
   file around it. A file that does not parse as JSON (on 5.1 that includes comments and trailing
   commas) is left alone and reported (`needs you`); the pre-run backup and the read-back cover a
@@ -353,7 +380,7 @@ backup left behind.
 
 **Not observed yet.** The `irm … | iex` one-liner from a published tag; the GitHub, token and
 plugin steps under PowerShell 7 (CI runs only the tool steps there); a run stopped halfway and run
-again; anything on macOS or Linux; the background auto-update pass actually updating a plugin
+again; the Mac script on a person's own Mac, with the browser sign-in; the background auto-update pass actually updating a plugin
 after the script turned it on (it needs a signed-in interactive session in the scratch profile).
 
 ## Open admin step
@@ -375,7 +402,8 @@ bootstrap release gets one full run on a clean Windows account without admin, in
 
 - Spec: `.claude/specs/machine-bootstrap/{requirements,design,tasks}.md` (the design's "Prove-out"
   section and the task notes hold the measured results)
-- Scripts: [`bootstrap/`](../../bootstrap/) — `bootstrap.ps1`, `version.json`,
+- Scripts: [`bootstrap/`](../../bootstrap/) — `bootstrap.ps1`, `bootstrap.sh`, `claude-plugins.mjs`,
+  the launchers, `version.json`,
   [`README.md`](../../bootstrap/README.md) (for users: the one-liner, options, undo)
 - Versions file:
   [`tool-versions.json`](../../plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json)
