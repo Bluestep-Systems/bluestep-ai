@@ -98,7 +98,7 @@ new_home() {
   export PATH="$C/bin:$FX/stubs:/opt/mac-stubs:/usr/bin:/bin:/usr/sbin:/sbin"
 }
 run() { OUT="$(/bin/bash "$SCRIPT" "$@" 2>&1 </dev/null)"; CODE=$?; }
-tools_only() { run --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author "$@"; }
+tools_only() { run --internal --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author "$@"; }
 
 drive() {
   # drive 'text=>keys' ... -- [options]: the "curl | bash" form in a terminal, with someone answering.
@@ -152,7 +152,7 @@ case_dry_run() {
 }
 case_new_mac() {
   mkdir -p "$H/Applications/Claude.app"; printf 'export A=1' > "$H/.zprofile"
-  run --versions-file "$C/v.json" --skip-token --no-opt-ins --skip-git-author; code_is 0
+  run --internal --versions-file "$C/v.json" --skip-token --no-opt-ins --skip-git-author; code_is 0
   has 'node: installed - 26.15.1'; has 'git: installed - 2.56.1'; has 'gh: installed - 2.103.3'; has 'b6p: installed - 1.14.0'
   has 'b6p-legacy: installed - 0.8.2'; has 'claude: installed - 2.1.318'
   no_log 'STUB GIT WAS RUN'
@@ -230,7 +230,7 @@ case_from_tag() { run --skip-token --skip-plugins --skip-git-author --dry-run; h
 case_signin_all() {
   have_tools
   drive 'Your full name=>Jane Doe' 'Your work email=>not-an-email' 'Your work email=>jane@example.com' 'Press Enter to sign in (=>' \
-    'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --skip-plugins
+    'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'
   has 'YOUR TURN (1 of 4) - Your name'; has 'YOUR TURN (2 of 4) - GitHub'; has 'YOUR TURN (3 of 4) - BlueStep'; has 'YOUR TURN (4 of 4) - Restart the app'
   has 'git author: installed - pushes will carry Jane Doe <jane@example.com>'
@@ -239,28 +239,37 @@ case_signin_all() {
   ok_if 'the browser was opened on GitHub' grep -q '^open https://github.com/login/device' "$STUB_LOG"
   ok_if 'git uses the gh login' grep -q '^gh auth setup-git' "$STUB_LOG"
   # Again: nothing to ask.
-  drive -- --skip-plugins; code_is 0; has 'git author: ok'; has 'github login: ok'; has 'platform token: ok'; has 'YOUR TURN (1 of 1) - Restart'
+  drive -- --internal --skip-plugins; code_is 0; has 'git author: ok'; has 'github login: ok'; has 'platform token: ok'; has 'YOUR TURN (1 of 1) - Restart'
+}
+case_not_staff() {
+  # The plain command: no GitHub account is needed, so nothing about it is asked, installed or said.
+  drive 'Your full name=>Jane Doe' 'Your work email=>jane@example.com' 'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --skip-plugins
+  code_is 0; hasnt 'TTY-DRIVE'; has 'YOUR TURN (1 of 3) - Your name'; has 'YOUR TURN (2 of 3) - BlueStep'; has 'platform token: installed'
+  hasnt 'GitHub'; hasnt 'github login'; hasnt 'gh:'; no_log 'gh-2.103.3'; ok_if 'no gh' [ ! -e "$H/.bluestep/tools/gh" ]
+}
+case_not_staff_keeps_our_gh() {
+  cp "$FX/v-old.json" "$C/v.json"; tools_only; run --versions-file "$C/v.json" --skip-token --skip-plugins --skip-git-author; code_is 0; has 'gh: ok'
 }
 case_signin_skips() {
   have_tools
-  drive 'Your full name=>' 'Press Enter to sign in (=>x' 'Press Enter to sign in (=>s' 'Press Enter for the browser=>S' -- --skip-plugins
+  drive 'Your full name=>' 'Press Enter to sign in (=>x' 'Press Enter to sign in (=>s' 'Press Enter for the browser=>S' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'; has 'git author: skipped'; has 'github login: skipped - you skipped it'
   has 'platform token: needs you - no token stored (sign-in skipped)'; no_log '^gh auth login --hostname'
 }
 case_github_esc() {
   have_tools; have_author; export FAKE_GH=hang
-  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e\c' 'Press Enter for the browser=>s' -- --skip-plugins
+  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e\c' 'Press Enter for the browser=>s' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'; has 'github login: skipped - you stopped the sign-in'; has 'platform token: needs you'
   if pgrep -f '^sleep 60' >/dev/null; then fail 'gh was left waiting'; else pass 'nothing is left waiting'; fi
 }
 case_github_arrow_key() {
   have_tools; have_author; export FAKE_GH_SECONDS=6
-  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e[A\c' 'Press Enter for the browser=>s' -- --skip-plugins
+  drive 'Press Enter to sign in (=>' 'AAAA-1111=>\e[A\c' 'Press Enter for the browser=>s' -- --internal --skip-plugins
   code_is 0; has 'github login: installed'
 }
 case_paste_token() {
   have_tools; have_author; touch "$H/.fake-gh-in"
-  drive 'Press Enter for the browser=>t' 'Paste the token, then=>hello-there' 'Paste the token, then=>b6p_g_refused1' 'Paste the token, then=>b6p_g_good12345' -- --skip-plugins
+  drive 'Press Enter for the browser=>t' 'Paste the token, then=>hello-there' 'Paste the token, then=>b6p_g_refused1' 'Paste the token, then=>b6p_g_good12345' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'; has 'does not look like a platform token'; has 'The gateway refused that token (HTTP 401)'
   has 'platform token: installed - the gateway accepted the token you pasted; stored in b6p'
   no_token_anywhere good12345; no_token_anywhere refused1; no_token_anywhere hello-there
@@ -269,43 +278,107 @@ case_paste_token() {
 case_token_in_wrong_place() {
   # Typed at the plain question it does show on screen, but it is never used, logged or passed on.
   have_tools; have_author; touch "$H/.fake-gh-in"
-  drive 'Press Enter for the browser=>b6p_g_good777' 'Press Enter for the browser=>s' -- --skip-plugins
+  drive 'Press Enter for the browser=>b6p_g_good777' 'Press Enter for the browser=>s' -- --internal --skip-plugins
   code_is 0; has 'Type only T or S here'
   if grep -rqF good777 "$H/.bluestep/bootstrap" "$STUB_LOG"; then fail 'it was logged'; else pass 'it was not logged'; fi
 }
 case_browser_did_not_finish() {
   have_tools; have_author; touch "$H/.fake-gh-in"; export FAKE_LOGIN=none
-  drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' 'Paste the token, then=>' -- --skip-plugins
+  drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' 'Paste the token, then=>' -- --internal --skip-plugins
   code_is 0; hasnt 'TTY-DRIVE'; has 'BlueStep: not signed in'; has 'platform token: needs you - no token stored (no token entered)'
 }
 case_gateway_down() {
   have_tools; have_author; touch "$H/.fake-gh-in"; export FAKE_GATEWAY=000
-  drive 'Press Enter for the browser=>t' 'Paste the token, then=>b6p_g_far999' -- --skip-plugins
+  drive 'Press Enter for the browser=>t' 'Paste the token, then=>b6p_g_far999' -- --internal --skip-plugins
   code_is 0; has 'platform token: needs you - could not reach the gateway'; has 'stored in b6p unchecked'; no_token_anywhere far999
 }
 case_stored_tokens() {
   have_tools; have_author; touch "$H/.fake-gh-in"; mkdir -p "$H/.b6p"; : > "$H/.b6p/secrets.enc"
-  echo good > "$H/.b6p/token"; drive -- --skip-plugins; has 'platform token: ok'
-  echo far > "$H/.b6p/token"; drive -- --skip-plugins; has 'platform token: needs you - b6p holds a token, but it could not be checked'
-  echo bad > "$H/.b6p/token"; drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --skip-plugins
+  echo good > "$H/.b6p/token"; drive -- --internal --skip-plugins; has 'platform token: ok'
+  echo far > "$H/.b6p/token"; drive -- --internal --skip-plugins; has 'platform token: needs you - b6p holds a token, but it could not be checked'
+  echo bad > "$H/.b6p/token"; drive 'Press Enter for the browser=>' 'Press Enter to open the browser=>' -- --internal --skip-plugins
   has 'was refused (token-invalid)'; has 'platform token: installed'
-  rm "$H/.b6p/token"; drive 'Press Enter for the browser=>s' -- --skip-plugins; has 'no token in it'; code_is 0
+  rm "$H/.b6p/token"; drive 'Press Enter for the browser=>s' -- --internal --skip-plugins; has 'no token in it'; code_is 0
 }
 case_old_variable() {
   have_tools; have_author; touch "$H/.fake-gh-in"; export B6PT_TOKEN=b6p_g_good555
   mkdir -p "$H/Applications/Cursor.app"
-  drive -- --skip-plugins; code_is 0; has 'platform token: installed - the gateway accepted the token from B6PT_TOKEN'
+  drive -- --internal --skip-plugins; code_is 0; has 'platform token: installed - the gateway accepted the token from B6PT_TOKEN'
   has 'cursor: gateway token: ok'; no_token_anywhere good555
-  export B6PT_TOKEN=''; drive -- --skip-plugins; has 'cursor: gateway token: needs you - Cursor reads the platform token'
+  export B6PT_TOKEN=''; drive -- --internal --skip-plugins; has 'cursor: gateway token: needs you - Cursor reads the platform token'
 }
 case_no_terminal() {
-  have_tools; run --versions-file "$C/v.json" --skip-plugins; code_is 0
+  have_tools; run --internal --versions-file "$C/v.json" --skip-plugins; code_is 0
   has 'git author: skipped - no one to ask'; has 'github login: needs you - not signed in, and there is no terminal'
   has 'platform token: needs you - no token stored, and there is no terminal'
 }
 case_signin_dry_run() {
-  have_tools; run --versions-file "$C/v.json" --skip-plugins --dry-run; code_is 0
+  have_tools; run --internal --versions-file "$C/v.json" --skip-plugins --dry-run; code_is 0
   has 'git author: would install'; has 'github login: would install'; has 'platform token: would install'; no_log 'auth login'; no_log 'auth set'
+}
+
+# ---------------------------------------------------------------- plugins
+
+have_claude() { mkdir -p "$H/Applications/Claude.app" "$H/.local/bin"; exe "$H/.local/bin/claude" < "$here/mac/fake-claude"; }
+signed_in() { have_author; mkdir -p "$H/.b6p"; : > "$H/.b6p/secrets.enc"; echo good > "$H/.b6p/token"; }
+fake_codex() {
+  exe "$C/bin/codex" <<'EOF'
+#!/bin/sh
+echo "codex $*" >> "$STUB_LOG"
+f="$HOME/.codex/config.toml"; mkdir -p "$HOME/.codex"
+case "$*" in
+  'plugin --help') printf 'Commands:\n  add   Install a plugin\n  list  List\n' ;;
+  'plugin marketplace add '*) printf '[marketplaces.bluestep]\nsource_type = "git"\nsource = "%s"\n' "$4" >> "$f" ;;
+  'plugin add '*) printf '[plugins."%s"]\nenabled = true\n' "$3" >> "$f" ;;
+  *) exit 1 ;;
+esac
+EOF
+}
+case_plugins_not_staff() {
+  have_tools; have_claude; signed_in
+  drive 'Install phi-guard now?=>y' 'Install bluestep-one now?=>' --
+  code_is 0; hasnt 'TTY-DRIVE'; has 'YOUR TURN (1 of 3) - Install phi-guard?'; has 'YOUR TURN (3 of 3) - Restart'
+  has 'claude-code: bluestep-tools: installed'; has 'claude-code: core-tools: installed'; has 'claude-code: phi-guard: installed'
+  has 'claude-code: bluestep-one: skipped - opt-in, not chosen (you answered N)'; hasnt 'one-tools'; hasnt 'GitHub sign-in'; no_log '^gh '
+  # Again: nothing changes. bluestep-one is still missing, so it is asked again.
+  local before; before="$(snapshot)"
+  drive 'Install bluestep-one now?=>' --; code_is 0; has 'claude-code: phi-guard: ok'; ok_if 'a second run changes no file' [ "$(snapshot)" = "$before" ]
+}
+case_plugins_staff() {
+  have_tools; have_claude; signed_in; touch "$H/.fake-gh-in"; export FAKE_GH_ACCESS=1
+  drive 'Install phi-guard now?=>n' 'Install one-tools now?=>y' -- --internal
+  code_is 0; hasnt 'TTY-DRIVE'; has 'claude-code: one-tools: installed'; has 'claude-code: bluestep-one: installed'; has 'also type /one-setup'; hasnt 'Install bluestep-one?'
+}
+case_plugins_staff_without_access() {
+  have_tools; have_claude; signed_in; touch "$H/.fake-gh-in"
+  run --versions-file "$C/v.json" --one-tools; code_is 0
+  has 'claude-code: one-tools: needs you - ask for access to Bluestep-Systems/bluestep-ai-internal: your GitHub login cannot see it'; has 'claude-code: bluestep-one: installed'
+}
+case_plugins_staff_without_github() {
+  have_tools; have_claude; signed_in
+  run --versions-file "$C/v.json" --internal --skip-github; code_is 0; has 'claude-code: one-tools: skipped - not offered: it needs a GitHub sign-in'
+}
+case_plugins_codex_and_cursor() {
+  have_tools; fake_codex; signed_in; mkdir -p "$H/Applications/Cursor.app"
+  run --versions-file "$C/v.json" --phi-guard; code_is 0
+  has 'codex: marketplace bluestep: installed'; has 'codex: bluestep-tools: installed'; has 'codex: phi-guard: installed'; has 'codex: hook trust: needs you'
+  has 'install bluestep-tools and phi-guard from it'; hasnt 'claude-code:'
+  printf '[hooks.state."bluestep-tools@bluestep:x"]\ntrusted_hash = "1"\n[hooks.state."phi-guard@bluestep:x"]\ntrusted_hash = "1"\n' >> "$H/.codex/config.toml"
+  run --versions-file "$C/v.json"; has 'codex: marketplace bluestep: ok - registered, git Bluestep-Systems/bluestep-ai'; has 'codex: phi-guard: ok'; hasnt 'codex: hook trust'
+}
+case_plugins_no_node() {
+  sed 's#fake.test/node-26.15.1.tar.gz#fake.test/gone.tar.gz#g' "$FX/v-new.json" > "$C/v.json"; have_claude; signed_in
+  run --versions-file "$C/v.json" --skip-token; code_is 1; has 'claude-code: plugins: skipped - it needs Node.js'
+}
+case_plugins_wrong_helper() {
+  # Under curl | bash the helper comes from the tag; one with another hash never runs.
+  have_tools; have_claude; signed_in; echo 'console.log("no")' > "$C/other.mjs"; export PLUGINS_FILE="$C/other.mjs"
+  OUT="$(/bin/bash -s -- --versions-file "$C/v.json" < "$SCRIPT" 2>&1)"; CODE=$?; code_is 1; has 'claude-code: plugins: failed - claude-plugins.mjs is not the one'
+}
+case_plugins_no_apps() { have_tools; signed_in; run --versions-file "$C/v.json"; code_is 0; has 'plugins: skipped - no agent tool found'; }
+case_plugins_dry_run() {
+  have_claude; run --versions-file "$C/v.json" --dry-run; code_is 0; has 'claude-code: plugins: would install'
+  have_tools; run --versions-file "$C/v.json" --dry-run; code_is 0; has 'claude-code: bluestep-tools: would install'; no_log 'claude plugin \(install\|marketplace add\)'
 }
 
 # ---------------------------------------------------------------- run

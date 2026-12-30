@@ -7,7 +7,9 @@
 #
 # What it does: finds your AI apps; installs Node.js, Git, gh, b6p, b6p-legacy and the Claude Code CLI
 # when they are missing or too old, at the versions and SHA-256 in tool-versions.json; asks for your
-# git name and email; offers the GitHub and BlueStep sign-ins; installs the plugins; prints a summary.
+# git name and email; offers the BlueStep sign-in; installs the plugins; prints a summary.
+# Everything it installs is public. Only one-tools, for BlueStep staff, needs a GitHub account, so gh,
+# the GitHub sign-in and one-tools come only with --internal.
 # It is the Mac twin of bootstrap.ps1: same steps, options, status words and exit codes. The why is in
 # docs/decisions/machine-bootstrap.md.
 #
@@ -27,6 +29,9 @@ SCRIPT_VERSION='1.7.0'
 REPO='Bluestep-Systems/bluestep-ai'
 VERSIONS_PATH='plugins/bluestep-tools/skills/b6p-setup/assets/tool-versions.json'
 MIN_MACOS=15
+# SHA-256 of bootstrap/claude-plugins.mjs, the part of the plugin step that runs in Node. CI checks it.
+HELPER_SHA256='ed683ac4f0478345adc1fc553d4de68a47b45d4316465d90f4df81f7280c0605'
+RAW_URL="${BLUESTEP_BOOTSTRAP_RAW:-https://raw.githubusercontent.com/$REPO}"
 GATEWAY_URL='https://gateway.bluestep.net/mcp'
 TOKEN_DOCS_URL='https://gateway.bluestep.net/support/docs/Building/Authentication-and-tokens/Create-a-platform-token'
 
@@ -39,24 +44,26 @@ MARK_END='# <<< BlueStep tools <<<'
 WRAPPER_MARK='# BlueStep bootstrap: wrapper for the portable Git'
 
 DRY_RUN='' VERSIONS_FILE='' REF='' SKIP_TOKEN='' SKIP_GITHUB='' SKIP_GIT_AUTHOR='' SKIP_PLUGINS=''
-OPT_PHI_GUARD='' OPT_ONE_TOOLS='' OPT_BLUESTEP_ONE='' NO_OPT_INS=''
+OPT_PHI_GUARD='' OPT_ONE_TOOLS='' OPT_BLUESTEP_ONE='' NO_OPT_INS='' STAFF=''
 LOG_FILE='' WORK='' VF='' PAIR=''
 R_ITEM=(); R_STATUS=(); R_DETAIL=()
 SECRETS=()
 PLANNED=' ' TURN_USED=0 TURN_LAST='' OLD_TOKEN='' GITHUB_IN='' CHILD='' TTY_STATE=''
+HELPER='' HELPER_WHY='' LACKS=' ' FLAGS=' ' PHI_LACKS='' PHI_YES='' PHI_HOW='' ONE_YES='' CHOICES=()
 APP_CLAUDE_CLI='' APP_CLAUDE='' APP_CURSOR='' APP_CODEX=''
 C_RED='' C_GREEN='' C_YELLOW='' C_CYAN='' C_DIM='' C_TURN='' C_OFF=''
 
 usage() {
   cat <<'EOF'
 BlueStep machine bootstrap for macOS. Options:
+  --internal           for BlueStep staff: also gh, the GitHub sign-in and one-tools
   --dry-run            only look, and say what a real run would do
   --skip-token         skip the GitHub and BlueStep sign-ins
-  --skip-github        skip only the GitHub sign-in
+  --skip-github        with --internal: skip only the GitHub sign-in
   --skip-git-author    do not ask for your name and work email
   --skip-plugins       skip the plugins, and the Claude Code CLI only they need
   --phi-guard          install phi-guard without asking
-  --one-tools          install one-tools without asking (Claude only)
+  --one-tools          install one-tools without asking (Claude only; implies --internal)
   --bluestep-one       install bluestep-one without asking (Claude only)
   --no-opt-ins         do not ask about the optional plugins
   --versions-file F    use a local tool-versions.json
@@ -543,6 +550,8 @@ tools_step() {
   fi
   # Node first: the plugins' guardrail hooks and the plugin step need it.
   for t in node git gh b6p b6p-legacy claude; do
+    # Our own copy of gh is kept up to date even without --internal.
+    if [ "$t" = gh ] && [ -z "$STAFF" ] && [ ! -e "$TOOLS/gh" ]; then continue; fi
     if [ "$t" = claude ]; then
       if [ -n "$SKIP_PLUGINS" ]; then result claude skipped '--skip-plugins'; continue; fi
       if [ -z "$APP_CLAUDE_CLI$APP_CLAUDE" ]; then result claude skipped 'no Claude Code CLI or desktop app found'; continue; fi
@@ -578,7 +587,7 @@ load_versions() {
     [ -f "$VERSIONS_FILE" ] || { FAIL="no such file: $VERSIONS_FILE"; return 1; }
     VF="$VERSIONS_FILE"; say "versions file: $VF (local, --versions-file)"
   else
-    url="${BLUESTEP_BOOTSTRAP_RAW:-https://raw.githubusercontent.com/$REPO}/${REF:-bootstrap-v$SCRIPT_VERSION}/$VERSIONS_PATH"
+    url="$RAW_URL/${REF:-bootstrap-v$SCRIPT_VERSION}/$VERSIONS_PATH"
     say "versions file: $url"
     VF="$WORK/tool-versions.json"
     capture 120 curl -fsSL --connect-timeout 30 --retry 2 -o "$VF" "$url" || { FAIL="could not load the versions file from $url : $(tail_text)"; return 1; }
@@ -970,12 +979,14 @@ cursor_token_step() {
 
 signin_steps() {
   if [ -n "$SKIP_TOKEN" ]; then
-    say '[github login, platform token] skipped (--skip-token)' step
-    result 'github login' skipped '--skip-token'
+    say "[${STAFF:+github login, }platform token] skipped (--skip-token)" step
+    if [ -n "$STAFF" ]; then result 'github login' skipped '--skip-token'; fi
     result 'platform token' skipped '--skip-token'
     return
   fi
-  if [ -n "$SKIP_GITHUB" ]; then
+  if [ -z "$STAFF" ]; then
+    log 'github login: not offered (no --internal)'
+  elif [ -n "$SKIP_GITHUB" ]; then
     say '[github login] skipped (--skip-github)' step
     result 'github login' skipped '--skip-github; the public plugins install without it. To sign in later: run this script again without --skip-github'
   else
@@ -994,16 +1005,267 @@ plan_turns() {
   # The YOUR TURN blocks this run expects to show, from cheap read-only checks, so each block can say
   # "n of N". A step that turns out not to need its question takes it off again.
   PLANNED=' '
-  if [ -n "$DRY_RUN" ] || ! has_tty; then return; fi
+  if [ -n "$DRY_RUN" ] || ! has_tty; then plan_opt_ins; return; fi
   if [ -z "$SKIP_GIT_AUTHOR" ]; then
     find_tool git
     if [ -n "$FOUND" ] && { [ -z "$(git_global user.name)" ] || [ -z "$(git_global user.email)" ]; }; then plan_turn git-author; fi
   fi
   if [ -z "$SKIP_TOKEN" ]; then
-    if [ -z "$SKIP_GITHUB" ] && type -P gh >/dev/null && ! gh_signed_in; then plan_turn github; fi
+    if [ -n "$STAFF" ] && [ -z "$SKIP_GITHUB" ] && type -P gh >/dev/null && ! gh_signed_in; then plan_turn github; fi
     if [ ! -f "$HOME/.b6p/secrets.enc" ]; then plan_turn token; fi
   fi
+  plan_opt_ins
   plan_turn next
+}
+
+# ------------------------------------------------------------------ plugins
+
+load_helper() {
+  # claude-plugins.mjs: next to this script when it runs from a checkout, else from this script's own
+  # tag. Its SHA-256 is in this script, so either way it is the one that was tested with it.
+  local own="${BASH_SOURCE[0]:-}" url got
+  HELPER=''; HELPER_WHY=''
+  type -P node >/dev/null || { HELPER_WHY='it needs Node.js (see the node item); run this script again once it is there'; return 1; }
+  if [ -n "$own" ] && [ -f "${own%/*}/claude-plugins.mjs" ]; then
+    cp "${own%/*}/claude-plugins.mjs" "$WORK/claude-plugins.mjs"
+  else
+    url="$RAW_URL/${REF:-bootstrap-v$SCRIPT_VERSION}/bootstrap/claude-plugins.mjs"
+    capture 120 curl -fsSL --connect-timeout 30 --retry 2 -o "$WORK/claude-plugins.mjs" "$url" || { HELPER_WHY="could not download $url: $(tail_text)"; return 1; }
+  fi
+  got="$(sha256_of "$WORK/claude-plugins.mjs")"
+  if [ "$got" != "$HELPER_SHA256" ]; then HELPER_WHY="claude-plugins.mjs is not the one this script was released with (SHA-256 $got)"; return 1; fi
+  HELPER="$WORK/claude-plugins.mjs"
+}
+
+run_helper() {
+  # run_helper MODE [ARGS]: runs it and turns each line it prints into output, results and facts.
+  local kind a b c ended='' mode="$1" cli
+  shift
+  cli="$(claude_cli)"
+  while IFS=$'\t' read -r kind a b c; do
+    case "$kind" in
+      result) result "$a" "$b" "$c" ;;
+      activity) activity "$a" "$b" ;;
+      beat) printf '%s      still working... %s s%s\n' "$C_DIM" "$a" "$C_OFF" ;;
+      log) log "$a" ;;
+      lacks) LACKS="$LACKS$a " ;;
+      flag) FLAGS="$FLAGS$a " ;;
+      done) ended=1 ;;
+    esac
+  done < <(node "$HELPER" "$mode" --versions "$VF" ${cli:+--claude "$cli"} "$@" 2>"$WORK/helper-err" </dev/null)
+  if [ -z "$ended" ]; then result 'claude-code: plugins' failed "the plugin step broke off: $(tail -n 3 "$WORK/helper-err" | tr '\n' ' ')"; fi
+}
+
+claude_cli() { type -P claude || { [ -x "$LOCAL_BIN/claude" ] && echo "$LOCAL_BIN/claude"; }; }
+has_claude() { [ -n "$APP_CLAUDE_CLI$APP_CLAUDE" ]; }
+has_word() { case "$1" in *" $2 "*) return 0 ;; esac; return 1; }
+
+codex_cli() {
+  # On the PATH, or inside the desktop app.
+  local d
+  type -P codex && return
+  for d in /Applications "$HOME/Applications"; do
+    if [ -x "$d/Codex.app/Contents/Resources/codex" ]; then echo "$d/Codex.app/Contents/Resources/codex"; return; fi
+  done
+}
+
+codex_has() {
+  # codex_has 'TABLE START' FILE-TEXT-ONLY: true when config.toml has a table whose header starts so.
+  # Codex writes [marketplaces.NAME], [plugins."ID"] and [hooks.state."ID:..."]; quotes are optional.
+  tr -d "\"' \t" < "$CODEX_CONFIG" 2>/dev/null | grep -qF "[$1"
+}
+
+codex_value() {
+  # codex_value TABLE KEY -> its string value.
+  awk -v table="[$1]" -v key="$2" '
+    { line = $0; bare = line; gsub(/[ \t"\047]/, "", bare) }
+    bare ~ /^\[/ { inside = (bare == table); next }
+    inside && index(bare, key "=") == 1 { sub(/^[^=]*=[ \t]*/, "", line); gsub(/^["\047]|["\047][ \t]*(#.*)?$/, "", line); print line; exit }
+  ' "$CODEX_CONFIG" 2>/dev/null
+}
+
+cursor_has() {
+  local d
+  for d in Bluestep-Systems-bluestep-ai Bluestep-Systems-bspecs; do [ -d "$HOME/.cursor/plugins/cache/$d/$1" ] && return 0; done
+  return 1
+}
+
+plan_opt_ins() {
+  # Which opt-ins some app here still lacks. LACKS is what Claude lacks; PHI_LACKS adds the others.
+  LACKS=' '; FLAGS=' '; PHI_LACKS=''
+  CODEX_CONFIG="${CODEX_HOME:-$HOME/.codex}/config.toml"
+  if [ -n "$SKIP_PLUGINS" ]; then return; fi
+  if has_claude && load_helper; then run_helper plan; fi
+  if has_word "$LACKS" phi-guard; then PHI_LACKS=1; fi
+  if [ -n "$APP_CODEX" ] && ! codex_has 'plugins.phi-guard@bluestep]'; then PHI_LACKS=1; fi
+  if [ -n "$APP_CURSOR" ] && ! cursor_has phi-guard; then PHI_LACKS=1; fi
+  if [ -n "$DRY_RUN$NO_OPT_INS" ] || ! has_tty; then return; fi
+  if [ -n "$PHI_LACKS" ] && [ -z "$OPT_PHI_GUARD" ]; then plan_turn phi-guard; fi
+  if [ -n "$STAFF" ] && [ -z "$OPT_ONE_TOOLS" ] && has_word "$LACKS" one-tools; then plan_turn one-tools; fi
+  if [ -z "$OPT_ONE_TOOLS$OPT_BLUESTEP_ONE" ] && has_word "$LACKS" bluestep-one; then plan_turn bluestep-one; fi
+}
+
+opt_in() {
+  # opt_in KEY OPTION ON WHAT-LINES... -> YES (1 or empty) and HOW.
+  local key="$1" option="$2" on="$3"
+  shift 3
+  YES=''
+  if [ -n "$on" ]; then YES=1; HOW="$option"
+  elif [ -n "$NO_OPT_INS" ]; then HOW='--no-opt-ins'
+  elif [ -n "$DRY_RUN" ]; then HOW="dry run, not asked; a real run asks y/N, or pass $option"
+  else
+    if has_tty; then
+      show_turn "$key" "Install $key?" "$@" 'y = install it now, n = skip it (you can add it later by running this again)'
+    fi
+    if ask "Install $key now? [y/N]"; then
+      case "$ANSWER" in [Yy]|[Yy][Ee][Ss]) YES=1; HOW='you answered y' ;; *) HOW='you answered N' ;; esac
+      echo_turn "$key: $([ -n "$YES" ] && echo 'will be installed' || echo skipped)"
+    else
+      HOW="there is no terminal to answer in; pass $option to install it"
+    fi
+  fi
+  log "opt-in $key: ${YES:-0} ($HOW)"
+}
+
+choose_opt_ins() {
+  # Asks what is still missing and leaves the answers in CHOICES, for claude-plugins.mjs.
+  local repo
+  CHOICES=()
+  PHI_YES=''; PHI_HOW=''
+  if [ -n "$PHI_LACKS" ]; then
+    opt_in phi-guard --phi-guard "$OPT_PHI_GUARD" 'phi-guard stops the AI agent when it is about to write what looks like real' 'client data into a B6P project.'
+    PHI_YES="$YES"; PHI_HOW="$HOW"
+    add_choice phi-guard
+  fi
+  skip_turn phi-guard
+  ONE_YES=''
+  if [ -n "$STAFF" ] && has_word "$LACKS" one-tools; then
+    repo="$(vf plugins.one-tools.accessRepo)"
+    if [ -z "$OPT_ONE_TOOLS$NO_OPT_INS$DRY_RUN" ] && [ -n "$repo" ] && [ -z "$GITHUB_IN" ] && ! gh_signed_in; then
+      # A private repo: without a GitHub sign-in the install cannot work, so it is not asked.
+      CHOICES=("${CHOICES[@]}" --choice "one-tools=skip:not offered: it needs a GitHub sign-in with access to $repo. Run this script again and sign in to GitHub to add it")
+    else
+      opt_in one-tools --one-tools "$OPT_ONE_TOOLS" 'one-tools adds the BlueStep One team tools. It is only for BlueStep One work, and' "your GitHub login needs access to $repo (this script checks that first)."
+      ONE_YES="$YES"
+      if [ -n "$YES" ] && [ -n "$repo" ] && ! can_read_repo "$repo"; then
+        CHOICES=("${CHOICES[@]}" --choice "one-tools=needs:ask for access to $repo: $FAIL; then run this script again")
+      else
+        add_choice one-tools
+      fi
+    fi
+  fi
+  skip_turn one-tools
+  if [ -z "$ONE_YES" ] && has_word "$LACKS" bluestep-one; then
+    opt_in bluestep-one --bluestep-one "$OPT_BLUESTEP_ONE" 'bluestep-one builds BlueStep One components in Claude Code: it sets up a component folder,' 'then builds, publishes and checks a component one step at a time. Only for that work.'
+    add_choice bluestep-one
+  fi
+  skip_turn bluestep-one
+}
+
+add_choice() {
+  if [ -n "$YES" ]; then CHOICES=("${CHOICES[@]}" --choice "$1=yes"); else CHOICES=("${CHOICES[@]}" --choice "$1=no:$HOW"); fi
+}
+
+can_read_repo() {
+  # Read only: can this machine's GitHub login see the repo? False with FAIL set.
+  type -P gh >/dev/null || { FAIL='gh is not installed, so access cannot be checked (see the gh item)'; return 1; }
+  activity "Checking that your GitHub login can open $1" 'a few seconds'
+  capture 60 gh api "repos/$1" --jq .full_name && return 0
+  case "$OUT$ERR" in
+    *'auth login'*|*'not logged in'*|*'authentication required'*) FAIL='not signed in to GitHub (see the github login item)' ;;
+    *SAML*|*SSO*) FAIL="your GitHub login is not authorized for the organization's single sign-on" ;;
+    *404*|*'Not Found'*) FAIL='your GitHub login cannot see it' ;;
+    *) FAIL="gh api exit $RC: $(tail_text)" ;;
+  esac
+  return 1
+}
+
+claude_plugins() {
+  local cli args=()
+  say '[plugins: Claude Code]' step
+  cli="$(claude_cli)"
+  if [ -z "$HELPER" ]; then
+    if [ -n "$DRY_RUN" ] && ! type -P node >/dev/null; then
+      result 'claude-code: plugins' 'would install' 'bluestep-tools and core-tools, once Node.js is there (they are not looked at before that)'
+    else
+      result 'claude-code: plugins' "$(type -P node >/dev/null && echo failed || echo skipped)" "$HELPER_WHY"
+    fi
+    return
+  fi
+  if [ -z "$cli" ] && [ -z "$DRY_RUN" ]; then
+    result 'claude-code: plugins' 'needs you' 'the claude CLI is not available (see the claude item); run this script again once it is'; return
+  fi
+  [ -n "$cli" ] || say '    the claude CLI is not installed yet: reading its plugin files instead'
+  [ -n "$DRY_RUN" ] && args[0]=--dry-run
+  [ -n "$APP_CLAUDE" ] && args[${#args[@]}]=--desktop
+  run_helper apply "${args[@]}" "${CHOICES[@]}"
+}
+
+codex_plugins() {
+  local codex can_add='' ready=1 item='codex: marketplace bluestep' source id name want have=' ' untrusted=''
+  local clicks="in Codex: Plugins -> add the marketplace $REPO -> install bluestep-tools, then Review -> trust its hooks"
+  say '[plugins: Codex]' step
+  codex="$(codex_cli)"
+  [ -n "$codex" ] || { result 'codex: plugins' 'needs you' "no codex command found; $clicks"; return; }
+  say "    codex: $codex"
+  activity 'Checking what this Codex can do with plugins' 'a few seconds'
+  capture 30 "$codex" plugin --help
+  if [ "$RC" = 0 ] && printf '%s\n%s\n' "$OUT" "$ERR" | grep -qE '^[[:space:]]+add[[:space:]]'; then can_add=1; fi
+  if codex_has 'marketplaces.bluestep]'; then
+    # Whatever it points at, plugins install from it: never changed or removed here.
+    source="$(codex_value marketplaces.bluestep source)"
+    result "$item" ok "registered, $(codex_value marketplaces.bluestep source_type) $source; left as is"
+  elif [ -z "$can_add" ]; then
+    result 'codex: plugins' 'needs you' "this Codex has no plugin commands; $clicks"; return
+  elif [ -n "$DRY_RUN" ]; then
+    result "$item" 'would install' "not registered; would run: codex plugin marketplace add $REPO"
+  else
+    activity 'Adding the bluestep plugin marketplace to Codex' 'up to a minute'; ACTIVITY=1
+    if capture 600 "$codex" plugin marketplace add "$REPO"; then result "$item" installed "added from $REPO"
+    else result "$item" failed "codex plugin marketplace add $REPO exit $RC: $(tail_text)"; ready=''; fi
+  fi
+  want=bluestep-tools
+  if codex_has 'plugins.phi-guard@bluestep]' || [ -n "$PHI_YES" ]; then want='bluestep-tools phi-guard'; fi
+  for name in $want; do
+    id="$name@bluestep"
+    if codex_has "plugins.$id]"; then result "codex: $name" ok installed; have="$have$name "
+    elif [ -z "$ready" ]; then result "codex: $name" skipped 'its marketplace is not registered (see the marketplace item)'
+    elif [ -z "$can_add" ]; then result "codex: $name" 'needs you' "in Codex: Plugins -> bluestep -> install $name"; have="$have$name "
+    elif [ -n "$DRY_RUN" ]; then result "codex: $name" 'would install' "would run: codex plugin add $id"; have="$have$name "
+    else
+      activity "Installing $name for Codex" 'up to a minute'; ACTIVITY=1
+      if capture 600 "$codex" plugin add "$id"; then result "codex: $name" installed "$id"; have="$have$name "
+      else result "codex: $name" failed "codex plugin add $id exit $RC: $(tail_text)"; fi
+    fi
+  done
+  if [ "$want" = bluestep-tools ]; then result 'codex: phi-guard' skipped "opt-in, not chosen ($PHI_HOW)"; fi
+  for name in $have; do codex_has "hooks.state.$name@bluestep:" || untrusted="${untrusted:+$untrusted and }$name"; done
+  if [ -n "$untrusted" ]; then
+    result 'codex: hook trust' 'needs you' "Codex runs a plugin's hooks only after you trust them, once: open Codex -> Plugins -> $untrusted -> Review -> trust. Again after an update that changes a hook."
+  fi
+}
+
+cursor_plugins() {
+  # Cursor has no command to install a plugin, so this looks at its folders and lists the clicks.
+  local name missing=''
+  say '[plugins: Cursor]' step
+  for name in bluestep-tools ${PHI_YES:+phi-guard}; do cursor_has "$name" || missing="${missing:+$missing and }$name"; done
+  if [ -z "$missing" ]; then result 'cursor: plugins' ok 'installed through Cursor'; return; fi
+  result 'cursor: plugins' 'needs you' "in Cursor: (1) connect GitHub to Cursor (Connect GitHub in the sidebar, or Cursor settings); without it the import does nothing and shows no error; (2) plugins -> Add Marketplace -> Import from Repo -> https://github.com/$REPO; (3) install $missing from it, and turn it on in Manage if it is off. Open your project folder first."
+}
+
+plugins_step() {
+  if [ -n "$SKIP_PLUGINS" ]; then
+    say '[plugins] skipped (--skip-plugins)' step; result plugins skipped '--skip-plugins'; return
+  fi
+  if ! has_claude && [ -z "$APP_CODEX$APP_CURSOR" ]; then
+    say '[plugins]' step
+    result plugins skipped 'no agent tool found (Claude Code CLI or desktop app, Cursor, Codex); install one and run this script again'; return
+  fi
+  choose_opt_ins
+  if has_claude; then claude_plugins; fi
+  if [ -n "$APP_CODEX" ]; then codex_plugins; fi
+  if [ -n "$APP_CURSOR" ]; then cursor_plugins; fi
 }
 
 # ------------------------------------------------------------------ report
@@ -1040,6 +1302,8 @@ show_next() {
     '  2. Open the app again.'
     '  3. Open your project folder in it.'
     '  4. Type /b6p-setup and press Enter.')
+  if has_word "$FLAGS" one-tools; then lines[${#lines[@]}]='  5. For BlueStep One work, also type /one-setup and press Enter.'
+  elif has_word "$FLAGS" bluestep-one; then lines[${#lines[@]}]='  5. In a BlueStep One component folder, type /bluestep-one:setup and press Enter.'; fi
   [ "$1" -gt 0 ] && lines[${#lines[@]}]='First, look at the items above marked failed or needs you: their detail says what to do.'
   show_turn next 'Restart the app' "${lines[@]}"
   if [ -t 1 ]; then printf '\a'; fi
@@ -1060,7 +1324,7 @@ parse_options() {
     case "$1" in
       --dry-run) DRY_RUN=1 ;; --skip-token) SKIP_TOKEN=1 ;; --skip-github) SKIP_GITHUB=1 ;;
       --skip-git-author) SKIP_GIT_AUTHOR=1 ;; --skip-plugins) SKIP_PLUGINS=1 ;; --phi-guard) OPT_PHI_GUARD=1 ;;
-      --one-tools) OPT_ONE_TOOLS=1 ;; --bluestep-one) OPT_BLUESTEP_ONE=1 ;; --no-opt-ins) NO_OPT_INS=1 ;;
+      --internal) STAFF=1 ;; --one-tools) OPT_ONE_TOOLS=1 STAFF=1 ;; --bluestep-one) OPT_BLUESTEP_ONE=1 ;; --no-opt-ins) NO_OPT_INS=1 ;;
       --versions-file|--ref)
         [ -n "${2:-}" ] || { echo "$1 needs a value." >&2; exit 2; }
         if [ "$1" = --ref ]; then REF="$2"; else VERSIONS_FILE="$2"; fi; shift ;;
@@ -1112,6 +1376,7 @@ main() {
   git_author_step
   skip_turn git-author
   signin_steps
+  plugins_step
   report; code=$?
   return $code
 }
