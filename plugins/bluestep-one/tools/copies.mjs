@@ -3,8 +3,8 @@
  * Says, for every file a component repo copied from another repo, whether the
  * source has changed since the copy (`node copies.mjs my-component`).
  *
- * Why: repos share no code, so a component copies what it needs (`format.ts`,
- * `Alert`, `Checkbox`) from another one, and a later fix to the source does
+ * Why: a component can copy what it needs by hand (`format.ts`, `Alert`,
+ * `Checkbox`) from another repo, and a later fix to the source does
  * not reach the copy (one fix then has to be made twice). Run it before each
  * publish and carry any fix over.
  *

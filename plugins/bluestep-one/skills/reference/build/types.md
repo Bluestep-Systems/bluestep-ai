@@ -20,6 +20,14 @@ A component's types are seven `.d.ts` files the running tenant generates and ser
 - **A type error that says the host lost a member means your copy is stale.** Re-download before
   debugging it: the contract moves and carries no version stamp. A refresh that *introduces* errors
   is real news; one that clears them was drift.
+- **No address names the BlueStep One build a site serves** (G-299). `/one/version` answers 200, but
+  the body is the app's own `index.html`, and `/appinfo/version` answers the server's release, not the
+  app's. To see whether the contract changed, download `component-host.d.ts` again and compare it
+  with your copy (a hash or a diff).
+- **The app and the server are released separately** (G-70), so a new host member and the server
+  feature behind it can reach a site on different days. Before you build on a new member, check that
+  it is in the type file your site serves. The `Last-Modified` header of
+  `https://<one.host>/one/component-host.d.ts` says how new the BlueStep One side is.
 
 ## A new component repo
 

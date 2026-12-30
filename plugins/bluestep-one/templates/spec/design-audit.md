@@ -22,7 +22,10 @@ build matches the canvas's layout in full; a difference needs a written reason, 
   export is marked as a measurement.
 - **Columns.** *Artboards*, *Element*, *Canvas (numbers, words)*, *Source* (line numbers),
   *Feeds from* (the form and field, a setting, a rule file, the host, or "fixed words"), *Task*,
-  *Verdict*.
+  *Verdict*. Write a UI task's file list from its rows, not only from the screen's own files: for
+  each row, add the file that supplies what *Feeds from* names and the file that draws the place the
+  row sits in. A builder who may touch only the listed files leaves out any row whose file is
+  missing (G-292).
 
 ## Host (shell and record frame), checked, not built
 

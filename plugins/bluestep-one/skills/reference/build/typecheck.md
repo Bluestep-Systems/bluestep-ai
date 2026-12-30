@@ -24,8 +24,11 @@ extension, after `register("./stubs/loader.mjs")`, loads under `node --test` and
 
 ## Copies check
 
-Repos share no code: a file copied from another repo gets no fix from its source until someone
-carries it over. `node "${CLAUDE_PLUGIN_ROOT}/tools/copies.mjs" <repo>` reads the table under a
+Two components can share code through `component.json`: `imports` names another published component
+of the site and uses a module it exposes, and `libraries` names a general git repo of the site whose
+source is compiled in (that build needs the **GIT_GENERAL** endorsement). Either way, a component
+picks up a change to the shared code only when it is built and published again. This check is for
+files copied by hand: a copy gets no fix from its source until someone carries it over. `node "${CLAUDE_PLUGIN_ROOT}/tools/copies.mjs" <repo>` reads the table under a
 heading starting *Copied* in the repo's README and, for each copy, says whether the source changed
 since the copy's commit. Exit 0 when every source is unchanged, 1 when one changed or could not be
 checked, 2 when the README has no such table. Run it before every publish.

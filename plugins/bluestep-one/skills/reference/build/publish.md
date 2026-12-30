@@ -79,7 +79,9 @@ exactly that commit, and it never builds one.
 
 - **It publishes again without complaint.** Run on a commit that is already published, it prints
   the same three lines and exits 0, and b6p has no command that reads the published sha. So
-  whether a commit is already published is read another way (see *When*).
+  whether a commit is already published is read another way (see *When*). Publishing it again
+  changes nothing people see, but it still raises the component's version, so a *Build* editor left
+  open refuses its next save with a version conflict (G-105).
 
 ## When
 
@@ -91,7 +93,7 @@ exactly that commit, and it never builds one.
   served sha is in the network line `/component/<name>/<sha>` of a freshly reloaded screen
   (`served-check.md`).
 
-  Probe, run by the agent from a tab (never component code): `remoteObjects(ids: ["<id>"]) { ... on CustomComponent { publishedSha } }` over `/gql` reads the published sha.
+  Probe, run by the agent from a tab (never component code): `remoteObjects(ids: ["<id>"]) { ... on CustomComponent { publishedSha draftSha } }` over `/gql` reads the published sha and the commit `draft` points at now. When the two are equal there is nothing to publish.
 - Publishing stays the user's choice for each push, unless the project's `AGENTS.md` says
   otherwise. A publish reaches every user of the tenant, and every publish breaks tabs left open.
 

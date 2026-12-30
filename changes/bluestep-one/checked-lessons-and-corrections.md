@@ -1,0 +1,17 @@
+---
+level: minor
+section: Changed
+---
+- **The BlueStep One reference corrects what was wrong or out of date, and adds checks for a build.**
+  Corrected: a version conflict is not proof that a save landed, even when the entry carries the
+  viewer's own signature (P-62); a cell the viewer has rights to can still be held by the form's own
+  lock or by a filled signature (P-76); a Manage report skips the viewer's rights only with
+  `legacyPermissions` on or when it runs as a super user (G-239); components can share code through
+  `imports` and `libraries` in `component.json`; a write can fail at once while offline with
+  `whenOffline: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
+  list and its options carry `sortOrder` (G-259, G-328); and going back to the built-in entry screen
+  keeps the settings the form owns. New: how to prove what a save stored (P-30), testing as a staff
+  user (G-193), Social Security Numbers (R-9), complete form fixtures (G-179), colour variables that
+  are missing on the live page (G-152), dates in `RecordListPlaceholder` mock data (G-72), reserved
+  file names on Windows (G-232), and more steps in the type, publish, live and design checks. If a
+  component follows the old P-62 and shows a conflict as saved, change it: it can hide a lost edit.

@@ -23,14 +23,18 @@ resolved or a failed call tells the screen all it needs. What the host contract 
   aside for a version clash, and one the person discarded from the pending-changes indicator,
   also reject with a plain error. Read the entry again before offering the save again.
 - **An awaited write does not fail for being offline**: it waits and goes out when the connection
-  is back, and there is no option to fail at once.
+  is back. To be told at once instead, pass `whenOffline: "reject"`: when the app knows it is
+  offline, the call rejects with an error `host.writeFailureOf(e)` reads as `"offline"`, and nothing
+  is sent later. The app checks once, when you call, so a connection it has not noticed dropping
+  still waits. An older host ignores the option: check `typeof host.writeFailureOf === "function"`
+  before you rely on it.
 - **A link goes out with the save**: a relationship field's value is a list of the items
   `host.formEntries.relationshipChoices` answered (always a list, even for a field that takes one
   link), and an empty list clears the field.
 - **A save that found nothing to change hands back an entry with no `rowVersion`**. Passed on as
   `expectedVersion`, an absent version makes the next save unconditional.
 
-**How to tell.** Read the comments on `save`, `get` and `rowVersion` in the downloaded
+**How to tell.** Read the comments on `save`, `get`, `rowVersion` and `whenOffline` in the downloaded
 `component-host.d.ts`, and the Docs pages *Write, attach and delete* and *History, alerts and
 errors* (Building → BlueStep One components). On a test org, through the host, make a save the
 server refuses (a field the user may not change): the call rejects and `host.isRefused(e)` is
@@ -112,6 +116,23 @@ an inline `animation` beats the classes.
 it for `motion-reduce`, `motion-safe` and `prefers-reduced-motion`: `motion-reduce` is not there,
 `animate-spin` is, and the other two appear only in the host's mark rule. 2. Turn on reduced motion
 in the OS and open a kit popover: it is expected to still zoom in (not tried).
+
+**Applies to:** any BlueStep One component
+
+### G-152 — A colour variable copied from a canvas can be empty on the live page, and the style is dropped with no error
+
+What looks right: copy `var(--color-blue-50)` from the canvas's source into the component. What
+happens: the host's stylesheet has only the palette variables its own code uses, so a shade it does
+not use is not defined there, and neither is a variable the canvas defines for itself. The browser
+drops the style and reports nothing.
+
+**How to tell.** On the live page, `getComputedStyle(document.documentElement).getPropertyValue("--color-blue-50")`
+is empty when the host does not have the variable.
+
+What to do: give every palette variable, and every variable the canvas defines for itself, a fallback
+with its value: `var(--color-blue-50, oklch(97% 0.014 254.604))`. The theme's own variables
+(`--primary`, `--muted`, `--border`, `--destructive`) are safe without one. G-157 is the same limit
+for classes.
 
 **Applies to:** any BlueStep One component
 
@@ -373,6 +394,20 @@ keep the footer's `error` for short words; never un-truncate it with page CSS.
 
 **Applies to:** any BlueStep One component
 
+### G-72 — `RecordListPlaceholder` throws on a date given as a number when the page has no `Temporal`
+
+What looks right: mock rows for a test or a preview page with dates as numbers (milliseconds). What
+happens: the kit's `RecordListPlaceholder` turns a number into a date with `Temporal`, and where the
+page has none it throws, so the whole list fails to draw. Inside BlueStep One `Temporal` is always
+there, so this shows only in tests and in preview pages.
+
+**How to tell.** `typeof Temporal` is `"undefined"` in the test runner or the preview page, and the
+error names `Temporal`.
+
+What to do: in mock data, give dates as text (`"2026-10-01"`), never as numbers.
+
+**Applies to:** any BlueStep One component
+
 ### On a Design artifact canvas, a `class` on an `x-import` of a kit part can replace the part's own classes
 
 What looks right: to widen a dialog or restyle a button on a canvas drawn as a Design artifact in
@@ -524,11 +559,12 @@ screen with that work missing.
 
 **Applies to:** any BlueStep One component
 
-### `formEntries.openEntry` takes only `{ replace }`: a new-entry screen cannot hand the entry screen what it knows about the row it made
+### `formEntries.openEntry` carries no data: a new-entry screen cannot hand the entry screen what it knows about the row it made
 
 What looks right: the new-entry screen creates the row, then tells the entry screen "this session
 made it, at this version", so *Cancel* can remove a row nobody touched. What happens:
-`openEntry(entryId, opts?: { replace?: boolean })` has no way to pass anything, and the move to the
+`openEntry(entryId, opts?: { replace?: boolean; returnTo?: string })` takes only how to navigate
+(`returnTo` is where *Cancel* and *Save* go back to) and has no way to pass data, and the move to the
 new row remounts the surface, so props and component state are gone. `openNewEntry` carries
 nothing either (G-319).
 
