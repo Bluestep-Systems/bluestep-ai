@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(b6p *)",
+            "if": "Bash(*b6p*)",
             "async": true,
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/change-log.sh"
           }
@@ -55,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "PowerShell(b6p *)",
+            "if": "PowerShell(*b6p*)",
             "async": true,
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/change-log.sh"
           }
@@ -88,7 +88,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(b6p *)",
+            "if": "Bash(*b6p*)",
             "async": true,
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/change-log.sh"
           }
@@ -99,7 +99,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "PowerShell(b6p *)",
+            "if": "PowerShell(*b6p*)",
             "async": true,
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/change-log.sh"
           }

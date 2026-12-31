@@ -78,7 +78,9 @@ org listed in the config:
 - A gateway `invoke_org_tool` call whose inner tool is not a read (`list_`, `get_`, `describe_`,
   `lookup_`, `read_`, `find_`, `inspector`, `run_`, `trigger_`, `available_` and the older line's
   `graphql_query` are reads). `type` and `op` come from a table of both release lines' write tools; any other write is `unknown`.
-- A `b6p … push` through Bash or PowerShell whose `--json` result says `pushed:true`. The org and
+- A `b6p … push` or `b6p-legacy … push` through Bash or PowerShell, alone or inside a longer
+  command, whose `--json` result says `pushed:true`. Several pushes in one command get one entry
+  each when every one printed its result. The org and
   component come from the `--file` or `--root` path (`/` and `\` read the same). It is a `publish`
   only when the result names the published commit (`publishedSha`); a push whose publish was
   refused or failed still committed the draft, so it is a `draft`. b6p exits `1` in that case, and
@@ -90,6 +92,11 @@ It does **not** log:
 - reads, or calls in an org that is not in the config;
 - a gateway call whose response is a platform error, or a push that says `pushed:false`;
 - a push whose path has no `U######/<ComponentName>` folder in it;
+- a push whose result it cannot be sure of, because a false publish is worse than a lost one: the
+  `--json` result went to a file or was cut by a pipe; the same command also runs something that may
+  print an old result (`cat`, a script); a relative path after a `cd`; or several pushes with a loop,
+  a background `&`, another `b6p` command, or one that printed no result. The close-out compares the
+  session's pushes with the log and appends what is missing;
 - changes made in the platform UI (the agent writes those by hand, below, when it knows of them);
 - a BlueStep One component's `git push`, `b6p component build` or `b6p component publish`: it is
   built and published on its own host, and `/b6p-propagate` does not move it;
@@ -102,11 +109,13 @@ The dependency walk in `references/plan.md` is the net for what the log misses.
 
 ## Writing an entry by hand
 
-Two cases:
+Three cases:
 
 - **Cursor, Codex, any surface without the hook:** after each successful platform write in an org
   of the config, append one entry yourself, right after the write. Not on Claude Code for these
   writes: there the hook writes the entry, and a second copy would count twice.
+- **A push the hook missed, on Claude Code:** only at close-out, after comparing the session's pushes
+  with the log. Use `tool:"b6p push"`, `op:"publish"` or `"draft"` and the shas, from the push's own result.
 - **A change made in the platform UI, on every surface, Claude Code included:** the user made it,
   or you asked them to (a delete with no tool, a setting only the UI reaches). Once the user says
   it is done and a read confirms it, append one entry with `tool:"platform-ui"`. The hook cannot

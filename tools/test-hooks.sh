@@ -1105,6 +1105,19 @@ elif kind == "b6p_legacy":
     out = json.dumps({"pushed": pushed, "historyRecorded": pushed, "typeCheckDiagnostics": 0, "liveVerified": True,
         "liveMismatches": [], "keptPlatformOnly": [], "declinedOverwrites": []}, indent=2)
     d = {"tool_name": tool, "tool_input": {"command": cmd}, "tool_response": {"stdout": out, "stderr": ""}}
+elif kind == "b6p_multi":
+    # Several results in one output. Each arg after the command: ok:<sha>, legacy, no (pushed:false),
+    # fail (the {"error","errors"} shape), or none (that push printed no JSON).
+    out = "[info] {not json\n"
+    for r in a[2:]:
+        if r.startswith("ok:"): o = {"pushed": True, "commitSha": r[3:], "buildCommitSha": None, "publishedSha": r[3:], "build": {"a": "}{"}, "error": None}
+        elif r == "legacy": o = {"pushed": True, "historyRecorded": True, "liveVerified": True}
+        elif r == "part": o = {"pushed": True, "commitSha": "c"}
+        elif r == "no": o = {"pushed": False, "publishedSha": None, "error": {"kind": "NOTHING_PUSHED"}}
+        elif r == "fail": o = {"error": "refused", "errors": ["refused"]}
+        else: o = None
+        out += (json.dumps(o, indent=2) if o else "ERROR: upload refused") + "\n"
+    d = {"tool_name": a[0], "tool_input": {"command": a[1]}, "tool_response": {"stdout": out, "stderr": ""}}
 elif kind == "b6p_fail":
     # PostToolUseFailure: a non-zero exit; the output sits in `error` after an "Exit code N" line.
     # b6p 1.0: a snapshot that pushed the draft but whose publish the platform refused.
@@ -1216,6 +1229,89 @@ cl "b6p-legacy draft push (0.8 result) → one line" 1 "$(pl b6p_legacy "$W_CL" 
 if tail -n 1 "$LOG" | grep -q '"op":"draft"'; then echo "  PASS  a b6p 0.8 plain push is a draft"; pass=$((pass+1))
 else echo "  FAIL  legacy draft line: $(tail -n 1 "$LOG" | cut -c1-220)"; fail=$((fail+1)); fi
 cl "b6p-legacy push that says pushed:false → nothing" 0 "$(pl b6p_legacy "$W_CL" Bash 'b6p-legacy --yes --json push --file U222/Old/draft/scripts/app.ts --snapshot' false)"
+# Compound commands: every push is paired with its own result, or nothing is logged.
+has() { # name count grep-pattern... : the last <count> lines match the patterns in order
+  local name="$1" n="$2" ok=1 i=1 want; shift 2
+  for want in "$@"; do tail -n "$n" "$LOG" | sed -n "${i}p" | grep -q "$want" || ok=0; i=$((i+1)); done
+  if [ "$ok" = 1 ]; then echo "  PASS  $name"; pass=$((pass+1))
+  else echo "  FAIL  $name: $(tail -n "$n" "$LOG" | cut -c60-300 | tr '\n' ' ')"; fail=$((fail+1)); fi
+}
+BP='b6p --yes --json script push --file'
+cl "cd && b6p-legacy publish → one line" 1 "$(pl b6p_multi "$W_CL" Bash 'cd /work/proj && b6p-legacy --yes --json push --file "U222/Old/draft/scripts/app.ts" --snapshot --message "x"' legacy)"
+has "  … a publish of that component" 1 '"op":"publish".*"name":"Old"'
+cl "b6p by its full path → one line" 1 "$(pl b6p_multi "$W_CL" PowerShell '& "C:\Tools\b6p\b6p-legacy.exe" --yes --json push --file "U222\Old\draft\scripts\app.ts"' legacy)"
+cl "a push inside bash -c → one line" 1 "$(pl b6p_multi "$W_CL" Bash "bash -c '$BP U111/Comp/draft/scripts/app.ts --snapshot'" ok:s1)"
+cl "a push inside \$(…) with 2>&1 → one line" 1 "$(pl b6p_multi "$W_CL" Bash "out=\$($BP U111/Comp/draft/scripts/app.ts --snapshot 2>&1); echo \"\$out\"" ok:s1)"
+cl "a push whose output went to a file → nothing" 0 "$(pl b6p_multi "$W_CL" Bash "$BP U111/Comp/draft/scripts/app.ts --snapshot > /tmp/out.json 2> /tmp/out.err" none)"
+cl "two pushes in one command → two lines" 2 "$(pl b6p_multi "$W_CL" Bash "$BP U111/Alpha/draft/a.ts --snapshot && $BP U222/Beta/draft/a.ts --snapshot" ok:s1 ok:s2)"
+has "  … each with its own component, sha and role" 2 '"name":"Alpha".*"publishedSha":"s1","role":"source"' '"name":"Beta".*"publishedSha":"s2","role":"target","target":"Tgt"'
+cl "first push fails, second works → one line" 1 "$(pl b6p_multi "$W_CL" Bash "$BP U111/Alpha/draft/a.ts --snapshot; $BP U111/Beta/draft/a.ts --snapshot" fail ok:s2)"
+has "  … for the one that worked" 1 '"name":"Beta".*"publishedSha":"s2"'
+cl "first push works, second says pushed:false → one line" 1 "$(pl b6p_multi "$W_CL" PowerShell "$BP U111/Alpha/draft/a.ts --snapshot; $BP U111/Beta/draft/a.ts --snapshot" ok:s1 no)"
+has "  … for the one that worked" 1 '"name":"Alpha".*"publishedSha":"s1"'
+cl "two pushes, one with no result: cannot be paired → nothing" 0 "$(pl b6p_multi "$W_CL" Bash "$BP U111/Alpha/draft/a.ts --snapshot; $BP U111/Beta/draft/a.ts --snapshot" none ok:s2)"
+cl "a loop over components → nothing (never a line named after the variable)" 0 "$(pl b6p_multi "$W_CL" Bash "for c in Alpha Beta; do $BP \"U111/\$c/draft/a.ts\" --snapshot; done" ok:s1 ok:s2)"
+cl "a loop whose only result is one push → nothing" 0 "$(pl b6p_multi "$W_CL" Bash "for c in Alpha; do $BP \"U111/\$c/draft/a.ts\" --snapshot; done" ok:s1)"
+cl "a commit message that says b6p push, then a push → one line" 1 "$(pl b6p_multi "$W_CL" Bash "git commit -m \"after b6p push; it's done\" && $BP U111/Comp/draft/a.ts --message \"b6p push; again\"" ok:s1)"
+# A false publish is worse than a lost one: in doubt, nothing is logged.
+A="$BP U111/Alpha/draft/a.ts --snapshot"; B="$BP U111/Beta/draft/a.ts --snapshot"
+none() { cl "$1 → nothing" 0 "$(pl b6p_multi "$W_CL" "${@:2}")"; }
+one() { cl "$1 → one line" 1 "$(pl b6p_multi "$W_CL" "${@:2}")"; }
+none "two pushes in the background, results in finishing order" Bash "$A & $B & wait" ok:s2 fail
+mkdir -p "$CL/U111/Beta"
+cl "cd to each component with relative paths, the second fails → nothing" 0 "$(pl b6p_multi "$(natpath "$CL/U111/Beta")" Bash "cd U111/Alpha && $BP draft/a.ts --snapshot; cd ../Beta && $BP draft/a.ts --snapshot" ok:s1 fail)"
+cl "one push with a relative path after a cd → nothing" 0 "$(pl b6p_multi "$(natpath "$CL/U111/Beta")" Bash "(cd ../Alpha && $BP draft/a.ts --snapshot)" ok:s1)"
+cl "a path that starts with a variable, from a component folder → nothing" 0 "$(pl b6p_multi "$(natpath "$CL/U111/Beta")" Bash "$BP \"\$C/draft/a.ts\" --snapshot" ok:s1)"
+one "a commented-out push, a push, a failed pull" Bash "# $A
+$B
+b6p --json script pull --file x" ok:s2 fail
+has "  … for the push that ran" 1 '"name":"Beta".*"publishedSha":"s2"'
+none "two pushes and another b6p command" Bash "$A; $B; b6p --json script pull --file x" none ok:s2 fail
+one "a push named in a heredoc, then a push" Bash "git commit -F - <<'EOF'
+$A
+don't
+EOF
+$B" ok:s2
+has "  … for the push that ran" 1 '"name":"Beta"'
+none "an echo that names a push, then an old result from a file" Bash "echo \"$A\"; cat out.json" ok:s1
+none "a push that printed nothing, then an old result from a file" Bash "$A; cat old.json" none ok:s1
+none "a push sent to a file, then that file read" Bash "npm test && $A > o.json; cat o.json" ok:s1
+none "an old result inside \$(…)" Bash "$A > o.json; echo \"\$(cat old.json)\"" ok:s1
+none "an old result from git" Bash "$A > o.json; git show HEAD:old.json" ok:s1
+none "an old result from Get-Content" PowerShell "$A > o.json; \$r = Get-Content old.json; \$r" ok:s1
+none "a loop, then a push that printed nothing" Bash "for i in 1 2; do $A; done; $B" ok:s1 ok:s1
+none "a function that holds a push" Bash "f() { $A; }; f; $B" ok:s1 ok:s2
+none "a message that names another component, the path in a variable" Bash "$BP \"\$F\" --snapshot --message \"see --file U111/Alpha/draft/a.ts\"" ok:s1
+none "a pull of one component, then a push whose path is a variable" Bash "b6p script pull --file U111/Alpha/draft/a.ts; $BP \"\$F\" --snapshot" ok:s1
+none "a knowledge base push" Bash "b6p kb push x --file U111/Alpha/draft/a.ts" ok:s1
+none "a quote that never closes" Bash "$A --message \"x" ok:s1
+none "jq that drops publishedSha" Bash "$A | jq '{pushed, commitSha}'" part
+one "a path with an escaped space" Bash "$BP U111/My\\ Comp/draft/a.ts --snapshot" ok:s1
+has "  … with the whole name" 1 '"name":"My Comp"'
+one "a path with quotes in the middle" Bash "$BP U111/My\" Comp\"/draft/a.ts --snapshot" ok:s1
+has "  … with the whole name" 1 '"name":"My Comp"'
+one "a push piped into tail, then echo EXIT" Bash "cd /w && $A 2>&1 | tail -40; echo \"EXIT=\${PIPESTATUS[0]}\"" ok:s1
+one "wsl.exe with a quoted script" Bash "wsl.exe -e bash -lc 'cd /w && $A'" ok:s1
+one "PowerShell assignment, then the variable" PowerShell "\$r = $A; \$r; \"EXIT=\$LASTEXITCODE\"" ok:s1
+one "an answer piped into a push" Bash "printf 'Yes\\n' | $A" ok:s1
+one "a push split over lines with \\" Bash "b6p --yes --json script push \\
+  --file U111/Alpha/draft/a.ts \\
+  --snapshot" ok:s1
+one "a commit message in a heredoc, then a push" Bash "git commit -m \"\$(cat <<'EOF'
+it's \"done\"
+EOF
+)\" && $A" ok:s1
+none "an old result fed to cat" Bash "$A > o.json; cat < old.json" ok:s1
+none "a path that goes up to another component" Bash "$BP U111/Alpha/../Beta/draft/a.ts --snapshot" ok:s1
+one "PowerShell if (\$?) around a push" PowerShell "git add .; if (\$?) { $A }" ok:s1
+none "two PowerShell pushes, the first inside a ForEach-Object" PowerShell "1..2 | ForEach-Object { $A }; $B" ok:s1 ok:s1
+one "an environment prefix and an absolute path" Bash "PATH=\"/x:\$PATH\" $BP /work/U111/Comp/draft/a.ts --snapshot" ok:s1
+BIG=$("$PY" -c 'import json,sys; print(json.dumps({"session_id":"s","cwd":sys.argv[1],"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[2]},"tool_response":{"stdout":"{\""*60000,"stderr":""}}))' "$W_CL" "$A")
+SECONDS=0; cl "a big output full of braces → nothing" 0 "$BIG"
+if [ "$SECONDS" -lt 10 ]; then echo "  PASS    … and quickly"; pass=$((pass+1)); else echo "  FAIL    … took ${SECONDS}s"; fail=$((fail+1)); fi
+if [ "$(grep -c '"if": "\(Bash\|PowerShell\)(\*b6p\*)"' "$H/hooks.json")" = 4 ] && [ "$(grep -c '"if"' "$H/hooks.json")" = 4 ]; then
+  echo "  PASS  hooks.json sends every command that names b6p to change-log.sh"; pass=$((pass+1))
+else echo "  FAIL  hooks.json: the four change-log if filters must be *b6p* (b6p-legacy, a full path)"; fail=$((fail+1)); fi
 cl "a Bash call that is not a b6p push → nothing" 0 "$(pl b6p "$W_CL" Bash 'echo b6p is great' true)"
 cl "publish refused after the draft was pushed (PostToolUseFailure) → one line" 1 "$(pl b6p_fail "$W_CL" PowerShell 'b6p --yes --json script push --file "U111\Comp\draft\scripts\app.ts" --snapshot --message "x"' true)"
 if tail -n 1 "$LOG" | grep -q '"op":"draft"' && tail -n 1 "$LOG" | grep -q '"publishedSha":null' && tail -n 1 "$LOG" | grep -q '"commitSha":"cccc'; then

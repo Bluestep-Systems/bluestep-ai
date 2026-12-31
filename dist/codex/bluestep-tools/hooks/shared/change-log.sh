@@ -18,7 +18,12 @@
 #     still committed the draft, so it is logged as a draft. Also on PostToolUseFailure: b6p 1.0
 #     exits 1 when the draft was pushed but not built or not published, and Claude Code reports any
 #     non-zero exit there, with the output inside `error` after an `Exit code N` line. A failed
-#     command's {"error","errors"} document has no pushed key and is not logged;
+#     command's {"error","errors"} document has no pushed key and is not logged. The `if` filter in
+#     hooks.json is `*b6p*`, so b6p-legacy, a full path and a compound command all reach this script.
+#     The command is read as its shell reads it, and each push is paired with its own result. A
+#     false publish is worse than a lost one, so in doubt nothing is logged: a loop, a push in the
+#     background, a result sent to a file, a command that may print an old result (cat). The
+#     close-out names the pushes the log lacks;
 #   - a browser javascript_tool script holding a GraphQL mutation (org mapped later by host).
 #
 # Needs node (the machine setup installs it). Without node, or on any parse or write error, it
@@ -118,15 +123,177 @@ function fidOf(id, args) {
   return alt ? String(alt.value) : null;
 }
 
-function lastJsonBlock(s) {
-  // Drop what follows the last "}" (an "EXIT=0" line an agent adds, a prompt), then take the outermost
-  // object that parses to the end.
-  const all = String(s || "");
-  const text = all.slice(0, all.lastIndexOf("}") + 1);
-  for (let i = text.lastIndexOf("{"); i >= 0; i = text.lastIndexOf("{", i - 1)) {
-    try { return JSON.parse(text.slice(i)); } catch (e) { /* keep looking */ }
+// Every b6p result document in the output, in order: a push result, a failed command, a cancelled one.
+// null when the output is too big, or too full of broken JSON, to read safely.
+function b6pResults(s) {
+  const text = String(s || "");
+  if (text.length > 200000) return null;
+  const out = [];
+  let broken = 0;
+  for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i)) {
+    let depth = 0, str = false, end = -1;
+    for (let k = i; k < text.length && end < 0; k++) {
+      const c = text[k];
+      if (str) { if (c === "\\") k++; else if (c === "\"") str = false; }
+      else if (c === "\"") str = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) end = k + 1;
+    }
+    let o = null;
+    if (end > 0) { try { o = JSON.parse(text.slice(i, end)); } catch (e) { o = null; } }
+    if (!o && ++broken > 200) return null;
+    if (o && ("pushed" in o || "cancelled" in o || ("error" in o && "errors" in o))) out.push(o);
+    i = o ? end : i + 1;
   }
-  return null;
+  return out;
+}
+
+// Reads a command line as its shell does: { cmds, amp }, or null when it does not parse. A cmd is
+// { w: words, piped }; a word is { v: value, q: starts with a quote }. In a value, "$" stands for
+// anything the shell fills in. Commands inside (...) and $(...) come out as commands of their own;
+// comments, heredoc bodies and redirect targets are dropped ("<" stays as a word). amp: something runs in the background.
+function readCommand(text, ps) {
+  const s = ps ? text.replace(/@(["\x27])[ \t]*\r?\n[\s\S]*?\n\1@/g, "\x27_\x27")
+    : text.replace(/<<-?[ \t]*(["\x27\\]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\r?\n|[)]|$)/g, " $3");
+  const esc = ps ? "`" : "\\";
+  const cmds = [];
+  let i = 0, amp = false;
+  const list = (close) => {
+    let w = [], cur = null, piped = false, target = false;
+    const add = (v, q) => { if (!cur) cur = { v: "", q: !!q }; cur.v += v; };
+    const word = () => { if (cur && !target) w.push(cur); if (cur) target = false; cur = null; };
+    const end = (sep) => { word(); if (w.length) cmds.push({ w, piped }); w = []; target = false; piped = sep === "|"; };
+    while (i < s.length) {
+      const c = s[i], n = s[i + 1];
+      if (c === close) { end(""); i++; return; }
+      if (c === esc) { i += 2; if (n === "\r") i++; else if (n !== "\n") add(n || ""); }
+      else if (c === "\x27") {
+        const e = s.indexOf(c, i + 1);
+        if (e < 0) throw 0;
+        add(s.slice(i + 1, e), true); i = e + 1;
+      } else if (c === "\"") {
+        add("", true);
+        for (i++; s[i] !== "\""; ) {
+          if (i >= s.length) throw 0;
+          if (s[i] === esc && (ps || /["\\$`\n]/.test(s[i + 1] || ""))) { add(s[i + 1] || ""); i += 2; }
+          else if (s[i] === "$" && s[i + 1] === "(") { add("$"); i += 2; list(")"); }
+          else if (s[i] === "`") { add("$"); i++; list("`"); }
+          else add(s[i++]);
+        }
+        i++;
+      } else if (c === "$" && n === "(") { add("$"); i += 2; list(")"); }
+      else if (c === "$" && n === "{") { const e = s.indexOf("}", i); if (e < 0) throw 0; add("$"); i = e + 1; }
+      else if (c === "`") { add("$"); i++; list("`"); }
+      else if (c === "(") { end(""); i++; list(")"); }
+      else if (c === ")") throw 0;
+      else if (ps && c === "<" && n === "#") { const e = s.indexOf("#>", i); if (e < 0) throw 0; i = e + 2; }
+      else if (c === "#" && !cur) { while (i < s.length && s[i] !== "\n") i++; }
+      else if (c === ">" || c === "<" || (c === "&" && n === ">")) {
+        if (cur && /^[\d*]$/.test(cur.v)) cur = null;
+        word();
+        const at = i;
+        while (/[<>&|]/.test(s[i] || "")) i++;
+        // A file fed in: leave a mark, so a command that reads it does not look like one that reads a pipe.
+        if (s.slice(at, i) === "<") w.push({ v: "<", q: false });
+        target = true;
+      } else if (c === ";" || c === "\n" || (ps && (c === "{" || c === "}"))) { end(";"); i++; }
+      else if (c === "|") { i += n === "|" || n === "&" ? 2 : 1; end(n === "|" ? ";" : "|"); }
+      else if (c === "&") {
+        if (n === "&") i++;
+        else if (!ps || cur || w.length) amp = true;
+        i++;
+        end(";");
+      } else if (/\s/.test(c)) { word(); i++; }
+      else { add(c); i++; }
+    }
+    if (close) throw 0;
+    end("");
+  };
+  try { list(""); } catch (e) { return null; }
+  return { cmds, amp };
+}
+
+const LOOPS = /^(for|while|until|foreach|foreach-object|%|do)$/i;
+const CD = /^(cd|chdir|sl|pushd|popd|(set|push|pop)-location)$/i;
+// Commands that never print a push result by themselves. Any other one may (cat, node, a script).
+const QUIET = /^(echo|printf|yes|write-(output|host)|export|set|unset|true|false|exit|return|test|\[|wait|sleep|start-sleep|date|mkdir|new-item|ls|dir|pwd|for|foreach|in|done|fi|\})$/i;
+const GIT = /^(add|commit|status|push|pull|fetch|checkout|switch|rev-parse|tag)$/;
+
+function isQuiet(c, ps) {
+  const v = c.w.map((x) => x.v);
+  const name = v[0].toLowerCase();
+  const args = v.slice(1);
+  const operands = args.filter((a) => !/^-/.test(a));
+  if (args.some((a) => /\{[\s\S]*pushed/.test(a))) return false;
+  if (QUIET.test(name) || CD.test(name)) return true;
+  if (ps && (c.w[0].q || /^\$[\w:.?]*$/.test(name))) return !/\{[\s\S]*pushed/.test(v[0]);
+  if (name === "git") return GIT.test((args[0] === "-C" ? args[2] : args[0]) || "");
+  if (name === "npm") return /^(ci|install|test|run (build|test|lint))$/.test(operands.slice(0, 2).join(" "));
+  if (name === "cat") return !args.length;
+  if (!c.piped) return false;
+  // Fed by a pipe: fine while it reads the pipe and not a file.
+  if (/^(head|tail)$/.test(name)) return operands.every((a) => /^\d+$/.test(a));
+  if (/^(grep|sed|jq)$/.test(name)) return operands.length < 2;
+  return /^(tee|tee-object|select-object|select-string|out-string|convertfrom-json|convertto-json|foreach-object)$/.test(name);
+}
+
+// The b6p pushes of a command line, each as its words, and what else the line does. null: in doubt.
+function readPushes(text, ps, depth) {
+  const r = readCommand(text, ps);
+  if (!r || depth > 3) return null;
+  const all = { pushes: [], amp: r.amp, loop: false, cd: false, other: false };
+  for (const c of r.cmds) {
+    let w = c.w;
+    // Skip what stands before the command: assignments, keywords, wrappers.
+    for (;;) {
+      const v = w.length ? w[0].v : "";
+      if (w.length && !w[0].q && LOOPS.test(v)) all.loop = true;
+      if (ps && /^\$[\w:]+$/.test(v) && w[1] && /^\+?=$/.test(w[1].v)) w = w.slice(2);
+      else if (ps && /^\$[\w:]+\+?=./.test(v)) w = [{ v: v.replace(/^[^=]*=/, ""), q: false }].concat(w.slice(1));
+      else if (w.length && !w[0].q && (/^(do|then|else|elif|if|while|until|try|catch|finally|time|!|\{|exec|command|env|nohup)$/.test(v) ||
+        (!ps && /^\w+\+?=/.test(v)))) w = w.slice(1);
+      else if (v === "timeout" && w[1] && /^\d+[smh]?$/.test(w[1].v)) w = w.slice(2);
+      else break;
+    }
+    if (!w.length) continue;
+    const exe = w[0].v.split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, "");
+    if (exe === "b6p" || exe === "b6p-legacy") {
+      const verbs = w.slice(1).map((x) => x.v).filter((v) => !/^-/.test(v));
+      if (verbs[verbs[0] === "script" ? 1 : 0] === "push") all.pushes.push(w);
+      else if (verbs.slice(0, 2).some((v) => /push|publish|deploy/.test(v))) return null;
+      else all.other = true;
+    } else if (/^(bash|sh|zsh|wsl|pwsh|powershell)$/.test(exe)) {
+      // A script in quotes after -c (bash -lc, wsl.exe -e bash -lc, pwsh -Command): read it the same way.
+      const k = w.findIndex((x) => /^-(\w*c|command)$/i.test(x.v));
+      const inner = k > 0 && w.length === k + 2 ? readPushes(w[k + 1].v, /^(pwsh|powershell)$/.test(exe), depth + 1) : null;
+      if (!inner) return null;
+      all.pushes.push(...inner.pushes);
+      for (const f of ["amp", "loop", "cd", "other"]) all[f] = all[f] || inner[f];
+      if (w.some((x) => x.v === "--cd")) all.cd = true;
+    } else {
+      if (!isQuiet({ w, piped: c.piped }, ps)) return null;
+      if (CD.test(w[0].v)) all.cd = true;
+    }
+  }
+  return all;
+}
+
+// [org, component] when --file or --root names exactly one component folder, else null. cwd: the
+// session folder, for a path that names no U###### of its own; null when it cannot be trusted.
+function pushedFolder(w, cwd) {
+  const found = {};
+  w.forEach((x, i) => {
+    const m = x.v.match(/^--(?:file|root)(?:=([\s\S]*))?$/);
+    if (!m) return;
+    const given = m[1] !== undefined ? m[1] : (w[i + 1] || { v: "" }).v;
+    const own = /(?:^|[\\/])U\d+[\\/]/.test(given);
+    const full = own ? given : cwd && !/^~|[$`]/.test(given) ? path.resolve(String(cwd), given) : "";
+    const p = full.split("\\").join("/").match(/(?:^|\/)(U\d+)\/([^/]+)/);
+    // A variable or a pattern is not a component name, and ".." may lead to another one.
+    found[p ? p[1] + "/" + p[2] : ""] = p && !/[$`*?{%]/.test(p[2]) && !/(^|\/)\.\.?(\/|$)/.test(full.split("\\").join("/")) ? [p[1], p[2]] : null;
+  });
+  const all = Object.values(found);
+  return all.length === 1 ? all[0] : null;
 }
 
 function run(d) {
@@ -185,24 +352,37 @@ function run(d) {
     const cmd = String(input.command || "");
     if (!/\bb6p\b[\s\S]*\bpush\b/.test(cmd)) return;
     const text = (d.tool_response && d.tool_response.stdout) || (typeof d.error === "string" ? d.error : "");
-    const out = lastJsonBlock(text);
-    if (!out || out.pushed !== true) return;
-    const p = (cmd.match(/--(?:file|root)(?:\s+|=)("([^"]+)"|\x27([^\x27]+)\x27|(\S+))/) || []);
-    const given = String(p[2] || p[3] || p[4] || "");
-    // A path relative to a component folder names no U######: read it against the session folder.
-    const full = /(?:^|[\\/])U\d+[\\/]/.test(given) || !d.cwd ? given : path.resolve(String(d.cwd), given);
-    const filePath = full.split("\\").join("/");
-    const m = filePath.match(/(?:^|\/)(U\d+)\/([^/]+)/);
-    if (!m || !roles[m[1]]) return;
+    const results = b6pResults(text);
+    const line = readPushes(cmd, tool === "PowerShell", 0);
+    if (!results || !line || !line.pushes.length) return;
+    let pairs = [];
+    if (line.pushes.length > 1) {
+      // Results pair with pushes by position, so each push must have run once, in order, printed its
+      // result, and named its own folder. Nothing else in the line may print a result.
+      if (line.amp || line.loop || line.other || results.length !== line.pushes.length) return;
+      pairs = line.pushes.map((w, i) => [pushedFolder(w, null), w, results[i]]);
+      if (pairs.some((p) => !p[0])) return;
+    } else {
+      const own = results.filter((r) => "pushed" in r);
+      if (own.length === 1) pairs = [[pushedFolder(line.pushes[0], line.cd ? null : d.cwd), line.pushes[0], own[0]]];
+    }
     // b6p 0.9+: only a non-null publishedSha means something went live (a refused publish still
     // reports pushed:true, and --message alone implies a snapshot).
     const sha = (v) => (typeof v === "string" && v ? v : null);
-    // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields.
-    const legacy = !("publishedSha" in out) && !("error" in out);
-    const published = legacy ? /--(snapshot|message)\b/.test(cmd) : !!sha(out.publishedSha);
-    e = { org: m[1], source: "b6p", tool: "b6p push", op: published ? "publish" : "draft",
-      type: "script", objId: null, name: m[2], fid: null,
-      commitSha: sha(out.commitSha), buildCommitSha: sha(out.buildCommitSha), publishedSha: sha(out.publishedSha) };
+    const all = [];
+    for (const [folder, w, out] of pairs) {
+      if (!folder || !roles[folder[0]] || out.pushed !== true) continue;
+      // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields. A result with neither
+      // was cut on the way (jq): it does not say whether the push went live.
+      const legacy = !("publishedSha" in out);
+      if (legacy && !("historyRecorded" in out)) continue;
+      const published = legacy ? w.some((x) => /^--(snapshot|message)(=|$)/.test(x.v)) : !!sha(out.publishedSha);
+      all.push({ org: folder[0], source: "b6p", tool: "b6p push", op: published ? "publish" : "draft",
+        type: "script", objId: null, name: folder[1], fid: null,
+        commitSha: sha(out.commitSha), buildCommitSha: sha(out.buildCommitSha), publishedSha: sha(out.publishedSha) });
+    }
+    if (!all.length) return;
+    e = all[0]; more = all.slice(1);
   } else if (/__(javascript_tool|browser_batch)$/.test(tool)) {
     const js = String(input.text || "") + (Array.isArray(input.actions) ? input.actions
       .filter((a) => a && a.name === "javascript_tool").map((a) => String((a.input && a.input.text) || "")).join("\n") : "");
@@ -216,10 +396,12 @@ function run(d) {
   }
 
   const at = new Date().toISOString();
-  const role = e.org ? roles[e.org] : null;
-  const lines = [e].concat(more).map((x) => JSON.stringify(Object.assign({ v: 1, kind: "entry",
-    id: at + "-" + require("crypto").randomBytes(2).toString("hex"), at, session: d.session_id || null }, x, {
-    role: role ? role[0] : null, target: role && role[0] === "target" ? role[1] : null, surface: "claude-code" })) + "\n");
+  const lines = [e].concat(more).map((x) => {
+    const role = x.org ? roles[x.org] : null;
+    return JSON.stringify(Object.assign({ v: 1, kind: "entry",
+      id: at + "-" + require("crypto").randomBytes(2).toString("hex"), at, session: d.session_id || null }, x, {
+      role: role ? role[0] : null, target: role && role[0] === "target" ? role[1] : null, surface: "claude-code" })) + "\n";
+  });
   fs.appendFileSync(path.join(path.dirname(cfgFile), "changes.jsonl"), lines.join(""));
 }
 ' 2>/dev/null

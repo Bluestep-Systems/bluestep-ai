@@ -96,6 +96,8 @@ Most users are non-technical, so present the choice in **plain language — avoi
 
 ### 4. Run the push
 
+Run it as one plain command, one push per call, from the workspace folder: no `cd … &&` in front, no redirect or pipe after it, no loop. In a project with change propagation the push goes in the change log from the `--json` result in the command's own output (on Claude Code a hook reads it there), so a result sent to a file is missed.
+
 **Publish:**
 
 ```
