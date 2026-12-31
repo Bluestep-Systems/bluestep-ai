@@ -134,7 +134,8 @@ trim, then record what you actually created.
 - [ ] **`version`** — type **Text**. The plugin version the feedback was filed from (the endpoint writes it
       verbatim). No options.
 - [ ] **`reporter`** — type **Text** (or **Email** if you prefer email validation; the payload carries an
-      optional name + email). Holds the optional reporter identity. No options.
+      optional name + email). Holds the optional reporter identity. No options. The identity goes on the
+      task only, never in the GitHub issue body: the routed repos are public.
 
 > `component` / `failure` / `ai` only carry a value for **AI-output-failure** feedback; for rule /
 > capability / friction feedback the skill leaves them empty and the endpoint sets nothing.
@@ -268,7 +269,8 @@ Run these two checks against the deployed endpoint. (`$ENDPOINT_URL` = the deplo
   - [ ] a task exists on **AI.List** (`901414350506`) with the description and `kind` / `target` / `version`
         set;
   - [ ] a GitHub issue exists on the routed repo (`bluestep-ai` here: the `bspecs` key maps to it)
-        carrying **only** the `feedback` label and an axes body text-line;
+        carrying **only** the `feedback` label and an axes body text-line, with **no** reporter name
+        or email in the body;
   - [ ] the issue URL is commented back on the ClickUp task.
   - [ ] **Clean up** the smoke-test task and issue afterward.
 
