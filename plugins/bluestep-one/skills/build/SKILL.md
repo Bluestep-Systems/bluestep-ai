@@ -110,7 +110,11 @@ Each is a gate: a failure stops the run there, says which gate and why, and noth
    path (`reference/SKILL.md` › *Host recipes*). A layout shift sampled from a hidden pane is no pass near its
    threshold: show the pane and run again.
 8. **Live check.** On the user's own test record, named with `testPrefix`, never one another
-   person owns. Write each finding down where the project keeps findings before the run goes on.
+   person owns. On a test record that others use too, the newest entry may be someone else's: give
+   your test entry a name nobody else uses and find it by that name, not by its place in the list.
+   Check that the save landed (the screen left the form, with no field marked) before you time or
+   read anything that follows it (G-182). Write each finding down where the project keeps findings
+   before the run goes on.
 9. **Design check**, for a UI change with an approved canvas export: the export served beside the
    live screen, both at 1440 px, one row per difference in the change's `design-audit.md` with
    **Fix** or **Keep** and a reason (`design-check.md`). Fixes go into one fix-up publish (gates 2

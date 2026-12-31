@@ -14,12 +14,19 @@ A component's types are seven `.d.ts` files the running tenant generates and ser
   `node "${CLAUDE_PLUGIN_ROOT}/tools/fetch-types.mjs" --out <shared types folder>`. The host comes
   from `one.host` in `.claude/bluestep-one.json`. One shared folder beside the component repos serves them all.
 - **Every file is checked** by the script: it opens with a `/**` comment carrying `GENERATED`, and
-  has a top-level `export`. A wrong path answers **200 with the app's `index.html`**, and because
+  has a top-level `export`. A missing `/one/<name>.d.ts` answers 404 on a current host, but any other
+  wrong path, and an older host, answers **200 with the app's `index.html`**, and because
   `skipLibCheck` is on, that would turn into silent `any`. Never grep the body for `<html`: the ui
   types mention `HTMLElement`.
 - **A type error that says the host lost a member means your copy is stale.** Re-download before
   debugging it: the contract moves and carries no version stamp. A refresh that *introduces* errors
   is real news; one that clears them was drift.
+- **To see whether the contract changed** (G-299), download `component-host.d.ts` again and compare it
+  with your copy (a hash or a diff).
+- **Before you build on a new member** (G-70), check that it is in the type file your site serves,
+  then try the call on a test org. The `Last-Modified` header of
+  `https://<one.host>/one/component-host.d.ts` says how new the BlueStep One side is. Why both checks
+  are needed: BlueStep Docs, Building › BlueStep One components, README, *Read the contract first*.
 
 ## A new component repo
 

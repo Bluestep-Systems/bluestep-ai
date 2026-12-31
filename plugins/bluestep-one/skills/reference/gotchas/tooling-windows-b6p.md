@@ -56,3 +56,17 @@ runs in the machine's own zone and passes for the wrong reason. What to do: assi
 What looks right: name a task's test files to `--files` beside its sources, so the tests are type-checked too. What happens: the repo has no `@types/node` (a component repo declares no dependencies), so every `node:test` and `node:assert` import gives TS2591, and a `.ts` import path gives TS5097; the whole-repo run passes because its `tsconfig` includes only `src`. How to tell: run `--files` on any `test/*.test.ts`. What to do: give `--files` the `src` files only and let `node --test` check the tests; in a test, `await import("../src/rules/x")` with no extension, after `register("./stubs/loader.mjs")`, loads under `node --test` and avoids TS5097.
 `--files` takes paths relative to the component repo (`src/rules/required.ts`); a path from a parent folder (`<repo>/src/…`) fails with "not in …\<repo>".
 **Applies to:** any BlueStep One component
+
+### G-232 — On Windows, a file named after a device (`prn.ts`, `con.ts`, `aux.ts`) passes the tests and cannot be committed
+
+What looks right: a rules file named after what it holds, such as `prn.ts`; Node and Git Bash create
+it and read it, and the tests pass. What happens: Windows reserves `con`, `prn`, `aux`, `nul`, `com1`
+to `com9` and `lpt1` to `lpt9`, with any extension. `git add` says "No such file or directory", and
+PowerShell does not see the file.
+
+**How to tell.** On Windows, `git add src/rules/prn.ts` fails on a file that `ls` in Git Bash lists.
+
+What to do: never give a file one of these names. If you have one, rename it with Node
+(`fs.renameSync`) and fix the imports.
+
+**Applies to:** any BlueStep One component

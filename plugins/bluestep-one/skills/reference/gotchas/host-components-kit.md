@@ -15,22 +15,28 @@ resolved or a failed call tells the screen all it needs. What the host contract 
 - **Without `expectedVersion` the save is last-writer-wins**, with no warning to either person.
   With it (the `rowVersion` of the entry as read with `{ fresh: true }`, G-177), a save on an
   entry someone else wrote since is not applied: the app offers the person the clash, and the
-  call rejects with a plain error, not a refusal.
+  call rejects with a plain error, not a refusal. With `onConflict: "reject"` as well, the write is
+  dropped instead, and `host.writeFailureOf(e)` reads the error as `"conflict"` (P-62).
 - **A refused save rejects the call**: `host.isRefused(e)` is true, with `e.code` (`PRECONDITION`,
   `FORBIDDEN` and the rest) and the server's words in `e.reasons`. Classify a refusal by its
   code, never by its text (R-18).
 - **A failure that is not a refusal is not always a request that never arrived**: a save set
   aside for a version clash, and one the person discarded from the pending-changes indicator,
-  also reject with a plain error. Read the entry again before offering the save again.
+  also reject with a plain error. Read the entry again before offering the save again, and do not
+  offer it while the app holds the write after a version clash (P-62).
 - **An awaited write does not fail for being offline**: it waits and goes out when the connection
-  is back, and there is no option to fail at once.
+  is back. To be told at once instead, pass `whenOffline: "reject"`: when the app knows it is
+  offline, the call rejects with an error `host.writeFailureOf(e)` reads as `"offline"`, and nothing
+  is sent later. The app checks once, when you call, so a connection it has not noticed dropping
+  still waits. An older host ignores both options: check `typeof host.writeFailureOf === "function"`
+  before you rely on them.
 - **A link goes out with the save**: a relationship field's value is a list of the items
   `host.formEntries.relationshipChoices` answered (always a list, even for a field that takes one
   link), and an empty list clears the field.
 - **A save that found nothing to change hands back an entry with no `rowVersion`**. Passed on as
   `expectedVersion`, an absent version makes the next save unconditional.
 
-**How to tell.** Read the comments on `save`, `get` and `rowVersion` in the downloaded
+**How to tell.** Read the comments on `save`, `get`, `rowVersion` and `whenOffline` in the downloaded
 `component-host.d.ts`, and the Docs pages *Write, attach and delete* and *History, alerts and
 errors* (Building → BlueStep One components). On a test org, through the host, make a save the
 server refuses (a field the user may not change): the call rejects and `host.isRefused(e)` is
@@ -106,7 +112,11 @@ The kit's own parts animate too, with classes a caller cannot switch off by clas
 
 What to do: read `matchMedia("(prefers-reduced-motion: reduce)")` once in the component and leave
 the animation class off. For a kit part, pass `style={{ animation: still ? "none" : undefined }}`;
-an inline `animation` beats the classes.
+an inline `animation` beats the classes. A colour variable copied from a canvas can be missing in the
+same way: the BlueStep Docs say how to give it a fallback (Building › BlueStep One components ›
+*Screens and shared code*, *Tint a table row under the pointer*). To check one, read
+`getComputedStyle(document.documentElement).getPropertyValue("--color-blue-50")` on the live page: it
+is empty when the host does not have it.
 
 **How to tell.** 1. On a test org, fetch the host stylesheet `/one/assets/index-*.css` and search
 it for `motion-reduce`, `motion-safe` and `prefers-reduced-motion`: `motion-reduce` is not there,
@@ -510,8 +520,9 @@ the field and everything it did on the legacy page are gone. Three shapes:
   built-in save leaves those values empty and skips those rules.
 
 **How to tell.** Probe, run by the agent from a tab (never component code): read the form's fields
-over `/gql`, `relateForm(id) { fields { __typename id label fieldControlType } }` (or with the
-gateway's `describe_form`). Any
+over `/gql`, `relateForm(id: "<form id>", fieldCount: 500) { hasMoreFields fields { __typename id label fieldControlType } }`
+(while `hasMoreFields` is true, read the next page: BlueStep Docs, Building › AI Dev Kit › Agent user
+manual › *GraphQL*, *Read data*), or with the gateway's `describe_form`. Any
 `RelateMergeReportField` or `RelateStaticContentField` that is not hidden is one to open: open the
 same test entry on the legacy page and in BlueStep One side by side, and compare what each shows
 and lets you edit. Related: G-333 (a component that draws another form's fields, as a merge
@@ -524,11 +535,12 @@ screen with that work missing.
 
 **Applies to:** any BlueStep One component
 
-### `formEntries.openEntry` takes only `{ replace }`: a new-entry screen cannot hand the entry screen what it knows about the row it made
+### `formEntries.openEntry` carries no data: a new-entry screen cannot hand the entry screen what it knows about the row it made
 
 What looks right: the new-entry screen creates the row, then tells the entry screen "this session
 made it, at this version", so *Cancel* can remove a row nobody touched. What happens:
-`openEntry(entryId, opts?: { replace?: boolean })` has no way to pass anything, and the move to the
+`openEntry(entryId, opts?: { replace?: boolean; returnTo?: string })` takes only how to navigate
+(`returnTo` is where *Cancel* and *Save* go back to) and has no way to pass data, and the move to the
 new row remounts the surface, so props and component state are gone. `openNewEntry` carries
 nothing either (G-319).
 

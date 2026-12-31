@@ -19,9 +19,9 @@ props. `src/Component.tsx` is the module the host loads.
 
 ## Copied from other repos
 
-Repos share no code. A file copied from another repo gets a row here: its path in this repo, its
-path in the source repo (starting with that repo's folder), and the source commit it was taken
-from.
+A file copied by hand from another repo gets no fix from its source, so it gets a row here: its path
+in this repo, its path in the source repo (starting with that repo's folder), and the source commit
+it was taken from. Code shared through `imports` or `libraries` in `component.json` needs no row.
 
 | Copy | Source | Source commit |
 | --- | --- | --- |
