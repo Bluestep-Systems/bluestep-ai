@@ -101,9 +101,9 @@ of the endpoint, when the reporter was optional, and it stayed when the email be
   `reporter` field and the description), and the issue links to the task.
 - **Nothing read that line.** The close hook, the unattended triage and `/bspecs-triage` all take the
   reporter from the ClickUp field.
-- **Issues filed before this change are not touched by it.** Editing one hides the line from the page,
-  but the old text stays in the issue's edit history until someone with write access deletes that
-  revision by hand on GitHub (the API has no call for it).
+- **The issues filed before this change were edited the same day** to take the line out, open and
+  closed, on both repos. The old text stays in each issue's edit history until someone with write
+  access deletes that revision by hand on GitHub (the API has no call for it).
 
 Rejected alternative: keep the name and drop only the email. Maintainers can open the task for the
 name, and a public repo is no place for the names of the people who report.
