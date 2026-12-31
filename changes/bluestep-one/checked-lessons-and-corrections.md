@@ -5,8 +5,8 @@ section: Changed
 - **The BlueStep One reference corrects what was wrong or out of date, and adds checks for a build.**
   Corrected: a version conflict is not proof that a save landed, even when the entry carries the
   viewer's own signature (P-62); a cell the viewer has rights to can still be held by the form's own
-  lock or by a filled signature (P-76); a rule keyed on a security group goes in a save-time formula,
-  never on `isAdmin`, which is `false` for an organization's own administrators (P-14); a Manage
+  lock or by a filled signature, and `createAccess` says which fields a new entry may have (P-76); a rule
+  keyed on a security group goes in a save-time formula, never on `isAdmin`, which is `false` for an organization's own administrators (P-14); a Manage
   report skips the viewer's rights only with `legacyPermissions` on or when it runs as a super user (G-239); components can share code through
   `imports` and `libraries` in `component.json`; a write can fail at once while offline with
   `whenOffline: "reject"`, and a screen can decide a version conflict itself with
