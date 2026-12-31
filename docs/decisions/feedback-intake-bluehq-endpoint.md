@@ -1,6 +1,6 @@
 # ADR: Feedback intake moves to a public BlueHQ endpoint the agent POSTs to
 
-**Status:** Accepted (2026-07-22). Supersedes [`bspecs-feedback-mechanism.md`](bspecs-feedback-mechanism.md). **Amended** by [`feedback-reporter-email.md`](feedback-reporter-email.md) (2026-07-23): reporter identity is now **required**, not optional — the same endpoint gained a `?hook=close` door that emails the reporter when their item is closed, so anonymous filing ended. **Further amended 2026-08-19** — the pipeline gained an unattended per-intake triage stage (see the **2026-08-19 unattended-triage addendum** at the end).
+**Status:** Accepted (2026-07-22). Supersedes [`bspecs-feedback-mechanism.md`](bspecs-feedback-mechanism.md). **Amended** by [`feedback-reporter-email.md`](feedback-reporter-email.md) (2026-07-23): reporter identity is now **required**, not optional — the same endpoint gained a `?hook=close` door that emails the reporter when their item is closed, so anonymous filing ended. **Further amended 2026-08-19** — the pipeline gained an unattended per-intake triage stage (see the **2026-08-19 unattended-triage addendum** at the end). **Amended 2026-12-31**: the skill checks the draft's claims and searches for duplicates before the user confirms (see the **2026-12-31 claim-check addendum**).
 
 **Date:** 2026-07-22
 
@@ -86,3 +86,21 @@ This is the superseded design. Rejected because **the account wall is the entire
 **Operator setup (one-time, manual).** Two repo secrets on `Bluestep-Systems/bspecs` — `ANTHROPIC_API_KEY` and `CLICKUP_API_TOKEN` (the workflow exposes it to the run as `CLICKUP_TOKEN`, the name the skill and scripts read) — plus creating the `automation` dropdown (options `candidate` / `approved` / `rejected`) on AI.List in the ClickUp UI (the API cannot create fields). ClickUp comments appear as the token owner; the `🤖 [intake-triage]` prefix is the provenance.
 
 **No `CHANGELOG.md` entry.** The changelog is plugin-versioned and this stage touches nothing under `plugin/` — no version bump, no release; the bot goes live on merge plus the secrets. This addendum is the record.
+
+## 2026-12-31 claim-check addendum
+
+**The skill checks the draft's claims before the user confirms it** (issue #378). Six items were filed
+from a handoff list with no check; two were withdrawn and one was narrowed afterwards. Step 5 now looks
+each claim up in the reference, the Docs or the tool's own description, and the confirm step shows what
+was found. A claim that cannot be checked is still sent, marked as such: the check must not lose feedback.
+
+**The skill also searches for duplicates, best effort.** The dedup step deferred to v2 above assumed the
+in-session agent cannot see other open items. It can see their GitHub mirror: both repos are public, so
+GitHub's search API answers without an account, which many reporters do not have. The search only
+informs the user; merging duplicates stays with triage. It prints only number, state, title and link: issue
+bodies are third-party text and some hold personal data. The search words leave the machine, so they are
+general words only. The search API does not follow the repo rename, so the skill searches `bluestep-ai`.
+
+**`web` is no longer a routed repo** (issue #166, since 2026-11-09). Where this ADR lists three repos, read
+`bspecs` (now `bluestep-ai`) and `b6p-cli`. The current list is in
+[`../bluehq-feedback-endpoint-setup.md`](../bluehq-feedback-endpoint-setup.md), section 2d.
