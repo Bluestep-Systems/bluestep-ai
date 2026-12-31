@@ -10,8 +10,9 @@ description: "The gateway-tool side of a multi-entry form's two current-record b
 
 How to wire a multi-entry form into a script is in the BlueStep Docs, Agent user manual →
 "Wire a script": pass the form's multi-entry view to `script_forms` as `formOrReportId`, not
-the form's own id (a form passed by its id is left out of the script's types), and never pass
-the view to `script_queries`. Read that page for the call, `groupId`, and the check with
+the form's own id (a form passed by its id is left out of the script's types, unless it is the
+script's Primary Form: see "Setting the Primary Form with the tools" below), and never pass the view
+to `script_queries`. Read that page for the call, `groupId`, and the check with
 `get_script_declarations`.
 
 What that page does not have yet:
@@ -54,14 +55,21 @@ Setting the Primary Form with the tools:
   with the form's own id and no `groupId` gives the `[current entry]` binding. It took the `FID` id
   and the numeric id, alone and in one call with other forms (run 2026-12-30 on new test reports).
   Before the ADD:
-  - **The report must reach the form.** Add its record type, and when the form belongs only to a
-    category, require that category with `set_category_requirement`. Without them the Primary Form is
-    still accepted, and the ADD answers `formsAdded: 0` with no error and adds nothing.
-    `list_applicable_forms` with the script's id lists the forms it can reach. Once the scope is
-    right, send the same ADD again.
-  - **Leave `writable` out.** With `writable: true` the whole call fails with "An unexpected server
-    error occurred" and adds none of its forms (seen with `useForEditing` on). The organization
-    log has the reason: "Merge-Report formulas may not modify Relate data."
+  - **The report must reach the form.** `list_applicable_forms` with the script's id lists the forms
+    it can reach. Out of reach, the Primary Form is still accepted, and the ADD answers
+    `formsAdded: 0` with no error and adds nothing. (A form that is already there answers 0 too, so
+    read the declarations.)
+  - **On a new report**, add the form's record type and, when the form belongs only to a category,
+    require that category with `set_category_requirement` (`MUST_HAVE`). Then send the same ADD again.
+  - **On a report already in use, stop and ask first** (from the platform's code, not run). A required
+    category hides the report on every record without it, and a first record type hides it on records
+    of other types. A second record type leaves only the forms both types share, and a wired form that
+    falls out of reach is deleted at the script's next save, which the `script_forms` ADD is. So read
+    `list_form_dependencies` before the change and `list_applicable_forms` after it. If a wired form
+    is no longer listed, take the change back before any other write.
+  - **Leave `writable` out, on every form of a merge report.** With `writable: true` the whole call
+    fails with "An unexpected server error occurred" and adds none of its forms, `useForEditing` on
+    or off. The organization log has the reason: "Merge-Report formulas may not modify Relate data."
 
   Read `get_script_declarations` after it: the form is there as `FormEntry_CurrentRecord_<formulaId>`.
   If it is missing though the answer counted it (reported 2026-12 from one live report, not seen in
