@@ -8,13 +8,14 @@ section: Changed
   lock or by a filled signature (P-76); a Manage report skips the viewer's rights only with
   `legacyPermissions` on or when it runs as a super user (G-239); components can share code through
   `imports` and `libraries` in `component.json`; a write can fail at once while offline with
-  `whenOffline: "reject"`, and a
-  screen can decide a version conflict itself with `onConflict: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
+  `whenOffline: "reject"`, and a screen can decide a version conflict itself with
+  `onConflict: "reject"` (G-91); `openEntry` also takes `returnTo`; a select field names its option
   list and its options carry `sortOrder` (G-259, G-328); going back to the built-in entry screen
   keeps the settings the form owns; `save`, `create` and `submit` return the formulas' messages with
   `warnings: true` (P-76); and the merge-report field check reads all of a form's fields, not the
-  first 25. New: how to prove what a save stored (P-30), testing as a staff
-  user (G-193), Social Security Numbers (R-9), complete form fixtures (G-179), colour variables that
-  are missing on the live page (G-152), dates in `RecordListPlaceholder` mock data (G-72), reserved
-  file names on Windows (G-232), and more steps in the type, publish, live and design checks. If a
-  component follows the old P-62 and shows a conflict as saved, change it: it can hide a lost edit.
+  first 25. New: how to prove what a save stored (P-30), testing as a staff user (G-193), complete
+  form fixtures (G-179), reserved file names on Windows (G-232), running a probe from the open page
+  through the local probe server (P-45), what a hidden pane, a background tab and scripted typing or
+  clicks get wrong (G-202, G-227, G-297, G-225), and more steps in the type, publish, live and design
+  checks. If a component follows the old P-62 and shows a conflict as saved, change it: it can hide a
+  lost edit.

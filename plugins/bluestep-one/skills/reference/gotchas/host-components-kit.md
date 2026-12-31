@@ -112,29 +112,14 @@ The kit's own parts animate too, with classes a caller cannot switch off by clas
 
 What to do: read `matchMedia("(prefers-reduced-motion: reduce)")` once in the component and leave
 the animation class off. For a kit part, pass `style={{ animation: still ? "none" : undefined }}`;
-an inline `animation` beats the classes.
+an inline `animation` beats the classes. A colour variable copied from a canvas can be missing in the
+same way: the BlueStep Docs say how to give it a fallback (Building › BlueStep One components ›
+*Screens and shared code*, *Tint a table row under the pointer*).
 
 **How to tell.** 1. On a test org, fetch the host stylesheet `/one/assets/index-*.css` and search
 it for `motion-reduce`, `motion-safe` and `prefers-reduced-motion`: `motion-reduce` is not there,
 `animate-spin` is, and the other two appear only in the host's mark rule. 2. Turn on reduced motion
 in the OS and open a kit popover: it is expected to still zoom in (not tried).
-
-**Applies to:** any BlueStep One component
-
-### G-152 — A colour variable copied from a canvas can be empty on the live page, and the style is dropped with no error
-
-What looks right: copy `var(--color-blue-50)` from the canvas's source into the component. What
-happens: the host's stylesheet has only the palette variables its own code uses, so a shade it does
-not use is not defined there, and neither is a variable the canvas defines for itself. The browser
-drops the style and reports nothing.
-
-**How to tell.** On the live page, `getComputedStyle(document.documentElement).getPropertyValue("--color-blue-50")`
-is empty when the host does not have the variable.
-
-What to do: give every palette variable, and every variable the canvas defines for itself, a fallback
-with its value: `var(--color-blue-50, oklch(97% 0.014 254.604))`. The theme's own variables
-(`--primary`, `--muted`, `--border`, `--destructive`) are safe without one. G-157 is the same limit
-for classes.
 
 **Applies to:** any BlueStep One component
 
@@ -396,20 +381,6 @@ keep the footer's `error` for short words; never un-truncate it with page CSS.
 
 **Applies to:** any BlueStep One component
 
-### G-72 — `RecordListPlaceholder` throws on a date given as a number when the page has no `Temporal`
-
-What looks right: mock rows for a test or a preview page with dates as numbers (milliseconds). What
-happens: the kit's `RecordListPlaceholder` turns a number into a date with `Temporal`, and where the
-page has none it throws, so the whole list fails to draw. Inside BlueStep One `Temporal` is always
-there, so this shows only in tests and in preview pages.
-
-**How to tell.** `typeof Temporal` is `"undefined"` in the test runner or the preview page, and the
-error names `Temporal`.
-
-What to do: in mock data, give dates as text (`"2026-10-01"`), never as numbers.
-
-**Applies to:** any BlueStep One component
-
 ### On a Design artifact canvas, a `class` on an `x-import` of a kit part can replace the part's own classes
 
 What looks right: to widen a dialog or restyle a button on a canvas drawn as a Design artifact in
@@ -548,8 +519,8 @@ the field and everything it did on the legacy page are gone. Three shapes:
 
 **How to tell.** Probe, run by the agent from a tab (never component code): read the form's fields
 over `/gql`, `relateForm(id: "<form id>", fieldCount: 500) { hasMoreFields fields { __typename id label fieldControlType } }`
-(without `fieldCount` it answers only the first 25 fields; G-179 has the next pages; or with the
-gateway's `describe_form`). Any
+(while `hasMoreFields` is true, read the next page: BlueStep Docs, Building › AI Dev Kit › Agent user
+manual › *GraphQL*, *Read data*), or with the gateway's `describe_form`. Any
 `RelateMergeReportField` or `RelateStaticContentField` that is not hidden is one to open: open the
 same test entry on the legacy page and in BlueStep One side by side, and compare what each shows
 and lets you edit. Related: G-333 (a component that draws another form's fields, as a merge

@@ -39,8 +39,9 @@ design rows have been compared, element by element, at the same width as the des
    error and read-only states without another user. Test data only.
 5. **One row per difference** in the change's `design-audit.md`, per artboard, both at 1440 px: what
    the canvas draws, what the build draws, and **Fix** or **Keep** with its reason. "Our call" alone
-   is no reason for a look. The rows become the UI tasks' checklist and, after the fix-up publish,
-   their done-when.
+   is no reason for a look. Mark the header and menu rows **Keep** (G-228): BlueStep One draws them,
+   not the component (unless the component is itself the header or the menu). The rows become the UI
+   tasks' checklist and, after the fix-up publish, their done-when.
 6. **Narrower than the canvas** (G-314). A canvas is drawn at one width, so column widths copied in px
    can break a narrower card: a table's one flexible column shrinks to nothing, or the last field is
    cut off. Give table columns a share of the card's width in %, with a minimum width on the table

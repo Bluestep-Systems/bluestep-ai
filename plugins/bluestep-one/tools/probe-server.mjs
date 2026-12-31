@@ -4,11 +4,16 @@
 //
 //   node probe-server.mjs <script.js> <out-dir> [--origin <url>] [--port <n>] [--minutes <n>]
 //
-// GET  /script.js                  the script (CORS for <origin>, also from Chrome)
-// GET  /bridge.html                fetches the script same-origin and carries it to <origin>/gql in
-//                                  the URL hash, for a tab that may not fetch loopback (the pane)
-// GET  /sink.html#<name>=<json>    saves the hash as <out-dir>/<name>.json, for the same tab
+// From the open <origin> page, in the pane or in Chrome:
+// GET  /script.js                  the script (CORS for <origin>)
 // POST /save?name=<name>           saves the body as <out-dir>/<name>.json (CORS from <origin>)
+//
+// Only for a tab that may not fetch loopback (the pane may):
+// GET  /bridge.html                fetches the script same-origin and carries it to <origin>/gql in
+//                                  the URL hash
+// GET  /sink.html#<name>=<json>    saves the hash as <out-dir>/<name>.json
+//
+// Reads only: the tab guard does not see what a fetched script does.
 import http from "node:http";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -63,7 +68,7 @@ http.createServer((req, res) => {
     return res.end(readFileSync(path.resolve(script)));
   }
   if (u.pathname === "/bridge.html") {
-    // The pane opens this in the same tab; it goes back to <origin>/gql with the script in the hash.
+    // Opened in the same tab; it goes back to <origin>/gql with the script in the hash.
     return html(res, `<!doctype html><title>probe bridge</title><p id="s">loading…</p><script>
 fetch('/script.js',{cache:'no-store'}).then(r=>r.text()).then(t=>{
   location.href=${JSON.stringify(origin + "/gql#")}+encodeURIComponent(t);

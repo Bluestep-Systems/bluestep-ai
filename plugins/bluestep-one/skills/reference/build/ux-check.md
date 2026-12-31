@@ -51,13 +51,29 @@ tab), with the pane showing:
    opens nothing.
 4. **The first click**: `uxc.start("<label>")`, then the click (`computer` on a `find` ref), then
    `await uxc.stop()`. The step starts at the click. Only opens and selections: never a save, a
-   sign or a confirm, and only on the user's own test record.
+   sign or a confirm, and only on the user's own test record. In a check that does save (the live
+   check), read the boxes back before *Save*: a click made by script right after a select closes can
+   be lost (G-225).
 5. `uxc.names()` on the finished screen, then `uxc.report()`: write its answer to
    `.scratch/ux-check.json` in the component repo. The report is compact (lists cut at five);
-   `uxc.full()` has them whole, and `uxc.sink()` carries it to `tools/probe-server.mjs`'s sink
-   when it is longer than the browser tool returns.
+   `uxc.full()` has them whole. When that is longer than the browser tool returns, save it to disk
+   through the probe server (below).
 6. `node "${CLAUDE_PLUGIN_ROOT}/tools/ux-check.mjs" .scratch/ux-check.json` from the project
    folder (it reads `.claude/bluestep-one.json`; `--config` for another). Exit 0 passes the gate.
+
+## The probe server
+
+`node "${CLAUDE_PLUGIN_ROOT}/tools/probe-server.mjs" <script.js> <out-dir>` serves a probe script on
+`127.0.0.1` (port 4199 unless `--port` says otherwise) and saves what the tab sends back, for a long
+script or a long answer. Run the probe from the open BlueStep One page (P-45); it works in a
+Temporary Login too:
+
+- `fetch("http://127.0.0.1:<port>/script.js")` reads the script.
+- `fetch("http://127.0.0.1:<port>/save?name=<n>", { method: "POST", body: <text> })` keeps the answer
+  as `<out-dir>/<n>.json`.
+
+Reads only, never a write: the tab guard reads the text of the browser call, so it does not see a
+mutation inside a fetched script.
 
 ## What stops, and what then
 
@@ -81,12 +97,21 @@ never idle, or a screen not scanned for names stops too.
 
 ## Known limits
 
-- **A hidden pane paints no frame**, and the browser then sends no `layout-shift` entries
+- **A hidden pane can paint no frame**, and the browser then sends no `layout-shift` entries
   (`frames: false` in the report). The probe samples the position of every leaf box after each DOM
   change instead and computes the shift the same way, marked `sampled`. It misses a shift that
   comes and goes between two samples. A sampled number near the threshold is no pass: show the
   pane (Ctrl+Shift+B in the app) and run again. Times from a hidden pane can be slower than a
   user's, never faster.
+- **With the pane hidden, a smooth scroll does not move** (G-202): `scrollIntoView({ behavior: "smooth" })`
+  leaves the page where it was. Use `"auto"`. `document.hidden` can read `false` there, so do not
+  test for it.
+- **In a tab that is not in front, transitions do not advance** (G-227), and computed styles read the
+  old values. The sign: `document.timeline.currentTime` does not move (`visibilityState` can still say
+  `"visible"`). Turn transitions off with a style tag before you measure
+  (`* { transition: none !important }`).
+- **In the pane, `type` does not fill an `<input type="datetime-local">`** (G-297). Use `form_input`
+  with `2026-11-24T09:15`, or `key` with one key per character, in the order the box shows its parts.
 - **Accessible names are computed by the probe**, from `aria-labelledby`, `aria-label`, labels,
   text and `title`, which covers the kit's controls. A control with no name at all is counted in
   `unnamed` as a note, not a stop.

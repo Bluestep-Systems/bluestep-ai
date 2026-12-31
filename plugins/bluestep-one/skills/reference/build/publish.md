@@ -79,9 +79,9 @@ exactly that commit, and it never builds one.
 
 - **It publishes again without complaint.** Run on a commit that is already published, it prints
   the same three lines and exits 0, and b6p has no command that reads the published sha. So
-  whether a commit is already published is read another way (see *When*). Publishing it again
-  changes nothing people see, but it still raises the component's version, so a *Build* editor left
-  open refuses its next save with a version conflict (G-105).
+  read whether a commit is already published before you publish it (the probe in *When*, G-105). What
+  a second publish does is in the BlueStep Docs, Building › BlueStep One components, README, *Where a
+  component goes*.
 
 ## When
 

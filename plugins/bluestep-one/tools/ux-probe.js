@@ -19,8 +19,9 @@
 //                                   scans inside one element or selector; default `main`)
 //   uxc.report()                    everything, compact (lists cut at 5): paste it into the
 //                                   report file for ux-check.mjs
-//   uxc.full()                      the same with every list whole; uxc.sink(4199) carries it
-//                                   to probe-server.mjs's sink when it is too long for the tool
+//   uxc.full()                      the same with every list whole; when it is too long for the
+//                                   tool, POST it to probe-server.mjs's /save (uxc.sink(4199)
+//                                   does it by leaving the page)
 //   uxc.set({ idleMs, maxMs, skeleton })   change the waits or the skeleton selector
 //
 // Per step: time to first content (the first text added inside `main` that is not a skeleton),
@@ -31,7 +32,7 @@
 // browser does), console errors with uncaught errors and rejections, and failed requests
 // (status 400 and up, or a network error).
 //
-// A hidden pane paints no frame, so `layout-shift` entries never come (the probe checks for a
+// A hidden pane can paint no frame, and then `layout-shift` entries never come (the probe checks for a
 // frame when pasted: `frames`). It then samples positions after each DOM change instead and
 // reports the shift the same way, marked `sampled`: a near miss there is not a pass. Show the
 // pane (Ctrl+Shift+B in the app) and run again.
@@ -62,7 +63,7 @@
     return `${tag}${el.id ? "#" + el.id : ""} ${text(el).slice(0, 40)}`.trim();
   };
 
-  // Frames: a hidden pane runs no requestAnimationFrame, and no layout-shift entries come.
+  // Frames: a hidden pane can run no requestAnimationFrame, and then no layout-shift entries come.
   let frames = null;
   {
     const started = now();

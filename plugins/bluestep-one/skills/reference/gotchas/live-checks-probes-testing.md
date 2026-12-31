@@ -23,19 +23,20 @@ never pushed), and stage files by name.
 
 **Applies to:** any BlueStep One component
 
-### G-179 — A test fixture made from a form's definition can be cut or changed on the way, so read the fields in pages and compare hashes
+### G-179 — A test fixture made from a form's definition can be cut or changed on the way, so count its fields and compare hashes
 
 What looks right: read the form once, copy the answer into a fixture file, and test against it. What
-happens: a form can have hundreds of fields and one read returns only some of them
-(`relateForm` answers 25 unless told otherwise, and at most 500), and a long answer copied from a
-tab into a file can lose or change text. The fixture still parses, and the tests pass on a form that
-is not the real one.
+happens: one read may hold only part of a form's fields, and a long answer copied from a tab into a
+file can lose or change text. The fixture still parses, and the tests pass on a form that is not the
+real one.
 
-**How to tell.** Compare the number of fields in the fixture with `fieldTotal` in the answer.
+**How to tell.** The number of fields in the fixture is not the `fieldTotal` of the answer.
 
-What to do: Probe, run by the agent from a tab (never component code): read
-`relateForm(id: "<form id>", fieldStart: 0, fieldCount: 100) { fieldTotal hasMoreFields fields { … } }`
-over `/gql`, and go on from the next `fieldStart` while `hasMoreFields` is true. Compute a hash of the
-text in the page and again from the file, and compare the two.
+What to do: Probe, run by the agent from a tab (never component code): read every page of the form's
+fields with `relateForm` over `/gql`, asking for `fieldTotal` too (limits and paging: BlueStep Docs,
+Building › AI Dev Kit › Agent user manual › *GraphQL*, *Read data*). Check that the fixture has
+`fieldTotal` fields. Compute a hash of the text in the page and again from the file, and compare the
+two. For dates in mock rows, see the Docs, Building › BlueStep One components › *Screens and shared
+code*, *Mock rows for a test or a preview page*.
 
 **Applies to:** any BlueStep One component

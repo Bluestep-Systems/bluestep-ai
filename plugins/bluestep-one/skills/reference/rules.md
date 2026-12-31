@@ -5,13 +5,10 @@ Prefix `R`.
 A line that starts "Probe, run by the agent from a tab" is the agent's own check on an org; it is
 never a pattern for component code, which reaches data only through its host.
 
+What a screen may read and show of a Social Security Number or a similar id is in the BlueStep Docs,
+Building › BlueStep One components › *Read entries*.
+
 ---
-
-### R-9 — Show only the last four digits of a Social Security Number or a similar id, and do not read it where it is not needed
-
-Show only the last four digits, even when the page you are replacing shows all of it. Hiding digits on the screen is not enough: every value a component reads reaches the browser whole. So name the field in a read only on a screen whose viewers need it, and never load the values of many records to match on them in the browser.
-**How to tell.** On a test org, open the screen and search the answers in the tab's network panel for the test record's full number: it is there only where the screen needs it, and the screen draws four digits.
-**Applies to:** any BlueStep One component
 
 ### R-13 — Never put private entry data in a component's placement props, or a secret in a component repo: every signed-in user of the tenant can read both
 
