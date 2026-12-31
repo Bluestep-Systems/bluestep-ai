@@ -99,6 +99,7 @@ test("a script that presses the page's Save is asked, alone or in a batch", () =
   withProject(CONFIG, (dir) => {
     const text = "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Save').click();";
     assert.equal(run(dir, JS, { text }).permissionDecision, "ask");
+    assert.match(run(dir, JS, { text }).permissionDecisionReason, /^This script may change data/);
     const actions = [{ name: "javascript_tool", input: { text } }];
     assert.equal(run(dir, "mcp__Claude_Browser__browser_batch", { actions }).permissionDecision, "ask");
     assert.equal(run(dir, JS, { text: "document.querySelector('#row-1').click()" }), null);

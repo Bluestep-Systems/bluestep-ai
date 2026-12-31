@@ -13,6 +13,14 @@ const CLICK_SAVES = [
   "document.querySelector('form').requestSubmit(document.querySelector('#submit'))",
   "// Saves: a new entry on the test record\npressIt()",
   "/* Deletes the test row */ go()",
+  "const s=document.querySelector('#save');\nfor (const type of ['mousedown','mouseup','click']) s.dispatchEvent(new MouseEvent(type,{bubbles:true}))",
+  "[...document.querySelectorAll('button')].find(b=>/\\bsave\\b/i.test(b.textContent)).click()",
+  "[...document.querySelectorAll('button')].find(b=>/^delete row/i.test(b.textContent)).click()",
+  "$('#save').trigger('click')",
+  "document.querySelector('#save').onclick()",
+  "HTMLElement.prototype.click.call(document.querySelector('#save'))",
+  "/**\n * Saves the open entry\n */\ngo()",
+  "// SAVES the row\ngo()",
 ];
 const CLICK_READS = [
   "document.querySelector('#row-1').click()",
@@ -22,12 +30,32 @@ const CLICK_READS = [
   "field('Signature').click()",
   "[...document.querySelectorAll('button')].map(b => b.innerText === 'Save')",
   "// Reads the open entry\ndocument.title",
+  "// Save button: is it enabled?\ndocument.querySelector('button').disabled",
+  "document.querySelector('#signIn').click()",
+  "[...document.querySelectorAll('a')].find(a=>/sign\\s*in/i.test(a.textContent)).click()",
+  "cache.delete?.(k); row.click()",
 ];
 
 test("classify: a script that saves by pressing the page's own control is a click", () => {
   for (const script of CLICK_SAVES) assert.equal(classify(script), "click", script);
   for (const script of CLICK_READS) assert.equal(classify(script), "none", script);
   assert.equal(classify("save.click(); q('mutation { a }')"), "other");
+});
+
+test("clickText keeps the click of a long script, wherever it is", async () => {
+  const { clickText } = await import("../lib/tab-script.mjs");
+  const long = "// Saves the form\n" + "setField('a', 'b');\n".repeat(200) + "document.querySelector('#save').click();\n";
+  const text = clickText(long);
+  assert.ok(text.length < 1500, String(text.length));
+  assert.match(text, /^\/\/ Saves the form/);
+  assert.match(text, /'#save'\)\.click\(\)/);
+  assert.equal(clickText("save.click()"), "save.click()");
+});
+
+test("a very long line does not slow the check down", () => {
+  const started = Date.now();
+  classify("// a" + " ".repeat(200000) + "b\nx()");
+  assert.ok(Date.now() - started < 1000);
 });
 
 test("the UX probe is a read", () => {

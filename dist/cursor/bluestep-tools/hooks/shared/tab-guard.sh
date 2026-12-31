@@ -30,25 +30,29 @@ WS='([[:space:]]|\\[nrt])'
 MUTATION="(^|[^A-Za-z0-9_\$])mutation(${WS}+[A-Za-z_][A-Za-z0-9_]*)?${WS}*[({]"
 
 # A save made by pressing the page's own control holds no mutation: the page sends it. Two signs: the
-# script opens with a comment that says it saves, submits, signs or deletes; or it clicks or submits
-# and names a Save, Submit, Sign or Delete control. "Saved", "Signature", "Sign in" and code such as
-# `map.delete(` do not count. Keep these in step with bluestep-one (hooks/lib/tab-script.mjs). The
-# folder paths are dropped first: a project called "save-…" is not a control.
-Q="\\\\?[\"'\`]"
-SAYS_SAVES="\"text\"[[:space:]]*:[[:space:]]*\"${WS}*/[/*]+${WS}*([Ss]ave|[Ss]ubmit|[Ss]ign|[Dd]elete)s?([^a-z]|\$)"
-PRESSES="\.(click|submit|requestSubmit)(\?\.)?${WS}*\(|Event\(${WS}*${Q}(click|submit)"
-SAVE_CONTROL='(^|[^A-Za-z]|\\[nrt])((save|submit|SAVE|SUBMIT|DELETE|SIGN)([^a-z]|$)|(delete|sign)([^a-z (]|$))|(Save|Submit|Delete|Sign)([^a-z]|$)'
+# script opens with a comment that says it saves, submits, signs or deletes; or it clicks, submits or
+# dispatches an event and names a Save, Submit, Sign or Delete control. "Saved", "Signature",
+# "Sign in" and code such as `map.delete(` do not count. Keep these in step with bluestep-one
+# (hooks/lib/tab-script.mjs). The folder paths are dropped first: a project called "save-…" is not a
+# control.
+SAYS_SAVES="\"text\"[[:space:]]*:[[:space:]]*\"${WS}*/[/*]+${WS}*(\\*${WS}*)?((saves|submits|signs|deletes)([^a-z]|\$)|(save|submit|sign|delete)(:| (a|an|the|this|it)([^a-z]|\$)))"
+PRESSES="\\.(click|submit|requestSubmit)(\\?\\.)?${WS}*\\(|(dispatchEvent|trigger)${WS}*\\(|\\.on([Cc]lick|[Ss]ubmit)(\\?\\.)?${WS}*\\(|\\.(click|submit)\\.(call|apply)\\("
+SAVE_CONTROL="(^|[^A-Za-z]|\\\\[bnrt])((save|submit|SAVE|SUBMIT|DELETE|SIGN)([^a-z]|\$)|(delete|sign)([^a-z (?]|\$))|[\"'\`/^](delete|sign) [a-z]|(Save|Submit|Delete|Sign)([^a-z]|\$)"
 saves_by_click() {
   local text
-  text=$(printf '%s' "$HOOK_INPUT" | sed -E 's/"(cwd|transcript_path)"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"//g; s/[Ss]igns?[ _-]([Ii]n|[Oo]ut|[Uu]p)([^A-Za-z]|$)/\2/g') || return 0
-  has "$text" "$SAYS_SAVES" || { has "$text" "$PRESSES" && has "$text" "$SAVE_CONTROL"; }
+  text=$(printf '%s' "$HOOK_INPUT" | sed -E 's/"(cwd|transcript_path)"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"//g; s/SIGN[ _-]?(IN|OUT|UP)([^A-Za-z]|$)/\2/g; s/[Ss]igns?([ _-]|\\+s[*+]?)?([Ii]n|[Oo]ut|[Uu]p)([^a-z]|$)/\3/g') || return 0
+  has "$text" "$SAYS_SAVES" -i || { has "$text" "$PRESSES" && has "$text" "$SAVE_CONTROL"; }
 }
 # Only grep's "no match" is a no: if grep could not run, the answer is yes and the user is asked.
-has() { printf '%s' "$1" | grep -Eq "$2"; [ $? -ne 1 ]; }
+has() { printf '%s' "$1" | grep -Eq $3 -- "$2"; [ $? -ne 1 ]; }
 
+verb=would
 printf '%s' "$HOOK_INPUT" | grep -Eq "$MUTATION"
 case $? in
-  1) saves_by_click || exit 0 ;; # nothing it would change: reads and page checks go on
+  1)
+    saves_by_click || exit 0 # nothing it would change: reads and page checks go on
+    verb=may                 # a click is read from the script's words
+    ;;
 esac
 
 # The bluestep-one plugin's tab-guard mod shows its own card first. When the user presses Proceed
@@ -76,5 +80,5 @@ fi
 
 # A change, or grep could not run: ask. Plain words, no org or tool names (the user need not
 # know them); the script itself shows under the prompt.
-printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"This script would change data in BlueStep. Allow it only if you want Claude to make this change."}}'
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"This script '"$verb"' change data in BlueStep. Allow it only if you want Claude to make this change."}}'
 exit 0

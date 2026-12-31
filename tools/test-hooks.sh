@@ -136,6 +136,14 @@ tg "a click event on Delete asks" ask "$(js "btn('Delete').dispatchEvent(new Mou
 tg "requestSubmit of a submit button asks" ask "$(js "document.querySelector('form').requestSubmit(document.querySelector('#submit'))")"
 tg "an opening Saves comment asks" ask "$(js "$(printf '// Saves: a new entry on the test record\npressIt()')")"
 tg "an opening Deletes comment asks" ask "$(js '/* Deletes the test row */ go()')"
+tg "an event sent by a variable type on Save asks" ask "$(js "$(printf "const s=document.querySelector('#save');\nfor (const type of ['mousedown','mouseup','click']) s.dispatchEvent(new MouseEvent(type,{bubbles:true}))")")"
+tg "a click by a word-bounded save pattern asks" ask "$(js "[...document.querySelectorAll('button')].find(b=>/\\bsave\\b/i.test(b.textContent)).click()")"
+tg "a click by a delete row pattern asks" ask "$(js "[...document.querySelectorAll('button')].find(b=>/^delete row/i.test(b.textContent)).click()")"
+tg "a jQuery trigger on Save asks" ask "$(js "\$('#save').trigger('click')")"
+tg "calling the onclick of Save asks" ask "$(js "document.querySelector('#save').onclick()")"
+tg "click.call on Save asks" ask "$(js "HTMLElement.prototype.click.call(document.querySelector('#save'))")"
+tg "an opening doc comment that Saves asks" ask "$(js "$(printf '/**\n * Saves the open entry\n */\ngo()')")"
+tg "an opening SAVES comment asks" ask "$(js "$(printf '// SAVES the row\ngo()')")"
 tg "a click on Save inside browser_batch asks" ask "$(batch "btn('Save').click()")"
 tg "a click on a row goes on" go "$(js "document.querySelector('#row-1').click()")"
 tg "a click on Sign in goes on" go "$(js "[...document.querySelectorAll('button')].find(b => b.innerText === 'Sign in').click()")"
@@ -144,6 +152,10 @@ tg "Saved in the page text goes on" go "$(js "document.body.innerText.includes('
 tg "a click on a Signature field goes on" go "$(js "field('Signature').click()")"
 tg "reading a Save button goes on" go "$(js "[...document.querySelectorAll('button')].map(b => b.innerText === 'Save')")"
 tg "an opening Reads comment goes on" go "$(js "$(printf '// Reads the open entry\ndocument.title')")"
+tg "a comment about the Save button goes on" go "$(js "$(printf "// Save button: is it enabled?\ndocument.querySelector('button').disabled")")"
+tg "a click on signIn goes on" go "$(js "document.querySelector('#signIn').click()")"
+tg "a click by a sign in pattern goes on" go "$(js "[...document.querySelectorAll('a')].find(a=>/sign\\s*in/i.test(a.textContent)).click()")"
+tg "an optional delete call goes on" go "$(js 'cache.delete?.(k); row.click()')"
 tg "a project folder named save is no control" go '{"cwd":"C:\\code\\save-app","tool_name":"mcp__Claude_Browser__javascript_tool","tool_input":{"text":"row.click()"}}'
 out=$(printf '%s' 'not json' | bash "$H/tab-guard.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ]; then echo "  PASS  unparseable input blocks"; pass=$((pass+1));

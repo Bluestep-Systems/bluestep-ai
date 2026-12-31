@@ -397,6 +397,19 @@ test('a script that presses the page\'s Save gets a card that shows the script; 
   await ui.unmount()
 })
 
+test('a script with a mutation that also presses Save shows both under Show details', async ($, on) => {
+  const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }] })
+  const press = "setField('a', 'b');\n".repeat(120) + "document.querySelector('#save').click();"
+  const call = $.tool.call({ tool: JS, text: SAID + "q('mutation { renameThing(id: 1) { id } }');\n" + press } as never)
+  await w.paneOpen
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'details' })
+  expect(await ui.findAll({ type: 'Code' })).toHaveLength(2)
+  await ui.press({ key: 'proceed' })
+  await call
+  await ui.unmount()
+})
+
 test('a changing script with no opening comment goes back to Claude, with no card and no ticket', async ($, on) => {
   const w = world(on, { tabs: [{ tabId: 'seed', origin: 'https://source.example.test', isActive: true }] })
   const ran = await $.tool.call({ tool: JS, text: BARE_SAVE } as never)

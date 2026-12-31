@@ -32,19 +32,37 @@ export function scriptsOf(toolName, toolInput) {
 
 // A save made by pressing the page's own control: the page sends the mutation, so the script holds
 // none. Two signs, both read from the text: an opening comment that says the script saves, submits,
-// signs or deletes; or a click or submit in a script that names a Save, Submit, Sign or Delete
-// control. A camelCase name counts (saveButton); "Saved", "Signature", "Sign in" and code such as
-// `map.delete(` or `delete x` do not. Like MUTATION, a stray match only costs one question. Keep
-// these four in step with bluestep-tools' hooks/tab-guard.sh, which has them as grep patterns.
-const SIGN_IN = /[Ss]igns?[ _-]([Ii]n|[Oo]ut|[Uu]p)(?![A-Za-z])/g;
-const SAYS_SAVES = /^(saves?|submits?|signs?|deletes?)(?![a-z])/i;
-const PRESSES = /\.(click|submit|requestSubmit)(\?\.)?\s*\(|Event\(\s*["'`](click|submit)/;
+// signs or deletes ("Saves …", "Save: …", "Save the …"); or a click, a submit or a dispatched event
+// in a script that names a Save, Submit, Sign or Delete control. A camelCase name counts
+// (saveButton); "Saved", "Signature", "Sign in" and code such as `map.delete(` or `delete x` do not.
+// Like MUTATION, a stray match only costs one question. Keep these in step with bluestep-tools'
+// hooks/tab-guard.sh, which has them as grep patterns.
+const SIGN_IN = /SIGN[ _-]?(IN|OUT|UP)(?![A-Za-z])|[Ss]igns?([ _-]|\\+s[*+]?)?([Ii]n|[Oo]ut|[Uu]p)(?![a-z])/g;
+const SAYS_SAVES = /^((saves|submits|signs|deletes)(?![a-z])|(save|submit|sign|delete)(:| (a|an|the|this|it)(?![a-z])))/i;
+const PRESSES =
+  /\.(click|submit|requestSubmit)(\?\.)?\s*\(|(dispatchEvent|trigger)\s*\(|\.on([Cc]lick|[Ss]ubmit)(\?\.)?\s*\(|\.(click|submit)\.(call|apply)\(/;
 const SAVE_CONTROL =
-  /(^|[^A-Za-z]|\\[nrt])((save|submit|SAVE|SUBMIT|DELETE|SIGN)(?![a-z])|(delete|sign)(?![a-z (]))|(Save|Submit|Delete|Sign)(?![a-z])/;
+  /(^|[^A-Za-z]|\\[bnrt])((save|submit|SAVE|SUBMIT|DELETE|SIGN)(?![a-z])|(delete|sign)(?![a-z (?]))|["'`/^](delete|sign) [a-z]|(Save|Submit|Delete|Sign)(?![a-z])/;
 
-function pressesSave(script) {
+// The second sign alone, for a script whose mutation already makes it a change.
+export function clicksSave(script) {
   const text = script.replace(SIGN_IN, "");
-  return SAYS_SAVES.test(summaryOf(text) ?? "") || (PRESSES.test(text) && SAVE_CONTROL.test(text));
+  return PRESSES.test(text) && SAVE_CONTROL.test(text);
+}
+
+// The script as the card shows it when it saves by a click. A long one is cut down to its opening
+// and the code around each click and each control it names, so the save is never in the part left out.
+export function clickText(script, max = 1500) {
+  if (script.length <= max) return script;
+  const parts = [[0, 300]];
+  for (const m of [...script.matchAll(new RegExp(`${PRESSES.source}|${SAVE_CONTROL.source}`, "g"))].slice(-20)) {
+    const from = Math.max(0, m.index - 120);
+    const last = parts[parts.length - 1];
+    if (from <= last[1]) last[1] = Math.max(last[1], m.index + 160);
+    else parts.push([from, m.index + 160]);
+  }
+  const text = parts.map(([from, to]) => script.slice(from, to)).join("\n…\n");
+  return parts[parts.length - 1][1] < script.length ? text + "\n…" : text;
 }
 
 // "none" (a read), "other" (any mutation) or "click" (no mutation, but it saves through the page's
@@ -52,7 +70,7 @@ function pressesSave(script) {
 // `b6p component`, never from a tab.
 export function classify(script) {
   if (script.search(MUTATION) !== -1) return "other";
-  return pressesSave(script) ? "click" : "none";
+  return clicksSave(script) || SAYS_SAVES.test(summaryOf(script.replace(SIGN_IN, "")) ?? "") ? "click" : "none";
 }
 
 // Each mutation's text, from its keyword to the brace that closes its selection (or `max`
@@ -124,10 +142,16 @@ export function variableTexts(script, max = 600) {
 // (`// Saves three test rows on the test record`, the gql-in-a-tab reference asks for it), cut to `max`
 // characters. undefined when the script opens with code.
 export function summaryOf(script, max = 200) {
+  let isOpen = false; // inside a comment whose first line is a bare "/*" or "/**"
   for (const raw of script.split(/\r?\n/)) {
-    const line = raw.trim();
+    // Cut before matching: a very long line would make the pattern slow.
+    const line = raw.trim().slice(0, max * 2);
     if (line === "") continue;
-    const m = /^(?:\/\/+|\/\*+)\s*(.*?)\s*(?:\*+\/)?$/.exec(line);
+    if (!isOpen && /^\/\*+$/.test(line)) {
+      isOpen = true;
+      continue;
+    }
+    const m = (isOpen ? /^\*?(?!\/)\s*(.*?)\s*(?:\*+\/.*)?$/ : /^(?:\/\/+|\/\*+)\s*(.*?)\s*(?:\*+\/)?$/).exec(line);
     if (!m || m[1] === "") return undefined;
     return m[1].length > max ? m[1].slice(0, max - 2) + " …" : m[1];
   }

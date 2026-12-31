@@ -105,8 +105,8 @@ phone or tablet, VS Code), no card is held and Claude Code's own prompt asks ins
 prompt reaches every device. It is plainer, and shows the script, its opening comment first.
 `bluestep-tools` has its own tab guard that runs beside this one and honors the same Proceed. The
 guard reads the script's text, so it is a safety net, not a wall: it does not see a mutation built at
-run time, a control with another name, or a click made with the browser's `computer` tool. For
-those, Claude's question in chat is the only check.
+run time, a control with another name, a page function the script calls itself, or a click or key
+press made with the browser's `computer` tool. For those, Claude's question in chat is the only check.
 
 ## Contents
 

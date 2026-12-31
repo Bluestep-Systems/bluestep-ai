@@ -21,7 +21,7 @@ export type TabGuardHeld = {
   mutations: string[];
   // The variables sent with them, as written in the script (`variables: { ... }`).
   values: string[];
-  // The scripts that save by pressing the page's own control, which hold no mutation to show.
+  // The scripts that save by pressing the page's own control: whole, or the parts around each click.
   clicks: string[];
   target: TabGuardTarget;
   where: 'pane' | 'band';

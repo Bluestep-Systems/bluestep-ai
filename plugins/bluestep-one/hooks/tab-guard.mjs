@@ -71,9 +71,9 @@ try {
       // Short on purpose: the app's card shows about two lines of it. No org or record names: the
       // user need not know them. The mod's card title is this text's first sentence (ASK_TEXT in
       // register.tsx): keep them alike.
-      ask(
-        "This script would change data in BlueStep. Allow it only if you want Claude to make this change."
-      );
+      // A click is read from the script's words, so it is a "may".
+      const verb = verdicts.includes("other") ? "would" : "may";
+      ask(`This script ${verb} change data in BlueStep. Allow it only if you want Claude to make this change.`);
     }
   }
 } catch {

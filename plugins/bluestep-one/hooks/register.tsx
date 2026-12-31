@@ -30,7 +30,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { NOTIFIER, TICKET_FOLDER, classify, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
+import { NOTIFIER, TICKET_FOLDER, classify, clickText, clicksSave, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
 import type { TabGuardHeld, TabGuardTarget } from '../types'
 
 const PANE_ID = 'tab-guard'
@@ -38,13 +38,13 @@ const SCRIPT_TOOL = /^mcp__(Claude_Browser|claude-in-chrome)__(javascript_tool|b
 // The card's title: the first sentence of the settings hook's ask (hooks/tab-guard.mjs), so the
 // two questions read as one.
 export const ASK_TEXT = 'This script would change data in BlueStep.'
+// For a script that only clicks: what it changes is read from its words, so it is a "may".
+export const ASK_TEXT_CLICK = 'This script may change data in BlueStep.'
 // What Claude reads when a changing script does not say what it saves. The card shows that
 // comment as the user's one line on the change, so the script never reaches the user without it.
 export const UNSAID =
-  'Nothing ran. This script changes data in BlueStep, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again.'
+  'Nothing ran. This script changes data in BlueStep, or clicks on a page and names a Save, Submit, Sign or Delete control, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again. If it saves nothing, say that in the comment, or take that control\'s name out of the script.'
 export const NOTIFY_TITLE = 'BlueStep One · Tab guard: a change is waiting for you'
-// How much of a script that saves by a click the card shows under Show details.
-const CLICK_MAX = 1500
 const HOLD_LIMIT_MS = 10 * 60 * 1000
 // The surfaces that draw the card. Any other attached surface (`mobile` under Remote Control,
 // `vscode`, a name unknown at compile time) may be where the user is answering, and it would never
@@ -198,8 +198,9 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
     showDetails: false,
     mutations: scripts.flatMap((s) => mutationTexts(s) as string[]),
     values: scripts.flatMap((s) => variableTexts(s) as string[]),
-    // A script that saves by a click holds no mutation to show, so the card shows the script.
-    clicks: changing.filter((s) => classify(s) === 'click').map((s) => (s.length > CLICK_MAX ? s.slice(0, CLICK_MAX) + ' …' : s)),
+    // A save made by a click is in no mutation's text, so the card shows the script around it, also
+    // when the script holds a mutation too.
+    clicks: changing.filter((s) => classify(s) === 'click' || clicksSave(s)).map((s) => clickText(s) as string),
     target: await targetOf($, server, input, scripts),
     where: 'pane',
   }
@@ -358,7 +359,7 @@ function drawCard(t: Table, card: TabGuardHeld, surface: string, toggleDetails: 
       )}
       <Box marginTop={1}>
         <Text bold color={PRIMARY}>
-          {ASK_TEXT}
+          {card.mutations.length > 0 ? ASK_TEXT : ASK_TEXT_CLICK}
         </Text>
       </Box>
       {card.summaries.length > 0 ? (
