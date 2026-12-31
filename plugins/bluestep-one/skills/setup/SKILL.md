@@ -89,7 +89,8 @@ Each check is read-only. Report each as ok / missing, with the fix for each miss
    any key that holds a different value is asked about. The two denies are always added: `types/`
    is downloaded by `fetch-types.mjs` and never edited, and a component is never pushed with `b6p`
    (it builds from its own git). The browser tools are allowed because the plugin's tab guard
-   already puts every GraphQL mutation a script would send to the user.
+   already puts to the user every GraphQL mutation in a script, and a script that clicks a
+   control it names Save, Submit, Sign or Delete.
 5. **`git init`** if the folder is not in a repo, and say so.
 
 ## Step 3 — report

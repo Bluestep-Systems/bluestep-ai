@@ -50,7 +50,7 @@ conversationally.
   `crossTool: true` plugin. CI's `cross-tool-drift` job regenerates and diffs, so stale or
   hand-edited output cannot merge. → `cross-tool-plugin-output.md`
 - **Hooks.** bluestep-tools has three guardrails (`PreToolUse`: `block-generated-files`;
-  `tab-guard`, Claude Code only, which asks before a browser script runs a GraphQL mutation; and
+  `tab-guard`, Claude Code only, which asks before a browser script runs a GraphQL mutation or clicks a Save, Submit, Sign or Delete control; and
   `token-guard`, Claude Code and Codex, accident prevention and not a security boundary, which blocks
   the ordinary spellings of commands that print a credential: `b6p auth mcp-headers` / `git-credential`
   / `token create` / `rotate`, the `mcp/` launcher, `git credential fill`, printing the environment) plus

@@ -95,6 +95,19 @@ test("another component, a second field or any other mutation is asked, in plain
   });
 });
 
+test("a script that presses the page's Save is asked, alone or in a batch", () => {
+  withProject(CONFIG, (dir) => {
+    const text = "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Save').click();";
+    assert.equal(run(dir, JS, { text }).permissionDecision, "ask");
+    assert.match(run(dir, JS, { text }).permissionDecisionReason, /^This script may change data/);
+    const actions = [{ name: "javascript_tool", input: { text } }];
+    assert.equal(run(dir, "mcp__Claude_Browser__browser_batch", { actions }).permissionDecision, "ask");
+    assert.equal(run(dir, JS, { text: "document.querySelector('#row-1').click()" }), null);
+    leaveTicket(dir, "toolu_click", ticketText(JS, [text]));
+    assert.equal(run(dir, JS, { text }, "toolu_click"), null);
+  });
+});
+
 test("a batch is checked item by item, on both browsers", () => {
   withProject(CONFIG, (dir) => {
     const actions = [

@@ -2,11 +2,12 @@
 // (one file, lib/tab-script.mjs), plus what a settings hook cannot do. It ships in the plugin with
 // that hook and loads wherever mods are on.
 //
-// - tool.call on the browser script tools: a script with no mutation goes on untouched. Any other
-//   mutation in a script that does not open with a comment saying what it saves goes back to
+// - tool.call on the browser script tools: a script that changes nothing goes on untouched. One
+//   that changes data, by a mutation or by pressing the page's own Save, Submit, Sign or Delete
+//   control, and does not open with a comment saying what it saves goes back to
 //   Claude (UNSAID), with no card: a card that cannot say what it saves leaves the user to read
 //   GraphQL. A component's build or publish is no exception: those run through `b6p component`,
-//   so one sent from a tab is held like any other. A held mutation gets a pane (or, where no pane is placed, the band above the prompt) shows
+//   so one sent from a tab is held like any other. A held script gets a pane (or, where no pane is placed, the band above the prompt) shows
 //   what the script says it does, the site the tab is on, and Proceed / Cancel. In a session the
 //   app is not showing, the pane waits and is drawn when the user opens it. Where the session is
 //   also drawn somewhere the card does not reach (Remote Control from a phone or tablet, VS Code),
@@ -29,7 +30,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { NOTIFIER, TICKET_FOLDER, classify, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
+import { NOTIFIER, TICKET_FOLDER, classify, clickText, clicksSave, fetchOrigins, mutationTexts, scriptsOf, summaryOf, ticketText, variableTexts } from './lib/tab-script.mjs'
 import type { TabGuardHeld, TabGuardTarget } from '../types'
 
 const PANE_ID = 'tab-guard'
@@ -37,10 +38,12 @@ const SCRIPT_TOOL = /^mcp__(Claude_Browser|claude-in-chrome)__(javascript_tool|b
 // The card's title: the first sentence of the settings hook's ask (hooks/tab-guard.mjs), so the
 // two questions read as one.
 export const ASK_TEXT = 'This script would change data in BlueStep.'
+// For a script that only clicks: what it changes is read from its words, so it is a "may".
+export const ASK_TEXT_CLICK = 'This script may change data in BlueStep.'
 // What Claude reads when a changing script does not say what it saves. The card shows that
 // comment as the user's one line on the change, so the script never reaches the user without it.
 export const UNSAID =
-  'Nothing ran. This script changes data in BlueStep, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again.'
+  'Nothing ran. This script changes data in BlueStep, or clicks on a page and names a Save, Submit, Sign or Delete control, so the user is asked first, and the card shows the comment the script opens with. Start each script that changes data with a one-line comment saying, in plain words, what it saves and where (for example `// Moves three reports into Team Reports and hides the old links`), with no org, host or id, then run it again. If it saves nothing, say that in the comment, or take that control\'s name out of the script.'
 export const NOTIFY_TITLE = 'BlueStep One · Tab guard: a change is waiting for you'
 const HOLD_LIMIT_MS = 10 * 60 * 1000
 // The surfaces that draw the card. Any other attached surface (`mobile` under Remote Control,
@@ -175,7 +178,7 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
   const config = await loadConfig($)
   if (!config) return 'pass'
   const scripts = scriptsOf(tool, input) as string[]
-  const changing = scripts.filter((s) => (classify(s) as 'none' | 'other') !== 'none')
+  const changing = scripts.filter((s) => (classify(s) as 'none' | 'other' | 'click') !== 'none')
   if (changing.length === 0) return 'pass'
   const summaries = changing.map((s) => summaryOf(s) as string | undefined)
   // A card that cannot say what it saves is no help to the user: Claude adds the comment first.
@@ -195,6 +198,9 @@ async function judge($: $, tool: string, toolUseId: string, server: string, inpu
     showDetails: false,
     mutations: scripts.flatMap((s) => mutationTexts(s) as string[]),
     values: scripts.flatMap((s) => variableTexts(s) as string[]),
+    // A save made by a click is in no mutation's text, so the card shows the script around it, also
+    // when the script holds a mutation too.
+    clicks: changing.filter((s) => classify(s) === 'click' || clicksSave(s)).map((s) => clickText(s) as string),
     target: await targetOf($, server, input, scripts),
     where: 'pane',
   }
@@ -353,7 +359,7 @@ function drawCard(t: Table, card: TabGuardHeld, surface: string, toggleDetails: 
       )}
       <Box marginTop={1}>
         <Text bold color={PRIMARY}>
-          {ASK_TEXT}
+          {card.mutations.length > 0 ? ASK_TEXT : ASK_TEXT_CLICK}
         </Text>
       </Box>
       {card.summaries.length > 0 ? (
@@ -380,6 +386,13 @@ function drawCard(t: Table, card: TabGuardHeld, surface: string, toggleDetails: 
         ? card.mutations.map((m, i) => (
             <Box key={`m${i}`} marginTop={1}>
               <Code source={m} language="graphql" />
+            </Box>
+          ))
+        : null}
+      {card.showDetails
+        ? card.clicks.map((c, i) => (
+            <Box key={`c${i}`} marginTop={1}>
+              <Code source={c} language="js" />
             </Box>
           ))
         : null}

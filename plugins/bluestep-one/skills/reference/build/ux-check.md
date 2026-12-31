@@ -43,7 +43,7 @@ tab), with the pane showing:
    component's files came from it and which sha served them (`served`), so the served check's sha
    is confirmed here too.
 2. **Paste the probe** (the agent's own tooling, never a pattern for component code): the text of
-   `${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js` (or `ux-check.mjs --probe`) as one `javascript_tool` call. It holds no mutation, so the tab guard
+   `${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js` (or `ux-check.mjs --probe`) as one `javascript_tool` call. It holds no mutation and clicks nothing, so the tab guard
    lets it run. It wraps `fetch` and `XMLHttpRequest`, watches the DOM, and observes
    `layout-shift` before the page under check is opened.
 3. **Each page**: `uxc.open("#/page/<id>")`, then `await uxc.stop()`. The route is a hash, so the

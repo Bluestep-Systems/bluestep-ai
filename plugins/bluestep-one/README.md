@@ -94,8 +94,9 @@ or Codex is not checked.
 ## The tab guard
 
 The agent's own GraphQL calls (probes, `--clone`'s create) go to `/gql` from a signed-in tab, and
-the tab guard watches those scripts. A script with no GraphQL mutation goes on as usual. Any
-mutation, a component's build or publish included, is put to you first, because a tab may be
+the tab guard watches those scripts. A script that only reads goes on as usual. Any mutation, a
+component's build or publish included, and any script that says it saves or clicks a Save, Submit,
+Sign or Delete control on the page, is put to you first, because a tab may be
 signed in to any org and only you can tell a test save from a write to a real one. Where mods are
 on, the mod shows a fuller card first (what the script says it saves, the site the tab is on,
 Proceed or Cancel), and after Proceed the hooks do not ask again. The card shows only in the
@@ -103,8 +104,9 @@ desktop app and the terminal: while the session is also open somewhere else (Rem
 phone or tablet, VS Code), no card is held and Claude Code's own prompt asks instead, since that
 prompt reaches every device. It is plainer, and shows the script, its opening comment first.
 `bluestep-tools` has its own tab guard that runs beside this one and honors the same Proceed. The
-guard reads the script's text, so it is a safety net, not a wall: a mutation built at run time is
-not seen.
+guard reads the script's text, so it is a safety net, not a wall: it does not see a mutation built at
+run time, a control with another name, a page function the script calls itself, or a click or key
+press made with the browser's `computer` tool. For those, Claude's question in chat is the only check.
 
 ## Contents
 
