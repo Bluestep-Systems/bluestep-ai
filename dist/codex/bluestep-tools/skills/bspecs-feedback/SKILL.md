@@ -70,15 +70,31 @@ git config user.email
 
 Carry these into the confirm step. Do **not** add a separate prompt unless git config is empty. The reporter **email is required** — when the item is eventually closed, an automated notification (what happened: shipped / won't fix / duplicate / …) is emailed to this address, so there is no anonymous filing. If `git config user.email` is empty, ask the user for an email address; do not POST without one. The endpoint rejects payloads with a missing or implausible email.
 
-### 5. Confirm with the user
+### 5. Check the claims
 
-Show the drafted submission — kind(s), target(s), file path, description/proposal, the routing (repo + labels), the runtime environment, the failure axes **if** the questionnaire fired, and the **reporter line** — then ask:
+Check each claim the draft makes about the tooling or the platform yourself, and note where you looked and what it said. The project's own spec, notes or a handoff list are not proof.
+
+- **"The reference or the Docs do not say X"** → search this plugin's `skills/bluestep-reference/` and the local Docs copy (`~/.bluestep/docs-copy/files/`) for the topic and for close wording. Already covered: drop the item, or narrow it to what is missing.
+- **A tool behaviour, an id or an API given as "expected"** → find it in the tool's own description (`describe_tool` on the gateway MCP) or in the Docs. In neither: say that in the description, and do not call it expected.
+- **Already filed?** → search the repo's issues once, open and closed, with two or three general words, never a client, org or person name. No account is needed. `bspecs` is searched as `bluestep-ai` (the old name returns nothing); `b6p-cli` as itself:
+
+  ```bash
+  curl -sS "https://api.github.com/search/issues?q=repo:Bluestep-Systems/bluestep-ai+is:issue+<word>+<word>&per_page=5"
+  ```
+
+  On a match, show its link in step 6: the user drops the item, or files it with that link and what it adds. If the search fails, go on without it.
+
+A claim you cannot check is still sent, marked "not checked" in the description.
+
+### 6. Confirm with the user
+
+Show the drafted submission — kind(s), target(s), file path, description/proposal, the routing (repo + labels), the runtime environment, the failure axes **if** the questionnaire fired, and the **reporter line**. Next to the draft, show one line per claim: what was checked, where, and what it said (or "not checked"). Name any item you dropped and where it is already covered. Then ask:
 
 > File this to the bspecs tracker?
 
 The reporter line is **editable but not skippable**: the user may correct the name/email, but the email must be present (it receives the automated close-out notification). Adjust whatever the user corrects. Do **not** file without explicit confirmation.
 
-### 6. POST to the BlueHQ endpoint
+### 7. POST to the BlueHQ endpoint
 
 Send one JSON body to `$FEEDBACK_ENDPOINT_URL` (the live intake URL assigned at the top of this file) via `curl`. No browser, no runtime assumption beyond a shell.
 
@@ -115,9 +131,9 @@ curl -sS -X POST "$FEEDBACK_ENDPOINT_URL" \
 JSON
 ```
 
-The `-w '\nHTTP_STATUS:%{http_code}\n'` flag appends the status code on its own trailing line after the response body, so a single call yields both — split the last `HTTP_STATUS:` line off to read the code and treat the rest as the body. A 2xx is success; anything else is a failure (see step 7). On success the endpoint returns `{ "taskUrl": "...", "issueUrl": "..." }`.
+The `-w '\nHTTP_STATUS:%{http_code}\n'` flag appends the status code on its own trailing line after the response body, so a single call yields both — split the last `HTTP_STATUS:` line off to read the code and treat the rest as the body. A 2xx is success; anything else is a failure (see step 8). On success the endpoint returns `{ "taskUrl": "...", "issueUrl": "..." }`.
 
-### 7. Show the returned links
+### 8. Show the returned links
 
 Print the **ClickUp task URL** and the **GitHub issue URL** the endpoint returned, so the user can follow the report.
 
@@ -131,4 +147,4 @@ Never claim a success the endpoint did not confirm.
 
 - **Single path: always the endpoint.** Do **not** create the ClickUp task directly — e.g. via a ClickUp MCP — even if such a connection is present, and do **not** fall back to it if the endpoint is down (a direct create would skip the GitHub issue and isn't the supported path). On failure, report the error and let the user retry.
 - **Do not edit the installed plugin files to "fix" the rule** — they're read-only; the fix lands in the repo via the tracker.
-- **Do not file without the user's confirmation** (step 5).
+- **Do not file without the user's confirmation** (step 6).
