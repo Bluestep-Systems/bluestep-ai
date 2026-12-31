@@ -52,8 +52,8 @@ tab), with the pane showing:
 4. **The first click**: `uxc.start("<label>")`, then the click (`computer` on a `find` ref), then
    `await uxc.stop()`. The step starts at the click. Only opens and selections: never a save, a
    sign or a confirm, and only on the user's own test record. In a check that does save (the live
-   check), read the boxes back before *Save*: a click made by script right after a select closes can
-   be lost (G-225).
+   check), read the boxes back before *Save* (G-225): in Claude in Chrome, a click made by script right
+   after a select closes has been lost. It has not been seen in the app's pane.
 5. `uxc.names()` on the finished screen, then `uxc.report()`: write its answer to
    `.scratch/ux-check.json` in the component repo. The report is compact (lists cut at five);
    `uxc.full()` has them whole. When that is longer than the browser tool returns, save it to disk
@@ -65,10 +65,13 @@ tab), with the pane showing:
 
 `node "${CLAUDE_PLUGIN_ROOT}/tools/probe-server.mjs" <script.js> <out-dir>` serves a probe script on
 `127.0.0.1` (port 4199 unless `--port` says otherwise) and saves what the tab sends back, for a long
-script or a long answer. Run the probe from the open BlueStep One page (P-45); it works in a
+script or a long answer. Start it in the background from the project folder (it reads `one.host` from
+`.claude/bluestep-one.json`; elsewhere pass `--origin https://<one.host>`); it stops by itself after
+30 minutes, or `--minutes`. `<script.js>` is always required: to only save a report, pass
+`tools/ux-probe.js`. Run the probe from the open BlueStep One page (P-45); it works in a
 Temporary Login too:
 
-- `fetch("http://127.0.0.1:<port>/script.js")` reads the script.
+- `fetch("http://127.0.0.1:<port>/script.js")` reads the script; run its text in the page.
 - `fetch("http://127.0.0.1:<port>/save?name=<n>", { method: "POST", body: <text> })` keeps the answer
   as `<out-dir>/<n>.json`.
 
@@ -111,7 +114,8 @@ never idle, or a screen not scanned for names stops too.
   `"visible"`). Turn transitions off with a style tag before you measure
   (`* { transition: none !important }`).
 - **In the pane, `type` does not fill an `<input type="datetime-local">`** (G-297). Use `form_input`
-  with `2026-11-24T09:15`, or `key` with one key per character, in the order the box shows its parts.
+  with `2026-11-24T09:15`, or `key` with one key per character, in the order the box shows its parts and with `Tab` between the
+  year and the time (`1 1 2 4 2 0 2 6 Tab 0 9 1 5 A` where it shows month, day, year and AM/PM).
 - **Accessible names are computed by the probe**, from `aria-labelledby`, `aria-label`, labels,
   text and `title`, which covers the kit's controls. A control with no name at all is counted in
   `unnamed` as a note, not a stop.

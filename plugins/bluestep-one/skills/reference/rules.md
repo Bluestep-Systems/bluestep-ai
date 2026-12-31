@@ -6,7 +6,9 @@ A line that starts "Probe, run by the agent from a tab" is the agent's own check
 never a pattern for component code, which reaches data only through its host.
 
 What a screen may read and show of a Social Security Number or a similar id is in the BlueStep Docs,
-Building › BlueStep One components › *Read entries*.
+Building › BlueStep One components › *Read entries*. To check a screen, open it on a test org and
+search the answers in the tab's network panel for the test record's full number: it is there only
+where the screen needs it, and the screen draws four digits.
 
 ---
 

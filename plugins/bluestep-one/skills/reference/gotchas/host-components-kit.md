@@ -114,7 +114,9 @@ What to do: read `matchMedia("(prefers-reduced-motion: reduce)")` once in the co
 the animation class off. For a kit part, pass `style={{ animation: still ? "none" : undefined }}`;
 an inline `animation` beats the classes. A colour variable copied from a canvas can be missing in the
 same way: the BlueStep Docs say how to give it a fallback (Building › BlueStep One components ›
-*Screens and shared code*, *Tint a table row under the pointer*).
+*Screens and shared code*, *Tint a table row under the pointer*). To check one, read
+`getComputedStyle(document.documentElement).getPropertyValue("--color-blue-50")` on the live page: it
+is empty when the host does not have it.
 
 **How to tell.** 1. On a test org, fetch the host stylesheet `/one/assets/index-*.css` and search
 it for `motion-reduce`, `motion-safe` and `prefers-reduced-motion`: `motion-reduce` is not there,

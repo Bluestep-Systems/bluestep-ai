@@ -15,7 +15,7 @@ section: Changed
   `warnings: true` (P-76); and the merge-report field check reads all of a form's fields, not the
   first 25. New: how to prove what a save stored (P-30), testing as a staff user (G-193), complete
   form fixtures (G-179), reserved file names on Windows (G-232), running a probe from the open page
-  through the local probe server (P-45), what a hidden pane, a background tab and scripted typing or
-  clicks get wrong (G-202, G-227, G-297, G-225), and more steps in the type, publish, live and design
+  through the local probe server (P-45), what to watch for in a hidden pane, a background tab, and
+  scripted typing or clicks (G-202, G-227, G-297, G-225), and more steps in the type, publish, live and design
   checks. If a component follows the old P-62 and shows a conflict as saved, change it: it can hide a
   lost edit.
