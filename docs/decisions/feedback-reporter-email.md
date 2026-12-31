@@ -1,6 +1,6 @@
 # ADR: Close-out notifications email the feedback reporter, worded by a resolution field
 
-**Status:** Accepted (2026-07-23). Amends [`feedback-intake-bluehq-endpoint.md`](feedback-intake-bluehq-endpoint.md) (reporter identity: optional → **required**). Amended 2026-07-31: multi-reporter support + email-silent `duplicate` closes. Amended 2026-11-06: `stale` and `wont-fix` closes go email-silent too (see the amendment sections at the end).
+**Status:** Accepted (2026-07-23). Amends [`feedback-intake-bluehq-endpoint.md`](feedback-intake-bluehq-endpoint.md) (reporter identity: optional → **required**). Amended 2026-07-31: multi-reporter support + email-silent `duplicate` closes. Amended 2026-11-06: `stale` and `wont-fix` closes go email-silent too. Amended 2026-12-31: the reporter's name and email stay off the GitHub issue (see the amendment sections at the end).
 
 **Date:** 2026-07-23
 
@@ -89,6 +89,24 @@ The `stale` / `wont-fix` wording entries stay in the code but are not used on th
 Rejected alternatives: leaving `resolution` empty on these closes (no email, but the outcome is
 lost and the endpoint posts a nudge on every one), and a per-close "do not notify" flag (one more
 field to remember, for a rule that holds for every close of these two kinds).
+
+## Amendment (2026-12-31): the reporter's name and email stay off the GitHub issue
+
+The endpoint wrote a `**Reporter:** Name <email>` line into the body of the GitHub issue it files. The
+routed repos are public, so every intake published the reporter's address, while the skill tells the
+reporter it is for the close-out email. No ADR had decided that: the line dates from the first version
+of the endpoint, when the reporter was optional, and it stayed when the email became required.
+
+- **The issue body has no reporter line**, neither name nor email. Both stay on the ClickUp task (the
+  `reporter` field and the description), and the issue links to the task.
+- **Nothing read that line.** The close hook, the unattended triage and `/bspecs-triage` all take the
+  reporter from the ClickUp field.
+- **The issues filed before this change were edited the same day** to take the line out, open and
+  closed, on both repos. The old text stays in each issue's edit history until someone with write
+  access deletes that revision by hand on GitHub (the API has no call for it).
+
+Rejected alternative: keep the name and drop only the email. Maintainers can open the task for the
+name, and a public repo is no place for the names of the people who report.
 
 ## References
 
