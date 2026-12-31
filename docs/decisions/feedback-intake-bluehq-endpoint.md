@@ -1,6 +1,6 @@
 # ADR: Feedback intake moves to a public BlueHQ endpoint the agent POSTs to
 
-**Status:** Accepted (2026-07-22). Supersedes [`bspecs-feedback-mechanism.md`](bspecs-feedback-mechanism.md). **Amended** by [`feedback-reporter-email.md`](feedback-reporter-email.md) (2026-07-23): reporter identity is now **required**, not optional — the same endpoint gained a `?hook=close` door that emails the reporter when their item is closed, so anonymous filing ended. **Further amended 2026-08-19** — the pipeline gained an unattended per-intake triage stage (see the **2026-08-19 unattended-triage addendum** at the end).
+**Status:** Accepted (2026-07-22). Supersedes [`bspecs-feedback-mechanism.md`](bspecs-feedback-mechanism.md). **Amended** by [`feedback-reporter-email.md`](feedback-reporter-email.md) (2026-07-23): reporter identity is now **required**, not optional — the same endpoint gained a `?hook=close` door that emails the reporter when their item is closed, so anonymous filing ended. **Further amended 2026-08-19** — the pipeline gained an unattended per-intake triage stage (see the **2026-08-19 unattended-triage addendum** at the end). **Amended 2026-12-31**: the skill checks the draft's claims and searches for duplicates before the user confirms (see the **2026-12-31 claim-check addendum**).
 
 **Date:** 2026-07-22
 
@@ -97,7 +97,8 @@ was found. A claim that cannot be checked is still sent, marked as such: the che
 **The skill also searches for duplicates, best effort.** The dedup step deferred to v2 above assumed the
 in-session agent cannot see other open items. It can see their GitHub mirror: both repos are public, so
 GitHub's search API answers without an account, which many reporters do not have. The search only
-informs the user; merging duplicates stays with triage. The search words leave the machine, so they are
+informs the user; merging duplicates stays with triage. It prints only number, state, title and link: issue
+bodies are third-party text and some hold personal data. The search words leave the machine, so they are
 general words only. The search API does not follow the repo rename, so the skill searches `bluestep-ai`.
 
 **`web` is no longer a routed repo** (issue #166, since 2026-11-09). Where this ADR lists three repos, read
