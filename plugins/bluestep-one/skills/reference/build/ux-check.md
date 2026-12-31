@@ -68,7 +68,7 @@ tab), with the pane showing:
 script or a long answer. Start it in the background from the project folder (it reads `one.host` from
 `.claude/bluestep-one.json`; elsewhere pass `--origin https://<one.host>`); it stops by itself after
 30 minutes, or `--minutes`. `<script.js>` is always required: to only save a report, pass
-`tools/ux-probe.js`. Run the probe from the open BlueStep One page (P-45); it works in a
+`${CLAUDE_PLUGIN_ROOT}/tools/ux-probe.js`. Run the probe from the open BlueStep One page (P-45); it works in a
 Temporary Login too:
 
 - `fetch("http://127.0.0.1:<port>/script.js")` reads the script; run its text in the page.
