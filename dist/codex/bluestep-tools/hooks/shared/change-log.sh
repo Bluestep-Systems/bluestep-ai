@@ -18,7 +18,10 @@
 #     still committed the draft, so it is logged as a draft. Also on PostToolUseFailure: b6p 1.0
 #     exits 1 when the draft was pushed but not built or not published, and Claude Code reports any
 #     non-zero exit there, with the output inside `error` after an `Exit code N` line. A failed
-#     command's {"error","errors"} document has no pushed key and is not logged;
+#     command's {"error","errors"} document has no pushed key and is not logged. The `if` filter in
+#     hooks.json is `*b6p*`, so b6p-legacy, a full path and a compound command all reach this script.
+#     Each push in a command is paired with its own result; when that is not possible (a loop over
+#     components, a result sent to a file), nothing is logged and the close-out names the push;
 #   - a browser javascript_tool script holding a GraphQL mutation (org mapped later by host).
 #
 # Needs node (the machine setup installs it). Without node, or on any parse or write error, it
@@ -118,15 +121,70 @@ function fidOf(id, args) {
   return alt ? String(alt.value) : null;
 }
 
-function lastJsonBlock(s) {
-  // Drop what follows the last "}" (an "EXIT=0" line an agent adds, a prompt), then take the outermost
-  // object that parses to the end.
-  const all = String(s || "");
-  const text = all.slice(0, all.lastIndexOf("}") + 1);
-  for (let i = text.lastIndexOf("{"); i >= 0; i = text.lastIndexOf("{", i - 1)) {
-    try { return JSON.parse(text.slice(i)); } catch (e) { /* keep looking */ }
+// Every b6p result document in the output, in order: a push result, a failed command, a cancelled one.
+function b6pResults(s) {
+  const text = String(s || "");
+  const out = [];
+  for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i)) {
+    let depth = 0, str = false, end = -1;
+    for (let k = i; k < text.length && end < 0; k++) {
+      const c = text[k];
+      if (str) { if (c === "\\") k++; else if (c === "\"") str = false; }
+      else if (c === "\"") str = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) end = k + 1;
+    }
+    let o = null;
+    if (end > 0) { try { o = JSON.parse(text.slice(i, end)); } catch (e) { o = null; } }
+    if (o && ("pushed" in o || "cancelled" in o || ("error" in o && "errors" in o))) out.push(o);
+    i = o ? end : i + 1;
   }
-  return null;
+  return out;
+}
+
+// The simple commands inside a command line that are a b6p push. Quoted text is hidden while looking,
+// so a commit message that says "b6p push" does not count; a quoted path to the binary does.
+function pushParts(cmd, esc) {
+  const parts = [];
+  let raw = "", bare = "", quoted = "", q = "";
+  const flush = () => {
+    if (/(?:^|[\s\/\\({=`])b6p(?:-legacy)?(?:\.exe)?\s(?:[\s\S]*\s)?push(?:[\s)`]|$)/i.test(bare)) parts.push(raw);
+    raw = bare = "";
+  };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (c === esc && q !== "\x27") {
+      const pair = c + (cmd[++i] || "");
+      raw += pair;
+      if (q) quoted += pair; else bare += " ";
+    } else if (q) {
+      raw += c;
+      if (c !== q) { quoted += c; continue; }
+      bare += /(?:^|[\\\/])b6p(?:-legacy)?(?:\.exe)?$/i.test(quoted) ? " b6p " : " _ ";
+      q = "";
+    } else if (c === "\"" || c === "\x27") {
+      raw += c; q = c; quoted = "";
+    } else if (c === ";" || c === "|" || c === "\n" || (c === "&" && cmd[i - 1] !== ">" && cmd[i + 1] !== ">")) {
+      flush();
+    } else { raw += c; bare += c; }
+  }
+  flush();
+  return parts;
+}
+
+// [org, component] when the text names exactly one component folder in --file or --root, else null.
+function pushedFolder(text, cwd) {
+  const found = {};
+  for (const p of text.matchAll(/--(?:file|root)(?:\s+|=)(?:"([^"]+)"|\x27([^\x27]+)\x27|(\S+))/g)) {
+    const given = String(p[1] || p[2] || p[3] || "");
+    // A path relative to a component folder names no U######: read it against the session folder.
+    const full = /(?:^|[\\/])U\d+[\\/]/.test(given) || !cwd ? given : path.resolve(String(cwd), given);
+    const m = full.split("\\").join("/").match(/(?:^|\/)(U\d+)\/([^/]+)/);
+    // A shell variable is not a component name (a loop over components).
+    if (m) found[m[1] + "/" + m[2]] = /[$`]/.test(m[2]) ? null : [m[1], m[2]];
+  }
+  const all = Object.values(found);
+  return all.length === 1 ? all[0] : null;
 }
 
 function run(d) {
@@ -185,24 +243,33 @@ function run(d) {
     const cmd = String(input.command || "");
     if (!/\bb6p\b[\s\S]*\bpush\b/.test(cmd)) return;
     const text = (d.tool_response && d.tool_response.stdout) || (typeof d.error === "string" ? d.error : "");
-    const out = lastJsonBlock(text);
-    if (!out || out.pushed !== true) return;
-    const p = (cmd.match(/--(?:file|root)(?:\s+|=)("([^"]+)"|\x27([^\x27]+)\x27|(\S+))/) || []);
-    const given = String(p[2] || p[3] || p[4] || "");
-    // A path relative to a component folder names no U######: read it against the session folder.
-    const full = /(?:^|[\\/])U\d+[\\/]/.test(given) || !d.cwd ? given : path.resolve(String(d.cwd), given);
-    const filePath = full.split("\\").join("/");
-    const m = filePath.match(/(?:^|\/)(U\d+)\/([^/]+)/);
-    if (!m || !roles[m[1]]) return;
+    const results = b6pResults(text);
+    const parts = pushParts(cmd, tool === "PowerShell" ? "`" : "\\");
+    let pairs = [];
+    if (parts.length > 1) {
+      // Several pushes: only when each one printed its result, so a failed one never takes the next result.
+      if (results.length === parts.length) pairs = parts.map((p, i) => [pushedFolder(p, d.cwd), p, results[i]]);
+    } else {
+      // One push, or one inside a quoted script (bash -c): it must have printed exactly one push result.
+      const own = results.filter((r) => "pushed" in r);
+      const part = parts[0] || cmd;
+      if (own.length === 1) pairs = [[pushedFolder(part, d.cwd) || pushedFolder(cmd, d.cwd), part, own[0]]];
+    }
     // b6p 0.9+: only a non-null publishedSha means something went live (a refused publish still
     // reports pushed:true, and --message alone implies a snapshot).
     const sha = (v) => (typeof v === "string" && v ? v : null);
-    // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields.
-    const legacy = !("publishedSha" in out) && !("error" in out);
-    const published = legacy ? /--(snapshot|message)\b/.test(cmd) : !!sha(out.publishedSha);
-    e = { org: m[1], source: "b6p", tool: "b6p push", op: published ? "publish" : "draft",
-      type: "script", objId: null, name: m[2], fid: null,
-      commitSha: sha(out.commitSha), buildCommitSha: sha(out.buildCommitSha), publishedSha: sha(out.publishedSha) };
+    const all = [];
+    for (const [folder, part, out] of pairs) {
+      if (!folder || !roles[folder[0]] || out.pushed !== true) continue;
+      // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields.
+      const legacy = !("publishedSha" in out) && !("error" in out);
+      const published = legacy ? /--(snapshot|message)\b/.test(part) : !!sha(out.publishedSha);
+      all.push({ org: folder[0], source: "b6p", tool: "b6p push", op: published ? "publish" : "draft",
+        type: "script", objId: null, name: folder[1], fid: null,
+        commitSha: sha(out.commitSha), buildCommitSha: sha(out.buildCommitSha), publishedSha: sha(out.publishedSha) });
+    }
+    if (!all.length) return;
+    e = all[0]; more = all.slice(1);
   } else if (/__(javascript_tool|browser_batch)$/.test(tool)) {
     const js = String(input.text || "") + (Array.isArray(input.actions) ? input.actions
       .filter((a) => a && a.name === "javascript_tool").map((a) => String((a.input && a.input.text) || "")).join("\n") : "");
@@ -216,10 +283,12 @@ function run(d) {
   }
 
   const at = new Date().toISOString();
-  const role = e.org ? roles[e.org] : null;
-  const lines = [e].concat(more).map((x) => JSON.stringify(Object.assign({ v: 1, kind: "entry",
-    id: at + "-" + require("crypto").randomBytes(2).toString("hex"), at, session: d.session_id || null }, x, {
-    role: role ? role[0] : null, target: role && role[0] === "target" ? role[1] : null, surface: "claude-code" })) + "\n");
+  const lines = [e].concat(more).map((x) => {
+    const role = x.org ? roles[x.org] : null;
+    return JSON.stringify(Object.assign({ v: 1, kind: "entry",
+      id: at + "-" + require("crypto").randomBytes(2).toString("hex"), at, session: d.session_id || null }, x, {
+      role: role ? role[0] : null, target: role && role[0] === "target" ? role[1] : null, surface: "claude-code" })) + "\n";
+  });
   fs.appendFileSync(path.join(path.dirname(cfgFile), "changes.jsonl"), lines.join(""));
 }
 ' 2>/dev/null

@@ -62,6 +62,10 @@ runs inside one org, so it cannot ship as a public skill.
    have the agent append the same line itself. A change made in the platform UI is written by the
    agent on every surface, once the user says it is done. A dependency walk at move time catches
    what the log still missed (a UI change nobody mentioned, a machine without node).
+   The hook reads a push's result from the command's output, so `/b6p-push` runs each push as one
+   plain command, and the close-out compares the session's pushes with the log. When the hook cannot
+   tell which result belongs to which push it logs nothing: a missing entry is found at close-out, a
+   wrong one is not.
 6. **The task card is the shared record.** Most projects have no git remote, so the log stays on
    one machine. The card holds the list in a long-text custom field, plain ASCII, one section per
    target, parseable back; the task description, inside a fenced block, is the fallback. Not
