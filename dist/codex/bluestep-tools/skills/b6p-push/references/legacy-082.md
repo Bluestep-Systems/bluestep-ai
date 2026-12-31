@@ -6,7 +6,7 @@ Steps 1–3 of `/b6p-push` are the same. With 0.8.2 there is no commit author an
 
 ## Run the push
 
-As in `/b6p-push` step 4: one plain command, one push per call, with the `--json` result left in the command's own output (no `cd … &&` in front, no redirect or pipe after it, no loop), because the change-log hook reads it there.
+As in `/b6p-push` step 4: one plain command, one push per call, with the `--json` result left in the command's own output (no `cd … &&` in front, no redirect or pipe after it, no loop), because in a project with change propagation the change log is written from it.
 
 **Publish:**
 

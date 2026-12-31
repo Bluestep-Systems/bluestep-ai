@@ -92,9 +92,11 @@ It does **not** log:
 - reads, or calls in an org that is not in the config;
 - a gateway call whose response is a platform error, or a push that says `pushed:false`;
 - a push whose path has no `U######/<ComponentName>` folder in it;
-- a push whose `--json` result did not reach the command's output (sent to a file, cut by a pipe),
-  or several pushes that cannot be told apart (a loop, or one that printed no result). The
-  close-out compares the session's pushes with the log and appends what is missing;
+- a push whose result it cannot be sure of, because a false publish is worse than a lost one: the
+  `--json` result went to a file or was cut by a pipe; the same command also runs something that may
+  print an old result (`cat`, a script); a relative path after a `cd`; or several pushes with a loop,
+  a background `&`, another `b6p` command, or one that printed no result. The close-out compares the
+  session's pushes with the log and appends what is missing;
 - changes made in the platform UI (the agent writes those by hand, below, when it knows of them);
 - a BlueStep One component's `git push`, `b6p component build` or `b6p component publish`: it is
   built and published on its own host, and `/b6p-propagate` does not move it;

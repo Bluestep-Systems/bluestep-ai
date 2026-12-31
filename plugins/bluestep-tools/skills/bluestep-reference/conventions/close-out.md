@@ -36,8 +36,8 @@ in the `/b6p-propagate` references, linked below.
   entry unless one was written by hand. Append it first, as
   [change-log.md](../../b6p-propagate/references/change-log.md) › "Writing an entry by hand" says.
 - Compare the `b6p` and `b6p-legacy` pushes this session ran with its entries (same `session`), by
-  component and count. A push that worked and has no entry (its result went to a file, or it ran in
-  a loop) is missing: say which ones in one line, then append them by hand the same way. A push that
+  component and count. A push that worked and has no entry (for example, its result went to a
+  file, or it ran in a loop) is missing: say which ones in one line, then append them by hand the same way. A push that
   failed gets no entry.
 - Propose this session's open source entries, plus earlier open source entries on the same
   components.

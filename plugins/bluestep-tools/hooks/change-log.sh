@@ -20,8 +20,10 @@
 #     non-zero exit there, with the output inside `error` after an `Exit code N` line. A failed
 #     command's {"error","errors"} document has no pushed key and is not logged. The `if` filter in
 #     hooks.json is `*b6p*`, so b6p-legacy, a full path and a compound command all reach this script.
-#     Each push in a command is paired with its own result; when that is not possible (a loop over
-#     components, a result sent to a file), nothing is logged and the close-out names the push;
+#     The command is read as its shell reads it, and each push is paired with its own result. A
+#     false publish is worse than a lost one, so in doubt nothing is logged: a loop, a push in the
+#     background, a result sent to a file, a command that may print an old result (cat). The
+#     close-out names the pushes the log lacks;
 #   - a browser javascript_tool script holding a GraphQL mutation (org mapped later by host).
 #
 # Needs node (the machine setup installs it). Without node, or on any parse or write error, it
@@ -122,9 +124,12 @@ function fidOf(id, args) {
 }
 
 // Every b6p result document in the output, in order: a push result, a failed command, a cancelled one.
+// null when the output is too big, or too full of broken JSON, to read safely.
 function b6pResults(s) {
   const text = String(s || "");
+  if (text.length > 200000) return null;
   const out = [];
+  let broken = 0;
   for (let i = text.indexOf("{"); i >= 0; i = text.indexOf("{", i)) {
     let depth = 0, str = false, end = -1;
     for (let k = i; k < text.length && end < 0; k++) {
@@ -136,53 +141,157 @@ function b6pResults(s) {
     }
     let o = null;
     if (end > 0) { try { o = JSON.parse(text.slice(i, end)); } catch (e) { o = null; } }
+    if (!o && ++broken > 200) return null;
     if (o && ("pushed" in o || "cancelled" in o || ("error" in o && "errors" in o))) out.push(o);
     i = o ? end : i + 1;
   }
   return out;
 }
 
-// The simple commands inside a command line that are a b6p push. Quoted text is hidden while looking,
-// so a commit message that says "b6p push" does not count; a quoted path to the binary does.
-function pushParts(cmd, esc) {
-  const parts = [];
-  let raw = "", bare = "", quoted = "", q = "";
-  const flush = () => {
-    if (/(?:^|[\s\/\\({=`])b6p(?:-legacy)?(?:\.exe)?\s(?:[\s\S]*\s)?push(?:[\s)`]|$)/i.test(bare)) parts.push(raw);
-    raw = bare = "";
+// Reads a command line as its shell does: { cmds, amp }, or null when it does not parse. A cmd is
+// { w: words, piped }; a word is { v: value, q: starts with a quote }. In a value, "$" stands for
+// anything the shell fills in. Commands inside (...) and $(...) come out as commands of their own;
+// comments, heredoc bodies and redirect targets are dropped ("<" stays as a word). amp: something runs in the background.
+function readCommand(text, ps) {
+  const s = ps ? text.replace(/@(["\x27])[ \t]*\r?\n[\s\S]*?\n\1@/g, "\x27_\x27")
+    : text.replace(/<<-?[ \t]*(["\x27\\]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\r?\n|[)]|$)/g, " $3");
+  const esc = ps ? "`" : "\\";
+  const cmds = [];
+  let i = 0, amp = false;
+  const list = (close) => {
+    let w = [], cur = null, piped = false, target = false;
+    const add = (v, q) => { if (!cur) cur = { v: "", q: !!q }; cur.v += v; };
+    const word = () => { if (cur && !target) w.push(cur); if (cur) target = false; cur = null; };
+    const end = (sep) => { word(); if (w.length) cmds.push({ w, piped }); w = []; target = false; piped = sep === "|"; };
+    while (i < s.length) {
+      const c = s[i], n = s[i + 1];
+      if (c === close) { end(""); i++; return; }
+      if (c === esc) { i += 2; if (n === "\r") i++; else if (n !== "\n") add(n || ""); }
+      else if (c === "\x27") {
+        const e = s.indexOf(c, i + 1);
+        if (e < 0) throw 0;
+        add(s.slice(i + 1, e), true); i = e + 1;
+      } else if (c === "\"") {
+        add("", true);
+        for (i++; s[i] !== "\""; ) {
+          if (i >= s.length) throw 0;
+          if (s[i] === esc && (ps || /["\\$`\n]/.test(s[i + 1] || ""))) { add(s[i + 1] || ""); i += 2; }
+          else if (s[i] === "$" && s[i + 1] === "(") { add("$"); i += 2; list(")"); }
+          else if (s[i] === "`") { add("$"); i++; list("`"); }
+          else add(s[i++]);
+        }
+        i++;
+      } else if (c === "$" && n === "(") { add("$"); i += 2; list(")"); }
+      else if (c === "$" && n === "{") { const e = s.indexOf("}", i); if (e < 0) throw 0; add("$"); i = e + 1; }
+      else if (c === "`") { add("$"); i++; list("`"); }
+      else if (c === "(") { end(""); i++; list(")"); }
+      else if (c === ")") throw 0;
+      else if (ps && c === "<" && n === "#") { const e = s.indexOf("#>", i); if (e < 0) throw 0; i = e + 2; }
+      else if (c === "#" && !cur) { while (i < s.length && s[i] !== "\n") i++; }
+      else if (c === ">" || c === "<" || (c === "&" && n === ">")) {
+        if (cur && /^[\d*]$/.test(cur.v)) cur = null;
+        word();
+        const at = i;
+        while (/[<>&|]/.test(s[i] || "")) i++;
+        // A file fed in: leave a mark, so a command that reads it does not look like one that reads a pipe.
+        if (s.slice(at, i) === "<") w.push({ v: "<", q: false });
+        target = true;
+      } else if (c === ";" || c === "\n" || (ps && (c === "{" || c === "}"))) { end(";"); i++; }
+      else if (c === "|") { i += n === "|" || n === "&" ? 2 : 1; end(n === "|" ? ";" : "|"); }
+      else if (c === "&") {
+        if (n === "&") i++;
+        else if (!ps || cur || w.length) amp = true;
+        i++;
+        end(";");
+      } else if (/\s/.test(c)) { word(); i++; }
+      else { add(c); i++; }
+    }
+    if (close) throw 0;
+    end("");
   };
-  for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i];
-    if (c === esc && q !== "\x27") {
-      const pair = c + (cmd[++i] || "");
-      raw += pair;
-      if (q) quoted += pair; else bare += " ";
-    } else if (q) {
-      raw += c;
-      if (c !== q) { quoted += c; continue; }
-      bare += /(?:^|[\\\/])b6p(?:-legacy)?(?:\.exe)?$/i.test(quoted) ? " b6p " : " _ ";
-      q = "";
-    } else if (c === "\"" || c === "\x27") {
-      raw += c; q = c; quoted = "";
-    } else if (c === ";" || c === "|" || c === "\n" || (c === "&" && cmd[i - 1] !== ">" && cmd[i + 1] !== ">")) {
-      flush();
-    } else { raw += c; bare += c; }
-  }
-  flush();
-  return parts;
+  try { list(""); } catch (e) { return null; }
+  return { cmds, amp };
 }
 
-// [org, component] when the text names exactly one component folder in --file or --root, else null.
-function pushedFolder(text, cwd) {
-  const found = {};
-  for (const p of text.matchAll(/--(?:file|root)(?:\s+|=)(?:"([^"]+)"|\x27([^\x27]+)\x27|(\S+))/g)) {
-    const given = String(p[1] || p[2] || p[3] || "");
-    // A path relative to a component folder names no U######: read it against the session folder.
-    const full = /(?:^|[\\/])U\d+[\\/]/.test(given) || !cwd ? given : path.resolve(String(cwd), given);
-    const m = full.split("\\").join("/").match(/(?:^|\/)(U\d+)\/([^/]+)/);
-    // A shell variable is not a component name (a loop over components).
-    if (m) found[m[1] + "/" + m[2]] = /[$`]/.test(m[2]) ? null : [m[1], m[2]];
+const LOOPS = /^(for|while|until|foreach|foreach-object|%|do)$/i;
+const CD = /^(cd|chdir|sl|pushd|popd|(set|push|pop)-location)$/i;
+// Commands that never print a push result by themselves. Any other one may (cat, node, a script).
+const QUIET = /^(echo|printf|yes|write-(output|host)|export|set|unset|true|false|exit|return|test|\[|wait|sleep|start-sleep|date|mkdir|new-item|ls|dir|pwd|for|foreach|in|done|fi|\})$/i;
+const GIT = /^(add|commit|status|push|pull|fetch|checkout|switch|rev-parse|tag)$/;
+
+function isQuiet(c, ps) {
+  const v = c.w.map((x) => x.v);
+  const name = v[0].toLowerCase();
+  const args = v.slice(1);
+  const operands = args.filter((a) => !/^-/.test(a));
+  if (args.some((a) => /\{[\s\S]*pushed/.test(a))) return false;
+  if (QUIET.test(name) || CD.test(name)) return true;
+  if (ps && (c.w[0].q || /^\$[\w:.?]*$/.test(name))) return !/\{[\s\S]*pushed/.test(v[0]);
+  if (name === "git") return GIT.test((args[0] === "-C" ? args[2] : args[0]) || "");
+  if (name === "npm") return /^(ci|install|test|run (build|test|lint))$/.test(operands.slice(0, 2).join(" "));
+  if (name === "cat") return !args.length;
+  if (!c.piped) return false;
+  // Fed by a pipe: fine while it reads the pipe and not a file.
+  if (/^(head|tail)$/.test(name)) return operands.every((a) => /^\d+$/.test(a));
+  if (/^(grep|sed|jq)$/.test(name)) return operands.length < 2;
+  return /^(tee|tee-object|select-object|select-string|out-string|convertfrom-json|convertto-json|foreach-object)$/.test(name);
+}
+
+// The b6p pushes of a command line, each as its words, and what else the line does. null: in doubt.
+function readPushes(text, ps, depth) {
+  const r = readCommand(text, ps);
+  if (!r || depth > 3) return null;
+  const all = { pushes: [], amp: r.amp, loop: false, cd: false, other: false };
+  for (const c of r.cmds) {
+    let w = c.w;
+    // Skip what stands before the command: assignments, keywords, wrappers.
+    for (;;) {
+      const v = w.length ? w[0].v : "";
+      if (w.length && !w[0].q && LOOPS.test(v)) all.loop = true;
+      if (ps && /^\$[\w:]+$/.test(v) && w[1] && /^\+?=$/.test(w[1].v)) w = w.slice(2);
+      else if (ps && /^\$[\w:]+\+?=./.test(v)) w = [{ v: v.replace(/^[^=]*=/, ""), q: false }].concat(w.slice(1));
+      else if (w.length && !w[0].q && (/^(do|then|else|elif|if|while|until|try|catch|finally|time|!|\{|exec|command|env|nohup)$/.test(v) ||
+        (!ps && /^\w+\+?=/.test(v)))) w = w.slice(1);
+      else if (v === "timeout" && w[1] && /^\d+[smh]?$/.test(w[1].v)) w = w.slice(2);
+      else break;
+    }
+    if (!w.length) continue;
+    const exe = w[0].v.split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, "");
+    if (exe === "b6p" || exe === "b6p-legacy") {
+      const verbs = w.slice(1).map((x) => x.v).filter((v) => !/^-/.test(v));
+      if (verbs[verbs[0] === "script" ? 1 : 0] === "push") all.pushes.push(w);
+      else if (verbs.slice(0, 2).some((v) => /push|publish|deploy/.test(v))) return null;
+      else all.other = true;
+    } else if (/^(bash|sh|zsh|wsl|pwsh|powershell)$/.test(exe)) {
+      // A script in quotes after -c (bash -lc, wsl.exe -e bash -lc, pwsh -Command): read it the same way.
+      const k = w.findIndex((x) => /^-(\w*c|command)$/i.test(x.v));
+      const inner = k > 0 && w.length === k + 2 ? readPushes(w[k + 1].v, /^(pwsh|powershell)$/.test(exe), depth + 1) : null;
+      if (!inner) return null;
+      all.pushes.push(...inner.pushes);
+      for (const f of ["amp", "loop", "cd", "other"]) all[f] = all[f] || inner[f];
+      if (w.some((x) => x.v === "--cd")) all.cd = true;
+    } else {
+      if (!isQuiet({ w, piped: c.piped }, ps)) return null;
+      if (CD.test(w[0].v)) all.cd = true;
+    }
   }
+  return all;
+}
+
+// [org, component] when --file or --root names exactly one component folder, else null. cwd: the
+// session folder, for a path that names no U###### of its own; null when it cannot be trusted.
+function pushedFolder(w, cwd) {
+  const found = {};
+  w.forEach((x, i) => {
+    const m = x.v.match(/^--(?:file|root)(?:=([\s\S]*))?$/);
+    if (!m) return;
+    const given = m[1] !== undefined ? m[1] : (w[i + 1] || { v: "" }).v;
+    const own = /(?:^|[\\/])U\d+[\\/]/.test(given);
+    const full = own ? given : cwd && !/^~|[$`]/.test(given) ? path.resolve(String(cwd), given) : "";
+    const p = full.split("\\").join("/").match(/(?:^|\/)(U\d+)\/([^/]+)/);
+    // A variable or a pattern is not a component name, and ".." may lead to another one.
+    found[p ? p[1] + "/" + p[2] : ""] = p && !/[$`*?{%]/.test(p[2]) && !/(^|\/)\.\.?(\/|$)/.test(full.split("\\").join("/")) ? [p[1], p[2]] : null;
+  });
   const all = Object.values(found);
   return all.length === 1 ? all[0] : null;
 }
@@ -244,26 +353,30 @@ function run(d) {
     if (!/\bb6p\b[\s\S]*\bpush\b/.test(cmd)) return;
     const text = (d.tool_response && d.tool_response.stdout) || (typeof d.error === "string" ? d.error : "");
     const results = b6pResults(text);
-    const parts = pushParts(cmd, tool === "PowerShell" ? "`" : "\\");
+    const line = readPushes(cmd, tool === "PowerShell", 0);
+    if (!results || !line || !line.pushes.length) return;
     let pairs = [];
-    if (parts.length > 1) {
-      // Several pushes: only when each one printed its result, so a failed one never takes the next result.
-      if (results.length === parts.length) pairs = parts.map((p, i) => [pushedFolder(p, d.cwd), p, results[i]]);
+    if (line.pushes.length > 1) {
+      // Results pair with pushes by position, so each push must have run once, in order, printed its
+      // result, and named its own folder. Nothing else in the line may print a result.
+      if (line.amp || line.loop || line.other || results.length !== line.pushes.length) return;
+      pairs = line.pushes.map((w, i) => [pushedFolder(w, null), w, results[i]]);
+      if (pairs.some((p) => !p[0])) return;
     } else {
-      // One push, or one inside a quoted script (bash -c): it must have printed exactly one push result.
       const own = results.filter((r) => "pushed" in r);
-      const part = parts[0] || cmd;
-      if (own.length === 1) pairs = [[pushedFolder(part, d.cwd) || pushedFolder(cmd, d.cwd), part, own[0]]];
+      if (own.length === 1) pairs = [[pushedFolder(line.pushes[0], line.cd ? null : d.cwd), line.pushes[0], own[0]]];
     }
     // b6p 0.9+: only a non-null publishedSha means something went live (a refused publish still
     // reports pushed:true, and --message alone implies a snapshot).
     const sha = (v) => (typeof v === "string" && v ? v : null);
     const all = [];
-    for (const [folder, part, out] of pairs) {
+    for (const [folder, w, out] of pairs) {
       if (!folder || !roles[folder[0]] || out.pushed !== true) continue;
-      // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields.
-      const legacy = !("publishedSha" in out) && !("error" in out);
-      const published = legacy ? /--(snapshot|message)\b/.test(part) : !!sha(out.publishedSha);
+      // b6p 0.8 (b6p-legacy) prints historyRecorded and none of the git fields. A result with neither
+      // was cut on the way (jq): it does not say whether the push went live.
+      const legacy = !("publishedSha" in out);
+      if (legacy && !("historyRecorded" in out)) continue;
+      const published = legacy ? w.some((x) => /^--(snapshot|message)(=|$)/.test(x.v)) : !!sha(out.publishedSha);
       all.push({ org: folder[0], source: "b6p", tool: "b6p push", op: published ? "publish" : "draft",
         type: "script", objId: null, name: folder[1], fid: null,
         commitSha: sha(out.commitSha), buildCommitSha: sha(out.buildCommitSha), publishedSha: sha(out.publishedSha) });
